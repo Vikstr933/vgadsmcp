@@ -8,7 +8,12 @@ from google.ads.googleads.client import GoogleAdsClient
 from google.auth.credentials import AnonymousCredentials
 
 from ads_mcp import search_edits as edits
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit
+from ads_mcp.search_edits_schema import (
+    BiddingEdit,
+    NegativeListEdit,
+    KeywordMatchEdit,
+    SearchPartnersEdit,
+)
 from ads_mcp.write_policy import Change, WriteBlocked
 from ads_mcp.write_approval import render_review
 from ads_mcp.write_gateway import GoogleAdsWriteGateway
@@ -191,6 +196,16 @@ def test_shared_list_create_then_readback_and_reuse(api):
         len(ops) == 2 and ops[0].shared_criterion_operation.create.keyword.text == "top 10"
     )
     assert "Campaign 43" in str(edits.review(change(reuse), account(state)))
+    link_only = NegativeListEdit(
+        campaign_ids=["42"], list_name="Testlista", shared_set_id="9"
+    )
+    (link,) = edits.operations(api, change(link_only), account(state))
+    assert link.campaign_shared_set_operation.create.campaign.endswith("/42")
+    edits.verify(
+        change(link_only), account(state), account({**state, "linked": ["41", "42", "43"]})
+    )
+    with pytest.raises(ValueError):
+        NegativeListEdit(campaign_ids=["42"], list_name="Ny")
 
 
 def test_match_preserves_settings_and_prevents_merge(api):
@@ -242,6 +257,56 @@ def test_match_preserves_settings_and_prevents_merge(api):
     new["destination"]["cpc"] = 0
     with pytest.raises(WriteBlocked):
         edits.verify(edit, account(state), account(new))
+
+    dest = {
+        **old,
+        "resource": f"customers/{CID}/adGroupCriteria/11~18",
+        "match_type": "EXACT",
+        "cpc": 123,
+    }
+    existing = {**state, "destination": dest}
+    reuse = change(edit.search_edit.model_copy(update={"keep_existing_criterion_id": "18"}))
+    (pause,) = edits.operations(api, reuse, account(existing))
+    assert pause.ad_group_criterion_operation.update.resource_name == old["resource"]
+    assert pause.ad_group_criterion_operation.update.status.name == "PAUSED"
+    assert "Behåll befintligt sökord" in str(edits.review(reuse, account(existing)))
+    after = {**existing, "source": {**old, "status": "PAUSED"}}
+    edits.verify(reuse, account(existing), account(after))
+    with pytest.raises(WriteBlocked):
+        edits.verify(
+            reuse,
+            account(existing),
+            account({**after, "destination": {**dest, "cpc": 999}}),
+        )
+    for bad in (None, old, {**dest, "status": "PAUSED"}):
+        with pytest.raises(WriteBlocked):
+            edits.operations(api, reuse, account({**state, "destination": bad}))
+
+
+def test_search_partners_preview_and_readback(api):
+    edit = change(SearchPartnersEdit(campaign_id="42", include_search_partners=False))
+    row = api.client.get_type("GoogleAdsRow")
+    row.campaign.id, row.campaign.status, row.campaign.advertising_channel_type = (
+        42,
+        "ENABLED",
+        "SEARCH",
+    )
+    row.campaign.network_settings.target_search_network = True
+    api.rows = Mock(return_value=[row])
+    before = account(edits.snapshot(api, edit))
+    (op,) = edits.operations(api, edit, before)
+    assert list(op.campaign_operation.update_mask.paths) == [
+        "network_settings.target_search_network"
+    ]
+    assert not op.campaign_operation.update.network_settings.target_search_network
+    assert "På → Av" in str(edits.review(edit, before))
+    with pytest.raises(WriteBlocked):
+        edits.verify(edit, before, before)
+    row.campaign.network_settings.target_search_network = False
+    after = account(edits.snapshot(api, edit))
+    edits.verify(edit, before, after)
+    with pytest.raises(WriteBlocked, match="Already configured"):
+        edits.operations(api, edit, after)
 
 
 def test_bid_snapshot_reads_real_protos(api):

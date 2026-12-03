@@ -40,6 +40,13 @@ DRIVE_INSTRUCTIONS = (
     "Use Viks drive_* tools only when the user specifically wants the separate Viks Drive connection."
 )
 
+SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
+    " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
+    "Use writes_preview_search_bidding to switch strategy and set base max CPC in one preview, including from Maximize Conversions. "
+    "Use writes_preview_keyword_match for match types, writes_preview_shared_negatives for shared negative lists, "
+    "and writes_preview_search_partners for the Search Partners setting. Only report Google validation after a successful preview."
+)
+
 if _CLIENT_ID and _CLIENT_SECRET:
     client_storage = create_client_storage()
     provider_kwargs: dict[str, Any] = {
@@ -61,11 +68,11 @@ if _CLIENT_ID and _CLIENT_SECRET:
     from ads_mcp.membership import MemberGate
 
     mcp = FastMCP(
-        "Google Ads Server", auth=auth, instructions=DRIVE_INSTRUCTIONS
+        "Google Ads Server", auth=auth, instructions=SERVER_INSTRUCTIONS
     )
     mcp.add_middleware(MemberGate())
 else:
-    mcp = FastMCP("Google Ads Server", instructions=DRIVE_INSTRUCTIONS)
+    mcp = FastMCP("Google Ads Server", instructions=SERVER_INSTRUCTIONS)
 
 
 def ensure_subscriptions_listen(server: FastMCP) -> bool:

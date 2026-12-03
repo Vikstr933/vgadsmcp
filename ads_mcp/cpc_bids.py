@@ -90,7 +90,9 @@ def check_target(change, snapshot):
         )
     if t["channel"] != "SEARCH" or t["strategy"] != "MANUAL_CPC":
         raise WriteBlocked(
-            "Manual CPC bids require a Search campaign using MANUAL_CPC."
+            "Manual CPC bids require a Search campaign using MANUAL_CPC. "
+            "To switch an existing standard Search campaign to manual CPC and set its base bids together, "
+            "use writes_preview_search_bidding with strategy MANUAL_CPC and max_cpc_micros."
         )
     allowed = ("ENABLED", "PAUSED")
     if t["campaign_status"] not in allowed or t["ad_group_status"] not in allowed:

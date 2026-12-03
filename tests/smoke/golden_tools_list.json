@@ -2472,7 +2472,7 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview a manual Search max CPC change in account currency (10 SEK = 10000000 micros). Omit criterion_id for the group default; supply the positive keyword's criterion ID to set an explicit override. Validate only until personally approved.",
+      "description": "Preview one group or keyword bid on Search already using manual CPC. For a strategy switch or campaign-wide base bids use writes_preview_search_bidding. Supply criterion_id for a keyword override. One currency unit is one million micros.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3479,7 +3479,7 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview replacing a positive keyword's match type within its ad group. Create a keyword with the original status, settings and labels and pause the original in one atomic request. Confirm the desired match type.",
+      "description": "Preview changing a positive keyword's match type. If the destination already exists in the same group, inspect it and supply keep_existing_criterion_id to keep that enabled keyword and pause the original. Otherwise clone the source with the new match type and pause the original.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3500,6 +3500,19 @@
               "criterion_id": {
                 "pattern": "^[0-9]{1,20}$",
                 "type": "string"
+              },
+              "keep_existing_criterion_id": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9]{1,20}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "To keep an existing enabled destination keyword, supply its verified ID. Only the original keyword will be paused."
               },
               "match_type": {
                 "enum": [
@@ -3697,7 +3710,67 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview adding exact, phrase or broad negative keywords to a new or explicitly selected client-owned shared list and attach to the chosen Search campaigns. Read all existing terms and affected links for review. Ask for match types if ambiguous.",
+      "description": "Preview turning Google Search Partners on or off for one existing Search campaign. Only changes the Search Partners network setting.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "type": "string"
+          },
+          "edit": {
+            "additionalProperties": false,
+            "properties": {
+              "campaign_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "include_search_partners": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "include_search_partners"
+            ],
+            "type": "object"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_search_partners",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Search Partners"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a shared negative keyword list for selected Search campaigns. Supply match types for new terms. For link-only use the existing shared_set_id and list_name and omit keywords. Read current links and terms for review.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3741,7 +3814,6 @@
                   "type": "object"
                 },
                 "maxItems": 100,
-                "minItems": 1,
                 "type": "array"
               },
               "list_name": {
@@ -3765,8 +3837,7 @@
             },
             "required": [
               "campaign_ids",
-              "list_name",
-              "keywords"
+              "list_name"
             ],
             "type": "object"
           },

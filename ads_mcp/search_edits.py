@@ -3,7 +3,7 @@
 from decimal import Decimal
 from html import escape
 
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit
+from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, SearchPartnersEdit
 from ads_mcp.write_policy import WriteBlocked
 
 
@@ -250,6 +250,20 @@ def snapshot(api, change):
     if isinstance(edit, NegativeListEdit):
         state = read_list(api, cid, edit)
         selected = edit.campaign_ids
+    elif isinstance(edit, SearchPartnersEdit):
+        selected = [edit.campaign_id]
+        row = only(
+            api.rows(
+                cid,
+                "SELECT campaign.network_settings.target_search_network FROM campaign "
+                f"WHERE campaign.id = {edit.campaign_id}",
+            ),
+            "Campaign was not found.",
+        )
+        state = {
+            "campaigns": campaigns(api, cid, selected),
+            "search_partners": row.campaign.network_settings.target_search_network,
+        }
     else:
         selected = [edit.campaign_id]
         state = (
@@ -301,9 +315,24 @@ def list_ops(api, cid, edit, state, ops):
 
 def keyword_ops(api, cid, edit, state, ops):
     old = state["source"]
+    if edit.keep_existing_criterion_id:
+        dest = state["destination"]
+        expected = f"customers/{cid}/adGroupCriteria/{edit.ad_group_id}~{edit.keep_existing_criterion_id}"
+        if (
+            not dest
+            or dest["resource"] != expected
+            or dest["resource"] == old["resource"]
+            or dest["status"] != "ENABLED"
+        ):
+            raise WriteBlocked(
+                "Select the enabled destination keyword with the requested text and match type in the same ad group."
+            )
+        if old["status"] == "ENABLED":
+            update(api, ops, "ad_group_criterion", old["resource"], "status", "PAUSED")
+        return
     if state["destination"]:
         raise WriteBlocked(
-            "A keyword with the requested match type already exists in this group. Review it separately."
+            "A keyword with the requested match type already exists in this group. Inspect its settings and use keep_existing_criterion_id to keep it and pause the original."
         )
     group = f"customers/{cid}/adGroups/{edit.ad_group_id}"
     obj = op(api, ops, "ad_group_criterion").create
@@ -398,6 +427,16 @@ def operations(api, change, before):
         list_ops(api, change.customer_id, edit, state, ops)
     elif isinstance(edit, BiddingEdit):
         bidding_ops(api, change.customer_id, edit, state, ops)
+    elif isinstance(edit, SearchPartnersEdit):
+        if edit.include_search_partners != state["search_partners"]:
+            operation = op(api, ops, "campaign")
+            operation.update.resource_name = (
+                f"customers/{change.customer_id}/campaigns/{edit.campaign_id}"
+            )
+            operation.update.network_settings.target_search_network = (
+                edit.include_search_partners
+            )
+            operation.update_mask.paths.append("network_settings.target_search_network")
     else:
         keyword_ops(api, change.customer_id, edit, state, ops)
     if not ops:
@@ -440,6 +479,11 @@ def verify(change, before, actual):
                 < 1e-6
             )
             good &= old["mobile_overrides"] == new["mobile_overrides"]
+    elif isinstance(edit, SearchPartnersEdit):
+        good &= new["search_partners"] == edit.include_search_partners
+    elif edit.keep_existing_criterion_id:
+        good &= new["source"] == {**old["source"], "status": "PAUSED"}
+        good &= new["destination"] == old["destination"]
     else:
         source = old["source"]
         dest = new["destination"]
@@ -507,15 +551,32 @@ def review(change, before):
                 )
             if edit.mobile_adjustment_percent == -100:
                 add("Konsekvens", "Mobiltrafik utesluts för kampanjen.")
+    elif isinstance(edit, SearchPartnersEdit):
+        labels = {True: "På", False: "Av"}
+        add(
+            "Googles sökpartners",
+            f"{labels[state['search_partners']]} → {labels[edit.include_search_partners]}",
+        )
     else:
         old = state["source"]
         add("Annonsgrupp", edit.ad_group_id)
         add("Sökord", f"{old['text']} · {old['match_type']} → {edit.match_type}")
         add("Befintligt sökord", f"{edit.criterion_id} · {old['status']} → PAUSED")
-        add(
-            "Nytt sökord",
-            f"{old['status']} · historiken ligger kvar på det tidigare sökordet.",
-        )
+        if edit.keep_existing_criterion_id:
+            dest = state["destination"]
+            add(
+                "Behåll befintligt sökord",
+                f"{dest['text']} · {dest['match_type']} · {edit.keep_existing_criterion_id}",
+            )
+            add(
+                "Bud för sökordet som behålls",
+                money(dest["cpc"]) if dest["cpc"] else "Ärvs från annonsgruppen",
+            )
+        else:
+            add(
+                "Nytt sökord",
+                f"{old['status']} · historiken ligger kvar på det tidigare sökordet.",
+            )
     return {"changes": rows}
 
 

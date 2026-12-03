@@ -17,10 +17,14 @@ class NegativeListEdit(StrictModel):
     shared_set_id: ID | None = Field(
         default=None, description="Existing list ID. Omit only for a new list."
     )
-    keywords: list[NegativeKeyword] = Field(min_length=1, max_length=100)
+    keywords: list[NegativeKeyword] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def unique(self):
+        if not self.keywords and not self.shared_set_id:
+            raise ValueError(
+                "Supply negative keywords for a new list, or select an existing list ID to attach."
+            )
         if len(set(self.campaign_ids)) != len(self.campaign_ids):
             raise ValueError("Duplicate campaigns.")
         if len({(k.text.strip().casefold(), k.match_type) for k in self.keywords}) != len(
@@ -35,6 +39,15 @@ class KeywordMatchEdit(StrictModel):
     ad_group_id: ID
     criterion_id: ID
     match_type: Literal["EXACT", "PHRASE", "BROAD"]
+    keep_existing_criterion_id: ID | None = Field(
+        default=None,
+        description="To keep an existing enabled destination keyword, supply its verified ID. Only the original keyword will be paused.",
+    )
+
+
+class SearchPartnersEdit(StrictModel):
+    campaign_id: ID
+    include_search_partners: bool = Field(strict=True)
 
 
 class BiddingEdit(StrictModel):

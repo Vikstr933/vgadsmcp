@@ -11,7 +11,7 @@ from mcp.types import ToolAnnotations
 from ads_mcp.write_policy import Change, WriteBlocked, WritePolicy, principal
 from ads_mcp.write_workflow import WriteWorkflow
 from ads_mcp.conversion_writes import ConversionSettings
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit
+from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
 
@@ -55,6 +55,13 @@ def policy_status() -> dict:
         "creation_status": "PAUSED",
         "conversion_tools_version": "1",
         "search_campaign_builder_version": "7",
+        "existing_search_campaign_previews": {
+            "strategy_and_base_bids_or_mobile_adjustment": "writes_preview_search_bidding",
+            "change_keyword_match_type_or_keep_existing_variant": "writes_preview_keyword_match",
+            "create_or_attach_shared_negative_keyword_list": "writes_preview_shared_negatives",
+            "include_or_exclude_google_search_partners": "writes_preview_search_partners",
+            "individual_bid_when_already_on_manual_cpc": "writes_preview_cpc_bid",
+        },
         "pmax_campaign_builder_version": "4",
         "campaign_radius_targeting": "New complete Search and standard PMax campaigns accept radius_targets in kilometers around confirmed map pins.",
         "conversion_creation": "Native WEBPAGE, ENABLED and secondary; no tags installed. Separate primary/secondary approval. Shared MCC-owned conversions and GA4 imports excluded.",
@@ -82,26 +89,32 @@ def preview_cpc_bid(
     customer_id: str, campaign_id: str, ad_group_id: str, cpc_bid_micros: int,
     criterion_id: str | None = None, login_customer_id: str | None = None,
 ) -> dict:
-    """Preview a manual Search max CPC change in account currency (10 SEK = 10000000 micros). Omit criterion_id for the group default; supply the positive keyword's criterion ID to set an explicit override. Validate only until personally approved."""
+    """Preview one group or keyword bid on Search already using manual CPC. For a strategy switch or campaign-wide base bids use writes_preview_search_bidding. Supply criterion_id for a keyword override. One currency unit is one million micros."""
     return preview(Change(action="set_cpc_bid", customer_id=customer_id, campaign_id=campaign_id,
         ad_group_id=ad_group_id, criterion_id=criterion_id, cpc_bid_micros=cpc_bid_micros, login_customer_id=login_customer_id))
 
 
 @writes_mcp.tool(annotations=PREVIEW)
 def preview_shared_negatives(customer_id: str, edit: NegativeListEdit, login_customer_id: str | None = None) -> dict:
-    """Preview adding exact, phrase or broad negative keywords to a new or explicitly selected client-owned shared list and attach to the chosen Search campaigns. Read all existing terms and affected links for review. Ask for match types if ambiguous."""
+    """Preview a shared negative keyword list for selected Search campaigns. Supply match types for new terms. For link-only use the existing shared_set_id and list_name and omit keywords. Read current links and terms for review."""
     return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
 
 
 @writes_mcp.tool(annotations=PREVIEW)
 def preview_keyword_match(customer_id: str, edit: KeywordMatchEdit, login_customer_id: str | None = None) -> dict:
-    """Preview replacing a positive keyword's match type within its ad group. Create a keyword with the original status, settings and labels and pause the original in one atomic request. Confirm the desired match type."""
+    """Preview changing a positive keyword's match type. If the destination already exists in the same group, inspect it and supply keep_existing_criterion_id to keep that enabled keyword and pause the original. Otherwise clone the source with the new match type and pause the original."""
     return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
 
 
 @writes_mcp.tool(annotations=PREVIEW)
 def preview_search_bidding(customer_id: str, edit: BiddingEdit, login_customer_id: str | None = None) -> dict:
     """Preview a standard Search strategy and/or campaign-level mobile bid reduction together. MAXIMIZE_CLICKS sets the strategy CPC ceiling. MANUAL_CPC sets every non-removed ad group's base max CPC and lowers higher individual keyword bids. Mobile adjustment is in percent (e.g. -30); -100 excludes devices. Review ad group overrides. Obtain exact owner-selected amounts and strategy. One currency unit is one million micros."""
+    return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_search_partners(customer_id: str, edit: SearchPartnersEdit, login_customer_id: str | None = None) -> dict:
+    """Preview turning Google Search Partners on or off for one existing Search campaign. Only changes the Search Partners network setting."""
     return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
 
 

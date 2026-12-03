@@ -9,7 +9,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit
+from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
 from ads_mcp.conversion_writes import (
@@ -45,7 +45,7 @@ class Change(BaseModel):
     ad_group_id: str | None = None
     criterion_id: str | None = None
     cpc_bid_micros: int | None = Field(default=None, gt=0, le=10**15)
-    search_edit: BiddingEdit | NegativeListEdit | KeywordMatchEdit | None = None
+    search_edit: BiddingEdit | NegativeListEdit | KeywordMatchEdit | SearchPartnersEdit | None = None
     search_campaign: SearchCampaign | None = None
     pmax_campaign: PMaxCampaign | None = None
     conversion_action_id: str | None = None
