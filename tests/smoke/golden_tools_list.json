@@ -3479,6 +3479,81 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview replacing a positive keyword's match type within its ad group. Create a keyword with the original status, settings and labels and pause the original in one atomic request. Confirm the desired match type.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "type": "string"
+          },
+          "edit": {
+            "additionalProperties": false,
+            "properties": {
+              "ad_group_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "campaign_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "criterion_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "match_type": {
+                "enum": [
+                  "EXACT",
+                  "PHRASE",
+                  "BROAD"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "ad_group_id",
+              "criterion_id",
+              "match_type"
+            ],
+            "type": "object"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_keyword_match",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Keyword Match"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
       "description": "Dry-run a campaign pause. No Google Ads changes. In approval mode return an owner review URL. Never approve on behalf of the owner.",
       "inputSchema": {
         "additionalProperties": false,
@@ -3513,6 +3588,212 @@
         "type": "object"
       },
       "title": "Writes Preview Pause"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a standard Search strategy and/or campaign-level mobile bid reduction together. MAXIMIZE_CLICKS sets the strategy CPC ceiling. MANUAL_CPC sets every non-removed ad group's base max CPC and lowers higher individual keyword bids. Mobile adjustment is in percent (e.g. -30); -100 excludes devices. Review ad group overrides. Obtain exact owner-selected amounts and strategy. One currency unit is one million micros.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "type": "string"
+          },
+          "edit": {
+            "additionalProperties": false,
+            "properties": {
+              "campaign_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "max_cpc_micros": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "mobile_adjustment_percent": {
+                "anyOf": [
+                  {
+                    "maximum": 0,
+                    "minimum": -100,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "strategy": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "MANUAL_CPC",
+                      "MAXIMIZE_CLICKS"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "campaign_id"
+            ],
+            "type": "object"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_search_bidding",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Search Bidding"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview adding exact, phrase or broad negative keywords to a new or explicitly selected client-owned shared list and attach to the chosen Search campaigns. Read all existing terms and affected links for review. Ask for match types if ambiguous.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "type": "string"
+          },
+          "edit": {
+            "additionalProperties": false,
+            "properties": {
+              "campaign_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "minItems": 1,
+                "type": "array"
+              },
+              "keywords": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "match_type": {
+                      "enum": [
+                        "BROAD",
+                        "PHRASE",
+                        "EXACT"
+                      ],
+                      "type": "string"
+                    },
+                    "text": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "match_type"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              "list_name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "shared_set_id": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9]{1,20}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Existing list ID. Omit only for a new list."
+              }
+            },
+            "required": [
+              "campaign_ids",
+              "list_name",
+              "keywords"
+            ],
+            "type": "object"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_shared_negatives",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Shared Negatives"
     },
     {
       "_meta": {
@@ -3775,6 +4056,53 @@
         "type": "object"
       },
       "title": "Writes Reconcile Pmax Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Read back an uncertain shared negative, keyword match, strategy or mobile edit; release the lock only if the approved state is confirmed. Never repeat the original mutation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "name": "writes_reconcile_search_edit",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Reconcile Search Edit"
     },
     {
       "_meta": {

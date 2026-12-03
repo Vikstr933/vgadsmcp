@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from ads_mcp.write_policy import Change, WriteBlocked, WritePolicy, principal
 from ads_mcp.write_workflow import WriteWorkflow
 from ads_mcp.conversion_writes import ConversionSettings
+from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
 
@@ -84,6 +85,24 @@ def preview_cpc_bid(
     """Preview a manual Search max CPC change in account currency (10 SEK = 10000000 micros). Omit criterion_id for the group default; supply the positive keyword's criterion ID to set an explicit override. Validate only until personally approved."""
     return preview(Change(action="set_cpc_bid", customer_id=customer_id, campaign_id=campaign_id,
         ad_group_id=ad_group_id, criterion_id=criterion_id, cpc_bid_micros=cpc_bid_micros, login_customer_id=login_customer_id))
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_shared_negatives(customer_id: str, edit: NegativeListEdit, login_customer_id: str | None = None) -> dict:
+    """Preview adding exact, phrase or broad negative keywords to a new or explicitly selected client-owned shared list and attach to the chosen Search campaigns. Read all existing terms and affected links for review. Ask for match types if ambiguous."""
+    return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_keyword_match(customer_id: str, edit: KeywordMatchEdit, login_customer_id: str | None = None) -> dict:
+    """Preview replacing a positive keyword's match type within its ad group. Create a keyword with the original status, settings and labels and pause the original in one atomic request. Confirm the desired match type."""
+    return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_search_bidding(customer_id: str, edit: BiddingEdit, login_customer_id: str | None = None) -> dict:
+    """Preview a standard Search strategy and/or campaign-level mobile bid reduction together. MAXIMIZE_CLICKS sets the strategy CPC ceiling. MANUAL_CPC sets every non-removed ad group's base max CPC and lowers higher individual keyword bids. Mobile adjustment is in percent (e.g. -30); -100 excludes devices. Review ad group overrides. Obtain exact owner-selected amounts and strategy. One currency unit is one million micros."""
+    return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
 
 
 @writes_mcp.tool(annotations=PREVIEW)
@@ -316,3 +335,9 @@ def reconcile_pmax_plan(
 ) -> dict:
     """Read back this OAuth user's unresolved standard PMax creation without mutating Google Ads. Supply a full plan_id or the customer_id of the locked account. Releases the lock only after successful read-back."""
     return reconcile_campaign("create_pmax_campaign", plan_id, customer_id)
+
+
+@writes_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True))
+def reconcile_search_edit(plan_id: str | None = None, customer_id: str | None = None) -> dict:
+    """Read back an uncertain shared negative, keyword match, strategy or mobile edit; release the lock only if the approved state is confirmed. Never repeat the original mutation."""
+    return reconcile_campaign("edit_search", plan_id, customer_id)

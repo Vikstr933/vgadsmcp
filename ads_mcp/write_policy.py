@@ -9,6 +9,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
 from ads_mcp.conversion_writes import (
@@ -28,6 +29,7 @@ class Change(BaseModel):
     action: Literal[
         "pause",
         "set_budget",
+        "edit_search",
         "set_cpc_bid",
         "create_paused_search",
         "create_search_campaign",
@@ -43,6 +45,7 @@ class Change(BaseModel):
     ad_group_id: str | None = None
     criterion_id: str | None = None
     cpc_bid_micros: int | None = Field(default=None, gt=0, le=10**15)
+    search_edit: BiddingEdit | NegativeListEdit | KeywordMatchEdit | None = None
     search_campaign: SearchCampaign | None = None
     pmax_campaign: PMaxCampaign | None = None
     conversion_action_id: str | None = None
@@ -84,6 +87,14 @@ class Change(BaseModel):
         return None
 
     def check_shape(self):
+        if self.action == "edit_search":
+            allowed = {"action", "customer_id", "login_customer_id", "search_edit"}
+            if self.search_edit is None or set(self.model_dump(exclude_none=True)) - allowed:
+                raise WriteBlocked("Supply exactly one Search edit.")
+            return
+        if self.search_edit is not None:
+            raise WriteBlocked("Search edit inputs require edit_search.")
+
         if self.action == "set_cpc_bid":
             allowed = {"action","customer_id","login_customer_id","campaign_id","ad_group_id","criterion_id","cpc_bid_micros"}
             if (not self.campaign_id or not self.ad_group_id or self.cpc_bid_micros is None
@@ -245,6 +256,8 @@ class WritePolicy:
             raise WriteBlocked("Snapshot belongs to another Google Ads account.")
         if snapshot["account"]["currency"] != account.currency:
             raise WriteBlocked("Account currency differs from the configured policy.")
+        if change.action == "edit_search":
+            return  # The snapshot reader checks each explicitly selected Search campaign.
         if change.action == "set_cpc_bid":
             from ads_mcp.cpc_bids import check_target
 

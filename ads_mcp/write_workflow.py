@@ -9,6 +9,10 @@ from ads_mcp.write_gateway import GoogleAdsWriteGateway
 
 
 def describe(change, before):
+    if change.action == "edit_search":
+        from ads_mcp.search_edits import review
+
+        return review(change, before)
     if change.action == "create_pmax_campaign":
         from ads_mcp.pmax_campaigns import describe_pmax
 
@@ -163,7 +167,7 @@ class WriteWorkflow:
                 "result": plan["result"],
             }
         receipt = plan.get("progress")
-        if plan["status"] != "unknown" or (not receipt and action != "set_cpc_bid"):
+        if plan["status"] != "unknown" or (not receipt and action not in ("set_cpc_bid", "edit_search")):
             raise WriteBlocked(
                 "Reconciliation requires an unresolved plan with saved resource IDs."
             )
@@ -176,7 +180,13 @@ class WriteWorkflow:
             )
         change = Change.model_validate(plan["change"])
         gateway = self.gateway_factory(change.login_customer_id)
-        if action == "set_cpc_bid":
+        if action == "edit_search":
+            from ads_mcp.search_edits import verify
+
+            current = self.snapshot(gateway, change)
+            self.policy.check(change, current)
+            result = verify(change, plan["snapshot"], current)
+        elif action == "set_cpc_bid":
             current = self.snapshot(gateway, change)
             self.policy.check(change, current)
             if current["target"]["cpc_bid_micros"] != change.cpc_bid_micros:

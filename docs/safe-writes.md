@@ -12,6 +12,10 @@ returnerar. Godkännandesidan och lagringen ligger i ditt Google Cloud-projekt.
 | `writes_preview_pause` | Validerar pausning av en kampanj. |
 | `writes_preview_budget` | Validerar ändring av en egen, daglig kampanjbudget. Delade budgetar blockeras. |
 | `writes_preview_create_paused_search` | Validerar en **tom, pausad** sökkampanj och en separat budget. Inga annonser, sökord, annonsgrupper eller geografiska inställningar skapas. |
+| `writes_preview_shared_negatives` | Lägger till negativa sökord med valda matchningstyper i en ny eller befintlig delad lista och kopplar valda sökkampanjer. Godkännandet visar befintliga sökord och alla berörda kampanjer. |
+| `writes_preview_keyword_match` | Skapar ersättaren med ny matchningstyp i samma annonsgrupp och pausar originalet. Bud, status, URL-inställningar och etiketter följer med till ersättaren. |
+| `writes_preview_search_bidding` | Byter till manuell CPC eller Maximera klick med maxbud, justerar mobilbudet på kampanjnivå eller kombinerar åtgärderna i ett förslag. Manuell CPC sätter gruppbuden och sänker sökordsbud över valt belopp. Förhandsvisningen visar befintliga mobilundantag på gruppnivå. |
+| `writes_reconcile_search_edit` | Kontrollerar ett osäkert utfall för dessa tre verktyg genom att läsa aktuella inställningar. |
 | `writes_preview_create_search_campaign` | Validerar ett komplett paket: pausad sökkampanj, budget, datum, geografi/språk, annonsgrupper, sökord, negativa sökord, responsiva sökannonser, webbplatslänkar, informationstillägg och valda konverteringar. Se [kampanjbyggaren](search-campaign-builder.md). |
 | `writes_preview_create_pmax_campaign` | Validerar en pausad standardkampanj med en tillgångsgrupp, texter, valda medietillgångar och konverteringsmål. Se [PMax-byggaren](pmax-campaign-builder.md). |
 | `writes_reconcile_pmax_plan` | Läser tillbaka befintliga PMax-resurser och släpper planens skrivlås vid verifierad avstämning. |
