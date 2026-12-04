@@ -195,7 +195,7 @@ async def membership_page(request):
             or "hd" not in user
         ):
             return page(
-                "<p>Viks Annonsverktyg är kostnadsfritt. Logga in med Google för att öppna eller skapa ditt konto.</p>"
+                "<p>Logga in med Google för att öppna eller skapa ditt Viks-konto.</p>"
                 f'<a class="btn" href="/anslutningar/google?till={ADMIN if admin else ACCOUNT}">Fortsätt med Google</a>',
                 title=title,
             )
@@ -232,7 +232,7 @@ async def membership_page(request):
             rows = await run_in_threadpool(application_list)
             content = "".join(
                 f'<section><strong>{html.escape(email)}</strong><form method="post"><input type="hidden" name="id" value="{uid}">'
-                '<button name="decision" value="active">Godkänn gratisåtkomst</button> <button name="decision" value="declined">Avslå</button></form></section>'
+                '<button name="decision" value="active">Godkänn ansökan</button> <button name="decision" value="declined">Avslå</button></form></section>'
                 for email, uid in rows
             )
             return page(
@@ -242,8 +242,8 @@ async def membership_page(request):
                 user=user,
             )
         content = {
-            "active": "<p>Ditt kostnadsfria medlemskap är aktivt.</p>",
-            "registered": '<p>Ditt konto är skapat. Ansök om gratis åtkomst till annonsverktygen.</p><form method="post"><button name="request" value="yes">Ansök om åtkomst</button></form>',
+            "active": "",
+            "registered": '<p>Ditt konto är skapat. Ansök om åtkomst till annonsverktygen.</p><form method="post"><button name="request" value="yes">Ansök om åtkomst</button></form>',
             "pending": "<p>Din ansökan väntar på granskning. Du ser beslutet här.</p>",
             "declined": "<p>Din ansökan om åtkomst har avslagits.</p>",
         }[state]

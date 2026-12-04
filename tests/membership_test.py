@@ -221,7 +221,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
     ):
         landing = client.get("/")
         assert (
-            "Skapa gratis konto" in landing.text and "Logga in" in landing.text
+            "Skapa konto" in landing.text and "Logga in" in landing.text
         )
         assert landing.headers["cache-control"] == "no-store"
         assert client.get(m.ADMIN_HOME).status_code == 401
