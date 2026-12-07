@@ -20,9 +20,7 @@ def get_settings(client, account_id):
     name = f"accounts/{account_id}/shippingSettings"
     settings = merchant.request(client, "GET", f"{merchant.ACCOUNTS}/{name}")
     if not isinstance(settings, dict) or settings.get("name") != name:
-        raise WriteBlocked(
-            "Google bekräftade inte kontots fraktinställningar."
-        )
+        raise WriteBlocked("Google bekräftade inte kontots fraktinställningar.")
     return settings
 
 
@@ -52,9 +50,7 @@ def select_group(settings, target):
         )
     service = services[0]
     if service.get("deliveryCountries") != [target["country"]]:
-        raise WriteBlocked(
-            "Frakttjänsten måste gälla enbart det valda landet."
-        )
+        raise WriteBlocked("Frakttjänsten måste gälla enbart det valda landet.")
     if service.get("currencyCode") != target["currency"]:
         raise WriteBlocked("Valutan matchar inte frakttjänstens valuta.")
     groups = service.get("rateGroups", [])

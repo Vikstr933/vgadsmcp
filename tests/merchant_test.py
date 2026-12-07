@@ -66,9 +66,7 @@ def shipping_settings():
     return {
         "name": "accounts/42/shippingSettings",
         "etag": "reviewed-version",
-        "warehouses": [
-            {"name": "Lager", "shippingAddress": {"city": "Malmö"}}
-        ],
+        "warehouses": [{"name": "Lager", "shippingAddress": {"city": "Malmö"}}],
         "services": [
             {
                 "serviceName": "Paket <SE>",
@@ -273,9 +271,7 @@ def test_repairs_require_owner_and_approval_then_patch_only_reviewed_fields(
     ] == ["SE"]
 
 
-def test_stale_product_and_file_source_are_blocked(
-    monkeypatch, merchant_store
-):
+def test_stale_product_and_file_source_are_blocked(monkeypatch, merchant_store):
     store, product = merchant_store
     outgoing = Mock()
     monkeypatch.setattr(api, "request", outgoing)
@@ -381,9 +377,7 @@ def test_browser_approval_requires_member_and_exact_proof(
     assert rendered.status_code == 200 and "Gammalt namn" in rendered.text
     csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', rendered.text)[1]
     assert (
-        client.post(
-            url, data={"csrf": "bad", "confirm": "Godkänn"}
-        ).status_code
+        client.post(url, data={"csrf": "bad", "confirm": "Godkänn"}).status_code
         == 409
     )
     assert (
