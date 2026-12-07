@@ -13,7 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import google_grant, google_media, gtm_drafts
+from ads_mcp import google_grant, google_media, gtm_drafts, merchant
 from ads_mcp.linkedin_auth import connection_store
 from ads_mcp.linkedin_client import LinkedInAPI
 from ads_mcp.utils import get_googleads_service, google_ads_error_codes
@@ -179,16 +179,36 @@ def google_product_check(owner, scope):
     return {"read": safe_check(read)}
 
 
+def merchant_check(owner, account_id):
+    def read():
+        with merchant.session(owner) as client:
+            if account_id:
+                account = merchant.get_account(client, account_id)
+                return {
+                    "result": "reachable",
+                    "target": account_id,
+                    "name": account.get("accountName"),
+                }
+            data = merchant.list_accounts(client, page_size=1)
+            return {
+                "result": "reachable",
+                "has_visible_accounts": bool(data.get("accounts")),
+            }
+
+    return {"read": safe_check(read)}
+
+
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 async def check_connections(
     product: Literal[
-        "all", "google_ads", "gtm", "linkedin", "ga4", "drive"
+        "all", "google_ads", "gtm", "linkedin", "ga4", "drive", "merchant"
     ] = "all",
     google_customer_id: GAdsId | None = None,
     google_manager_id: GAdsId | None = None,
     gtm_account_id: GtmId | None = None,
     gtm_container_id: GtmId | None = None,
     linkedin_account_id: LinkedInId | None = None,
+    merchant_account_id: merchant.MerchantId | None = None,
 ) -> dict:
     """Test Viks connections and optional target accounts using read calls only. GTM also checks whether the separate edit grant can read the specified web container. A successful read check never verifies a write. Use known numeric IDs; omit them for a connection-level check."""
     try:
@@ -210,6 +230,7 @@ async def check_connections(
     checks = {
         "google_ads": (google_check, google_customer_id, google_manager_id),
         "ga4": (google_product_check, owner, google_grant.GA4_READ),
+        "merchant": (merchant_check, owner, merchant_account_id),
         "drive": (google_product_check, owner, google_grant.DRIVE_READ),
         "gtm": (gtm_check, owner, gtm_account_id, gtm_container_id),
         "linkedin": (linkedin_check, owner, linkedin_account_id),

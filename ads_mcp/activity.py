@@ -29,6 +29,7 @@ DAYS = 30
 PRODUCT_NAMES = {
     "drive": "Google Drive",
     "ga4": "Google Analytics 4",
+    "merchant": "Merchant Center",
     "google_ads": "Google Ads",
     "gtm": "Google Tag Manager",
     "linkedin": "LinkedIn Ads",
@@ -39,6 +40,7 @@ PRODUCT_NAMES = {
 PRODUCT_BY_CATEGORY = {
     "drive": "drive",
     "ga4": "ga4",
+    "merchant": "merchant",
     "customers": "google_ads",
     "search": "google_ads",
     "metadata": "google_ads",
@@ -211,7 +213,7 @@ def product_summary_html(product_calls, total_calls):
         for key, count in sorted(
             product_calls.items(), key=lambda item: -item[1]
         )
-        if key in ("google_ads", "gtm", "linkedin", "drive", "ga4") or count
+        if key in ("google_ads", "gtm", "linkedin", "drive", "ga4", "merchant") or count
     )
     previous = total_calls - recorded
     note = (

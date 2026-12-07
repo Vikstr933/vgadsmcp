@@ -4,6 +4,7 @@ from importlib.resources import files
 
 PRODUCTS = {
     "drive": ("Google Drive", "google-drive.png", "image/png"),
+    "merchant": ("Merchant Center", None, None),
     "ga4": ("Google Analytics 4", "google-analytics.svg", "image/svg+xml"),
     # https://about.google/brand-resource-center/products-and-services/
     "google": ("Google Ads", "google-ads.webp", "image/webp"),
@@ -16,6 +17,8 @@ PRODUCTS = {
 
 def product_icon(key):
     _, filename, _ = PRODUCTS[key]
+    if filename is None:
+        return '<span class="product-icon" aria-hidden="true">MC</span>'
     return (
         f'<span class="product-icon"><img src="/icons/{filename}" '
         'width="32" height="32" alt=""></span>'
@@ -30,4 +33,5 @@ def product_icon_assets():
             media_type,
         )
         for _, filename, media_type in PRODUCTS.values()
+        if filename is not None
     }

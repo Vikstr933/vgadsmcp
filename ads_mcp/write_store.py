@@ -24,7 +24,9 @@ class FirestorePlanStore:
             raise WriteBlocked(
                 "Configure WRITE_FIRESTORE_PROJECT before saving approval plans."
             )
-        self.client = firestore.Client(project=policy.project, database=policy.database)
+        self.client = firestore.Client(
+            project=policy.project, database=policy.database
+        )
         self.plans = self.client.collection("ads_mcp_write_plans")
         self.locks = self.client.collection("ads_mcp_write_locks")
 
@@ -49,20 +51,39 @@ class FirestorePlanStore:
         @firestore.transactional
         def record(transaction):
             plan = ref.get(transaction=transaction).to_dict()
-            if not plan or plan["owner"] != owner or plan["status"] != "executing":
-                raise WriteBlocked("Execution ownership changed; reconcile manually.")
+            if (
+                not plan
+                or plan["owner"] != owner
+                or plan["status"] != "executing"
+            ):
+                raise WriteBlocked(
+                    "Execution ownership changed; reconcile manually."
+                )
             lock = (
                 self.locks.document(plan["change"]["customer_id"])
                 .get(transaction=transaction)
                 .to_dict()
             )
             if not lock or lock["plan_id"] != plan_id:
-                raise WriteBlocked("Execution lock changed; reconcile manually.")
-            transaction.update(ref, {"progress": receipt, "updated_at": time.time()})
+                raise WriteBlocked(
+                    "Execution lock changed; reconcile manually."
+                )
+            transaction.update(
+                ref, {"progress": receipt, "updated_at": time.time()}
+            )
 
         record(self.client.transaction())
 
-    def transition(self, plan_id, expected, target, owner=None, result=None):
+    def transition(
+        self,
+        plan_id,
+        expected,
+        target,
+        owner=None,
+        result=None,
+        *,
+        stale_before=None,
+    ):
         from google.cloud import firestore
 
         ref = self.plans.document(plan_id)
@@ -81,6 +102,8 @@ class FirestorePlanStore:
                 check_plan(plan, owner)
             if plan["status"] != expected:
                 raise WriteBlocked("Plan is no longer in the required state.")
+            if stale_before is not None and plan["updated_at"] >= stale_before:
+                raise WriteBlocked("The current execution is still active.")
             lock_ref = self.locks.document(plan["change"]["customer_id"])
             lock = lock_ref.get(transaction=transaction).to_dict()
             if target == "executing" and lock:
@@ -100,9 +123,9 @@ class FirestorePlanStore:
                         "Account lock changed; operator reconciliation required."
                     )
                 transaction.delete(lock_ref)
-                updates["delete_after"] = datetime.now(timezone.utc) + timedelta(
-                    days=30
-                )
+                updates["delete_after"] = datetime.now(
+                    timezone.utc
+                ) + timedelta(days=30)
             transaction.update(ref, updates)
             return {**plan, **updates}
 

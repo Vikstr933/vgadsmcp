@@ -42,6 +42,7 @@ DRIVE_INSTRUCTIONS = (
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
+    " For Merchant Center, start with merchant_list_accounts and merchant_product_issue_summary. Use merchant_preview_product_repairs or merchant_preview_feed_refresh for changes. Verify processed status with merchant_plan_status. "
     "Use writes_preview_search_bidding to switch strategy and set base max CPC in one preview, including from Maximize Conversions. "
     "Use writes_preview_keyword_match for match types, writes_preview_shared_negatives for shared negative lists, "
     "and writes_preview_search_partners for the Search Partners setting. Only report Google validation after a successful preview."

@@ -14,7 +14,9 @@ GTM_READ = "https://www.googleapis.com/auth/tagmanager.readonly"
 GTM_EDIT = "https://www.googleapis.com/auth/tagmanager.edit.containers"
 DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
 GA4_READ = "https://www.googleapis.com/auth/analytics.readonly"
+MERCHANT = "https://www.googleapis.com/auth/content"
 SERVICES = {
+    MERCHANT: ("Merchant Center", "viks_merchant_grants"),
     DRIVE_READ: ("Google Drive", "viks_drive_grants"),
     GA4_READ: ("Google Analytics 4", "viks_ga4_grants"),
     ADS: ("Google Ads", "viks_google_ads_grants"),

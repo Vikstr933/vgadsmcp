@@ -46,6 +46,7 @@ CHANNEL_SCOPES = {
     "gtm": google_grant.GTM_READ,
     "drive": google_grant.DRIVE_READ,
     "ga4": google_grant.GA4_READ,
+    "merchant": google_grant.MERCHANT,
     "gtm_edit": google_grant.GTM_EDIT,
 }
 HEAD = {
@@ -125,7 +126,7 @@ async def google_start(request):
             ADMIN_HOME,
             MEMBERS,
         ) and not re.fullmatch(
-            r"/(?:(?:(?:linkedin|gtm)/)?approvals/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
+            r"/(?:(?:(?:linkedin|gtm|merchant)/)?approvals/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
             target,
         ):
             target = HOME
@@ -138,7 +139,7 @@ async def google_start(request):
             ):
                 return RedirectResponse(ACCOUNT, 303, headers=HEAD)
             bound = current["owner"]
-            if channel in ("gtm", "gtm_edit", "drive", "ga4"):
+            if channel != "google":
                 target = ACCOUNT
         verifier = secrets.token_urlsafe(48)
         challenge = (
@@ -243,7 +244,7 @@ async def google_callback(request):
             )
         state = await run_in_threadpool(member_state, identity, signup=True)
         if bound and state == "active":
-            if channel in ("gtm", "gtm_edit", "drive", "ga4"):
+            if channel in CHANNEL_SCOPES and channel != "google":
                 await run_in_threadpool(
                     google_grant.save,
                     owner,
@@ -445,7 +446,7 @@ async def google_details(user):
 
 def channel_card(key, info, primary, secondary=""):
     title = PRODUCTS[key][0]
-    if info.linked and key in ("google", "linkedin", "gtm", "ga4"):
+    if info.linked and key != "drive":
         primary = (
             f'<form method="post" action="{HOME}/{key}/koppla-bort">'
             f'<button class="disconnect" aria-label="Koppla bort {title}">Koppla bort</button></form>'
@@ -464,7 +465,7 @@ def channel_card(key, info, primary, secondary=""):
 async def channel_cards(user, request):
     import asyncio
 
-    google, linkedin, gtm, ga4 = await asyncio.gather(
+    google, linkedin, gtm, ga4, merchant = await asyncio.gather(
         google_details(user),
         run_in_threadpool(
             linkedin_details,
@@ -473,6 +474,7 @@ async def channel_cards(user, request):
         ),
         run_in_threadpool(gtm_card, user["owner"]),
         run_in_threadpool(read_card, user["owner"], "ga4"),
+        run_in_threadpool(read_card, user["owner"], "merchant"),
     )
     return (
         '<div class="grid channels-grid">'
@@ -489,6 +491,7 @@ async def channel_cards(user, request):
         )
         + gtm
         + ga4
+        + merchant
         + '</div><small class="channel-trademarks">Google Ads och Google Tag Manager är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
@@ -504,6 +507,10 @@ def read_card(owner, channel):
             "good" if linked else "neutral",
             linked,
         )
+        if channel == "merchant":
+            status = status._replace(
+                content="<p>Felsök produktfel och granska rättningar i Claude.</p>"
+            )
         if channel == "drive" and linked:
             listed = "".join(
                 f'<li>{html.escape(row.get("name"))} <button name="remove" value="{html.escape(row.id, quote=True)}">Koppla från mappen</button></li>'
@@ -602,7 +609,7 @@ async def disconnect_channel(request):
     if request.headers.get("origin") != config(storage_only=True)["base_url"]:
         return page("Ogiltigt ursprung.", 403)
     channel = request.path_params["channel"]
-    if channel not in ("google", "linkedin", "ga4", "gtm"):
+    if channel not in ("google", "linkedin", "ga4", "gtm", "merchant"):
         return page("Okänd produkt.", 404)
     try:
         user = await run_in_threadpool(session, request)

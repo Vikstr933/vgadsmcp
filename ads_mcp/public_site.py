@@ -141,7 +141,7 @@ async def homepage(request):
     )
     return page(
         '<section class="hero"><div><h1>Annonser och spårning i Claude</h1>'
-        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Felsök spårningen och förbered taggändringar i Google Tag Manager.</p>"
+        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Felsök spårningen i Google Tag Manager och rätta produktfel i Merchant Center.</p>"
         + action
         + '</div><div class="hero-channels">'
         + "".join(
@@ -185,6 +185,18 @@ def register_public_site_routes(mcp):
                 "<h2>LinkedIn-anslutning</h2><p>Om du väljer att ansluta LinkedIn hämtar verktyget annonskonton, kampanjinställningar och resultat från LinkedIns API. LinkedIn-inloggningen är separat från Google. Åtkomsttoken sparas krypterat i operatörens Firestore-databas och knyts till din verifierade användare. Ingen extern annonseringstjänst används som mellanhand. Begärda verktygsresultat skickas till den AI-klient du använder.</p><p>LinkedIn-ändringar kräver en separat kontopolicy och ett godkännande för varje förslag. Underlag och körningsstatus lagras för kontroll och felsökning. Du kan radera din lagrade LinkedIn-anslutning med verktygets frånkopplingsfunktion och återkalla appens behörighet hos LinkedIn. Tokenposter har en teknisk raderingsmarkering en dag efter giltighetstidens slut. Engångslänkar gäller i tio minuter. Automatisk databasradering förutsätter aktiverad TTL. Övriga lagringstider och kontaktvägar beskrivs ovan.</p></article>",
             )
 
+        if path == "/privacy.html":
+            body = body.replace(
+                "</article>",
+                "<h2>Merchant Center</h2><p>När du ansluter Merchant Center sparar Viks ditt separata Google-godkännande krypterat. Viks kan läsa dina åtkomliga Merchant Center-konton, produktdata, produktproblem och status för datakällor. Begärda resultat skickas till den AI-klient du använder. För ändringar sparas förslag, godkännande och körningsstatus. Du kan ta bort anslutningen från Min översikt och återkalla åtkomsten i ditt Google-konto.</p></article>",
+            )
+        if path in ("/privacy.html", "/terms.html"):
+            body = body.replace("27 november 2026", "7 december 2026")
+        if path == "/terms.html":
+            body = body.replace(
+                "Google Ads, LinkedIn Ads eller Google Tag Manager",
+                "Google Ads, LinkedIn Ads, Google Tag Manager eller Merchant Center",
+            )
         if media_type == "text/html":
             body = body.replace(
                 "</head>", '<link rel="icon" href="/favicon.ico"></head>'

@@ -1,0 +1,116 @@
+"""Browser review for the signed-in member's Merchant Center proposal."""
+
+import hmac
+import html
+import json
+
+from starlette.concurrency import run_in_threadpool
+
+from ads_mcp import merchant_workflow as workflow
+from ads_mcp.connections import page
+from ads_mcp.membership import posted
+from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
+from ads_mcp.write_policy import WriteBlocked
+from ads_mcp.write_store import check_plan
+
+
+def cell(value):
+    if value is None:
+        return "Saknas"
+    if (
+        isinstance(value, dict)
+        and {"amountMicros", "currencyCode"} <= value.keys()
+    ):
+        from decimal import Decimal
+
+        amount = Decimal(value["amountMicros"]) / 1_000_000
+        return html.escape(f"{amount:f} {value['currencyCode']}")
+    return html.escape(
+        value
+        if isinstance(value, str)
+        else json.dumps(value, ensure_ascii=False)
+    )
+
+
+def review_html(change):
+    account = change["account"]
+    target = cell(account.get("accountName") or account["name"])
+    summary = f"<p><strong>Konto</strong> {target} · {cell(change['customer_id'])}</p>"
+    if change["action"] == "fetch":
+        feed = change["feed"]
+        return (
+            summary
+            + f"<p><strong>Datakälla</strong> {cell(feed.get('displayName'))} · {cell(feed['name'])}</p>"
+            "<p>Google hämtar och bearbetar det befintliga flödet på nytt.</p>"
+        )
+    for repair in change["repairs"]:
+        summary += (
+            f"<h2>Produkt {cell(repair['offer_id'])}</h2>"
+            f"<p>{cell(repair['source'].get('displayName'))} · {cell(repair['source']['name'])}</p>"
+            "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead><tbody>"
+            + "".join(
+                f"<tr><th scope='row'>{cell(key)}</th>"
+                f"<td>{cell(repair['before'][key])}</td><td>{cell(value)}</td></tr>"
+                for key, value in repair["after"].items()
+            )
+            + "</tbody></table>"
+        )
+    return summary
+
+
+async def approval_page(request):
+    owner, login = await browser_identity(request)
+    if login is not None:
+        return login
+    title = "Granska Merchant Center-förslag"
+    try:
+        settings = workflow.policy()
+        store = workflow.MerchantStore(settings)
+        plan_id = request.path_params["plan_id"]
+        plan = await run_in_threadpool(
+            workflow.checked_plan, store, owner, plan_id
+        )
+        check_plan(plan, owner)
+        if plan["status"] != "pending_approval":
+            raise WriteBlocked("Förslaget har redan behandlats.")
+        csrf = csrf_token(plan, settings.approval_secret)
+        if request.method == "POST":
+            fields = await posted(request)
+            proof = fields.get("csrf", [])
+            if (
+                len(proof) != 1
+                or not hmac.compare_digest(proof[0].encode(), csrf.encode())
+                or not confirmed(fields)
+            ):
+                raise WriteBlocked("Skriv Godkänn för att bekräfta förslaget.")
+            await run_in_threadpool(
+                store.transition,
+                plan_id,
+                "pending_approval",
+                "approved",
+                owner=owner,
+            )
+            return page(
+                "<p>Förslaget är godkänt. Gå tillbaka till Claude och be den köra ändringen.</p>",
+                title="Merchant Center-förslaget är godkänt",
+            )
+        return page(
+            "<section>"
+            + review_html(plan["change"])
+            + f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
+            '<label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label> '
+            "<button>Godkänn förslaget</button></form></section>",
+            title=title,
+        )
+    except WriteBlocked as exc:
+        return page(html.escape(str(exc)), 409, title=title)
+    except Exception:
+        return page(
+            "Förslaget kunde inte kontrolleras just nu.", 503, title=title
+        )
+
+
+def register_merchant_approval_routes(mcp):
+    mcp.custom_route("/merchant/approvals/{plan_id}", methods=["GET", "POST"])(
+        approval_page
+    )
