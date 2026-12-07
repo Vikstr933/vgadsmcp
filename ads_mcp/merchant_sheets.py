@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 from urllib.parse import quote
 
-from google.auth.exceptions import GoogleAuthError
+from google.auth.exceptions import GoogleAuthError, RefreshError
 from google.auth.transport.requests import AuthorizedSession
 from pydantic import ValidationError
 from requests.exceptions import RequestException
@@ -26,6 +26,8 @@ Attribute = Literal[
     "price",
 ]
 BASE = "https://sheets.googleapis.com/v4/spreadsheets"
+CONSENT_PATH = "/merchant/sheets/fortsatt"
+CONSENT_TICKET = "merchant_sheet_consent"
 PRICE = r"[0-9]{1,12}(?:\.[0-9]{1,6})? [A-Z]{3}"
 AVAILABILITY = {"in_stock", "out_of_stock", "preorder", "backorder"}
 
@@ -34,9 +36,20 @@ class SheetsRejected(WriteBlocked):
     """Sheets returned a definite rejection of the request."""
 
 
+class ConsentRequired(WriteBlocked):
+    """The member needs to give Google Sheets consent for source edits."""
+
+
 @contextmanager
 def session(owner):
-    credentials = google_grant.credentials(owner, google_grant.MERCHANT_SHEETS)
+    try:
+        credentials = google_grant.credentials(
+            owner, google_grant.MERCHANT_SHEETS
+        )
+    except google_grant.GrantMissing:
+        raise ConsentRequired(
+            "Google behöver ditt godkännande för att öppna källans kalkylblad."
+        ) from None
     with AuthorizedSession(
         credentials, refresh_timeout=12, max_refresh_attempts=0
     ) as client:
@@ -52,12 +65,27 @@ def request(client, method, spreadsheet_id, suffix="", **kwargs):
             allow_redirects=False,
             **kwargs,
         )
+    except RefreshError as exc:
+        if exc.args and str(exc.args[0]).startswith("invalid_grant"):
+            raise ConsentRequired(
+                "Godkänn Sheets-åtkomsten på nytt hos Google."
+            ) from None
+        raise WriteBlocked(
+            "Google kunde inte förnya Sheets-åtkomsten just nu."
+        ) from None
     except (GoogleAuthError, RequestException):
         raise WriteBlocked(
             "Google Sheets kunde inte nås. Kontrollera anslutningen."
         ) from None
     if not 200 <= response.status_code < 300:
         reason, _ = merchant.google_error_details(response)
+        if (
+            response.status_code == 401
+            or reason == "ACCESS_TOKEN_SCOPE_INSUFFICIENT"
+        ):
+            raise ConsentRequired(
+                "Godkänn Sheets-åtkomsten på nytt hos Google."
+            )
         if reason == "SERVICE_DISABLED":
             message = "Google Sheets API behöver aktiveras i Viks Google Cloud-projekt."
         elif response.status_code in {401, 403, 404}:

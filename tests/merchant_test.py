@@ -402,6 +402,58 @@ def test_repair_updates_verified_sheet_cell_once_after_owner_approval(
     assert value["data"] == new
 
 
+def test_missing_sheets_consent_resumes_same_approval(
+    monkeypatch, sheet_source
+):
+    from ads_mcp import connections, linkedin_auth
+
+    store, _, write, _, _ = sheet_source
+    valid_session = sheets.session
+    ticket_store = Mock()
+    ticket = "t" * 43
+    ticket_store.issue.return_value = ticket
+    monkeypatch.setattr(linkedin_auth, "connection_store", lambda: ticket_store)
+    monkeypatch.setenv(
+        "GOOGLE_ADS_MCP_OAUTH_CLIENT_SECRET", "test-sheet-crypto"
+    )
+    save = Mock()
+    monkeypatch.setattr(connections.google_grant, "save", save)
+
+    def requires_consent(_):
+        raise sheets.ConsentRequired("grant missing")
+
+    monkeypatch.setattr(sheets, "session", requires_consent)
+    new_image = "https://shop.example/consent.png"
+    result = workflow.preview_sheet_repair(
+        "member", "42", KEY, "image_link", new_image
+    )
+    assert result["status"] == "google_consent_required"
+    assert (
+        result["consent_url"]
+        == f"https://viks.test{sheets.CONSENT_PATH}/{ticket}"
+    )
+    kind, record = ticket_store.issue.call_args.args
+    assert kind == sheets.CONSENT_TICKET and record["owner"] == "member"
+    assert new_image not in repr(record)
+    store.create.assert_not_called()
+    write.assert_not_called()
+
+    ticket_store.peek.return_value = ticket_store.consume.return_value = record
+    with pytest.raises(WriteBlocked):
+        workflow.finish_sheet_consent("other", ticket, {})
+    ticket_store.consume.assert_not_called()
+    token = {"access_token": "mock"}
+    monkeypatch.setattr(sheets, "session", valid_session)
+    proposal = workflow.finish_sheet_consent("member", ticket, token)
+    assert proposal["plan_id"] == result["plan_id"]
+    assert proposal["status"] == "pending_approval"
+    assert proposal["sheet_repair"]["after"] == new_image
+    save.assert_called_once_with(
+        "member", token, connections.google_grant.MERCHANT_SHEETS
+    )
+    write.assert_not_called()
+
+
 @pytest.mark.parametrize("changed", ["source", "cell", "duplicate_id"])
 def test_sheet_repair_rechecks_source_and_cell_before_write(
     sheet_source, changed

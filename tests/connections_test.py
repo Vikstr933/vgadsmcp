@@ -9,7 +9,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from ads_mcp import connections as hub
+from ads_mcp import connections as hub, merchant_workflow
 from ads_mcp.write_policy import digest
 
 
@@ -23,6 +23,10 @@ def test_existing_callbacks_and_browser_binding():
             Route("/auth/callback", original_callback),
             Route(hub.HOME, hub.dashboard, methods=["GET", "POST"]),
             Route(hub.HOME + "/google", hub.google_start),
+            Route(
+                hub.merchant_sheets.CONSENT_PATH + "/{ticket}",
+                hub.sheet_consent_start,
+            ),
         ],
         middleware=[Middleware(hub.DashboardCallback)],
     )
@@ -155,7 +159,6 @@ def test_existing_callbacks_and_browser_binding():
             ("drive", hub.google_grant.DRIVE_READ),
             ("ga4", hub.google_grant.GA4_READ),
             ("merchant", hub.google_grant.MERCHANT),
-            ("merchant_sheets", hub.google_grant.MERCHANT_SHEETS),
         ):
             start = client.get(
                 hub.HOME + "/google?kanal=" + key, follow_redirects=False
@@ -180,6 +183,7 @@ def test_existing_callbacks_and_browser_binding():
             )
         assert "Förnya" not in dashboard.text
         assert 'id="drive-konton"' not in dashboard.text
+        assert "kanal=merchant_sheets" not in dashboard.text
         assert all(
             f"/icons/{filename}" in dashboard.text
             for filename in (
@@ -204,6 +208,49 @@ def test_existing_callbacks_and_browser_binding():
             "connect",
             {"owner": digest({"provider": "google", "subject": "member-1"})},
         )
+        owner = digest({"provider": "google", "subject": "member-1"})
+        ticket = db.issue(hub.merchant_sheets.CONSENT_TICKET, {"owner": owner})
+        path = f"{hub.merchant_sheets.CONSENT_PATH}/{ticket}"
+        begin = other.get(path, follow_redirects=False)
+        scope = parse_qs(urlsplit(begin.headers["location"]).query)
+        assert scope["scope"] == [
+            "openid email " + hub.google_grant.MERCHANT_SHEETS
+        ]
+        assert scope["access_type"] == ["offline"]
+        callback_params = {"code": "sheets", "state": scope["state"][0]}
+        with patch.object(
+            merchant_workflow,
+            "finish_sheet_consent",
+            return_value={"plan_id": "b" * 32},
+        ) as finish:
+            http.get.return_value.json.return_value = {
+                **original_identity,
+                "sub": "different",
+            }
+            assert (
+                other.get(
+                    "/auth/callback",
+                    params=callback_params,
+                    follow_redirects=False,
+                ).status_code
+                == 403
+            )
+            finish.assert_not_called()
+            http.get.return_value.json.return_value = original_identity
+            begin = other.get(path, follow_redirects=False)
+            callback_params["state"] = parse_qs(
+                urlsplit(begin.headers["location"]).query
+            )["state"][0]
+            approved = other.get(
+                "/auth/callback", params=callback_params, follow_redirects=False
+            )
+            assert (
+                approved.headers["location"]
+                == "/merchant/approvals/" + "b" * 32
+            )
+            finish.assert_called_once_with(
+                owner, ticket, {"access_token": "secret-token"}
+            )
         assert client.get(callback).status_code == 400
         begin = client.get(
             hub.HOME + "/google?kanal=linkedin", follow_redirects=False

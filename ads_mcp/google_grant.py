@@ -30,6 +30,10 @@ SERVICES = {
 }
 
 
+class GrantMissing(WriteBlocked):
+    """The member has not authorized this Google service."""
+
+
 def grant_ref(owner, scope=ADS):
     from ads_mcp.linkedin_auth import connection_store
 
@@ -80,7 +84,7 @@ def credentials(owner, scope=ADS, *, legacy_token=None):
     if not record and legacy_token and scope == ADS:
         return Credentials(token=legacy_token)
     if not record or record.get("disconnected"):
-        raise WriteBlocked(
+        raise GrantMissing(
             f"Anslut {SERVICES[scope][0]} på https://app.viksannonsverktyg.se/mitt-konto."
         )
     data = json.loads(crypto().decrypt(record["encrypted"].encode()))

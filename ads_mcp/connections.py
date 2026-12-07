@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
-from ads_mcp import google_grant, google_media
+from ads_mcp import google_grant, google_media, merchant_sheets
 from ads_mcp.membership import (
     ACCOUNT,
     ADMIN,
@@ -48,7 +48,6 @@ CHANNEL_SCOPES = {
     "drive": google_grant.DRIVE_READ,
     "ga4": google_grant.GA4_READ,
     "merchant": google_grant.MERCHANT,
-    "merchant_sheets": google_grant.MERCHANT_SHEETS,
     "gtm_edit": google_grant.GTM_EDIT,
 }
 HEAD = {
@@ -126,7 +125,7 @@ def crypto():
     )
 
 
-async def google_start(request):
+async def google_start(request, *, sheet_ticket=None):
     try:
         settings = config(storage_only=True)
         state = PREFIX + secrets.token_urlsafe(32)
@@ -147,7 +146,17 @@ async def google_start(request):
         ):
             target = HOME
         bound = None
-        if scope:
+        if sheet_ticket is not None:
+            record = await run_in_threadpool(
+                connection_store().peek,
+                sheet_ticket,
+                merchant_sheets.CONSENT_TICKET,
+            )
+            bound = record["owner"]
+            channel = "merchant_sheets"
+            linkedin_first = False
+            scope = google_grant.MERCHANT_SHEETS
+        elif scope:
             current = await run_in_threadpool(session, request)
             if (
                 not current
@@ -189,14 +198,34 @@ async def google_start(request):
             crypto()
             .encrypt(
                 json.dumps(
-                    [state, verifier, linkedin_first, target, bound, channel]
+                    [
+                        state,
+                        verifier,
+                        linkedin_first,
+                        target,
+                        bound,
+                        channel,
+                        sheet_ticket,
+                    ]
                 ).encode()
             )
             .decode(),
         )
         return response
+    except WriteBlocked:
+        if sheet_ticket is not None:
+            return page(
+                "Länken har gått ut. Be Claude öppna samma förslag igen.", 410
+            )
+        return page("Google-inloggningen kunde inte startas.", 503)
     except Exception:
         return page("Google-inloggningen kunde inte startas.", 503)
+
+
+async def sheet_consent_start(request):
+    return await google_start(
+        request, sheet_ticket=request.path_params["ticket"]
+    )
 
 
 def google_accounts(credentials):
@@ -223,6 +252,7 @@ async def google_callback(request):
         target = flow[3] if len(flow) >= 4 else HOME
         bound = flow[4] if len(flow) >= 5 else None
         channel = flow[5] if len(flow) >= 6 else "google"
+        sheet_ticket = flow[6] if len(flow) >= 7 else None
         if not secrets.compare_digest(
             state, request.query_params.get("state", "")
         ) or not request.query_params.get("code"):
@@ -259,7 +289,21 @@ async def google_callback(request):
                 "Välj samma Google-konto som du använder för ditt medlemskap."
             )
         state = await run_in_threadpool(member_state, identity, signup=True)
-        if bound and state == "active":
+        if sheet_ticket is not None:
+            from ads_mcp import merchant_workflow
+
+            if not bound or state != "active":
+                raise WriteBlocked(
+                    "Ett aktivt Viks-konto krävs för att öppna förslaget."
+                )
+            proposal = await run_in_threadpool(
+                merchant_workflow.finish_sheet_consent,
+                owner,
+                sheet_ticket,
+                exchange.json(),
+            )
+            target = "/merchant/approvals/" + proposal["plan_id"]
+        elif bound and state == "active":
             if channel in CHANNEL_SCOPES and channel != "google":
                 await run_in_threadpool(
                     google_grant.save,
@@ -538,7 +582,7 @@ def read_card(owner, channel):
                     f'<form method="post" action="{HOME}/merchant_sheets/koppla-bort">'
                     '<button class="subtle">Koppla bort Google Sheets</button></form>'
                     if sheet_linked
-                    else f'<a href="{HOME}/google?kanal=merchant_sheets">Anslut Google Sheets för flödesrättelser</a>'
+                    else ""
                 )
                 merchant_links = (
                     f'<a href="{MERCHANT_CHECK}">Kontrollera anslutningen</a>'
@@ -581,12 +625,16 @@ async def merchant_connection_page(request):
     user = await run_in_threadpool(session, request)
     if not user:
         return RedirectResponse(
-            HOME + "/google?" + urlencode({"till": MERCHANT_CHECK}), 303, headers=HEAD
+            HOME + "/google?" + urlencode({"till": MERCHANT_CHECK}),
+            303,
+            headers=HEAD,
         )
     if await run_in_threadpool(member_state, user) != "active":
         return RedirectResponse(ACCOUNT, 303, headers=HEAD)
     try:
-        result = await run_in_threadpool(merchant.check_connection, user["owner"])
+        result = await run_in_threadpool(
+            merchant.check_connection, user["owner"]
+        )
         if result["result"] == "reachable":
             message = (
                 "Merchant API fungerar. Google hittar Merchant Center-konton för ditt konto."
@@ -692,7 +740,13 @@ async def disconnect_channel(request):
                 connection_store().disconnect, user["owner"]
             )
         else:
-            scopes = [CHANNEL_SCOPES[channel]]
+            scopes = [
+                (
+                    google_grant.MERCHANT_SHEETS
+                    if channel == "merchant_sheets"
+                    else CHANNEL_SCOPES[channel]
+                )
+            ]
             if channel == "gtm":
                 scopes.append(google_grant.GTM_EDIT)
             if channel == "merchant":
@@ -758,4 +812,7 @@ def register_dashboard(mcp):
         disconnect_channel
     )
     mcp.custom_route(MERCHANT_CHECK, methods=["GET"])(merchant_connection_page)
+    mcp.custom_route(
+        merchant_sheets.CONSENT_PATH + "/{ticket}", methods=["GET"]
+    )(sheet_consent_start)
     mcp.custom_route(HOME + "/google", methods=["GET"])(google_start)

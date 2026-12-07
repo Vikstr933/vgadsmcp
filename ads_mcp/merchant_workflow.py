@@ -7,6 +7,7 @@ import uuid
 from dataclasses import replace
 
 from ads_mcp import (
+    google_grant,
     merchant,
     merchant_sheets,
     merchant_shipping,
@@ -43,8 +44,8 @@ def checked_plan(store, owner, plan_id):
     return plan
 
 
-def save_plan(settings, owner, change):
-    plan_id = uuid.uuid4().hex
+def save_plan(settings, owner, change, *, plan_id=None):
+    plan_id = plan_id or uuid.uuid4().hex
     plan = {
         "id": plan_id,
         "owner": owner,
@@ -206,14 +207,34 @@ def preview_shipping(owner, account_id, target, flat_rate, free_shipping_over):
     )
 
 
-def preview_sheet_repair(owner, account_id, product_key, attribute, value):
+def preview_sheet_repair(
+    owner,
+    account_id,
+    product_key,
+    attribute,
+    value,
+    *,
+    plan_id=None,
+    source_digest=None,
+):
     settings = policy()
     value = merchant_sheets.new_text(attribute, value)
     with merchant.session(owner, read_only=True) as client:
         account = merchant.get_account(client, account_id)
         target = merchant_sources.bound_sheet(client, account_id, product_key)
-    with merchant_sheets.session(owner) as client:
-        before = merchant_sheets.snapshot(client, target, attribute)
+    if source_digest is not None and digest(target) != source_digest:
+        raise WriteBlocked(
+            "Produktens datakälla har ändrats. Be Claude öppna ett nytt förslag."
+        )
+    try:
+        with merchant_sheets.session(owner) as client:
+            before = merchant_sheets.snapshot(client, target, attribute)
+    except merchant_sheets.ConsentRequired:
+        if plan_id:
+            raise
+        return sheet_consent(
+            settings, owner, account_id, product_key, attribute, value, target
+        )
     if before["value"] == value:
         raise WriteBlocked("Förslaget innehåller inga ändrade värden.")
     return save_plan(
@@ -230,7 +251,60 @@ def preview_sheet_repair(owner, account_id, product_key, attribute, value):
             },
             "action": "sheet_repair",
         },
+        plan_id=plan_id,
     )
+
+
+def sheet_consent(
+    settings, owner, account_id, product_key, attribute, value, target
+):
+    import json
+
+    from ads_mcp.connections import crypto
+    from ads_mcp.linkedin_auth import connection_store
+
+    plan_id = uuid.uuid4().hex
+    draft = (
+        crypto()
+        .encrypt(
+            json.dumps(
+                {
+                    "account_id": account_id,
+                    "product_key": product_key,
+                    "attribute": attribute,
+                    "value": value,
+                    "plan_id": plan_id,
+                    "source_digest": digest(target),
+                }
+            ).encode()
+        )
+        .decode()
+    )
+    ticket = connection_store().issue(
+        merchant_sheets.CONSENT_TICKET, {"owner": owner, "draft": draft}
+    )
+    return {
+        "status": "google_consent_required",
+        "plan_id": plan_id,
+        "consent_url": f"{settings.base_url}{merchant_sheets.CONSENT_PATH}/{ticket}",
+        "message": "Öppna länken och godkänn Google Sheets. Viks öppnar sedan samma förslag för granskning.",
+    }
+
+
+def finish_sheet_consent(owner, ticket, token_response):
+    import json
+
+    from ads_mcp.connections import crypto
+    from ads_mcp.linkedin_auth import connection_store
+
+    store = connection_store()
+    data = store.peek(ticket, merchant_sheets.CONSENT_TICKET)
+    if data["owner"] != owner:
+        raise WriteBlocked("Förslagslänken tillhör en annan användare.")
+    data = store.consume(ticket, merchant_sheets.CONSENT_TICKET)
+    draft = json.loads(crypto().decrypt(data["draft"].encode(), ttl=600))
+    google_grant.save(owner, token_response, google_grant.MERCHANT_SHEETS)
+    return preview_sheet_repair(owner, **draft)
 
 
 def recheck(client, change):

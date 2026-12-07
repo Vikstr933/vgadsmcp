@@ -190,7 +190,7 @@ def register_public_site_routes(mcp):
             body = body.replace(
                 "</article>",
                 "<h2>Merchant Center</h2><p>När du ansluter Merchant Center sparar Viks ditt separata Google-godkännande krypterat. Viks kan läsa dina åtkomliga Merchant Center-konton, produktdata, produktproblem och status för datakällor. Begärda resultat skickas till den AI-klient du använder. För ändringar sparas förslag, godkännande och körningsstatus. Du kan ta bort anslutningen från Min översikt och återkalla åtkomsten i ditt Google-konto.</p>"
-                "<h2>Google Sheets för Merchant Center</h2><p>Om du väljer att ansluta Google Sheets ber Google om kalkylbladsåtkomst. Viks använder den för förslag på produktändringar i kalkylblad som Merchant Center bekräftar som produktens primärkälla. Viks visar den berörda cellen och värdena före och efter i AI-klienten och sparar dem med ändringsförslaget. Du godkänner förslaget i Viks innan cellen uppdateras. Du kan koppla bort Sheets separat från Min översikt.</p></article>",
+                "<h2>Google Sheets för Merchant Center</h2><p>När du först föreslår en rättelse i ett kalkylblad ber Google om ditt godkännande. Viks använder åtkomsten för kalkylblad som Merchant Center bekräftar som produktens primärkälla. Viks visar den berörda cellen och värdena före och efter i AI-klienten och sparar dem med ändringsförslaget. Du godkänner förslaget i Viks innan cellen uppdateras. Du kan återkalla Sheets-åtkomsten från Min översikt.</p></article>",
             )
         if path in ("/privacy.html", "/terms.html"):
             body = body.replace("27 november 2026", "7 december 2026")

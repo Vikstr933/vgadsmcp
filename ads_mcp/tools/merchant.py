@@ -181,7 +181,7 @@ def preview_sheet_repair(
     attribute: sheets.Attribute,
     new_value: Annotated[str, Field(min_length=1, max_length=5000)],
 ) -> dict:
-    """Prepare browser approval to replace one existing text cell in the product's actual Merchant-linked Google Sheet. Use the encoded product_key and a verified source value. For price confirm storefront and currency, and use e.g. '499.00 SEK'. Requires optional Google Sheets access in Viks. After executing, verify the cell with merchant_plan_status, then request feed refresh and inspect the product again."""
+    """Prepare browser approval to replace one existing text cell in the product's actual Merchant-linked Google Sheet. Use the encoded product_key and a verified source value. For price confirm storefront and currency, and use e.g. '499.00 SEK'. If status is google_consent_required, show consent_url and keep the returned plan_id. The link opens the same proposal for approval after Google consent. Run the existing plan ID only after browser approval, then verify the source and request feed refresh."""
     return plan_call(
         workflow.preview_sheet_repair,
         account_id,
