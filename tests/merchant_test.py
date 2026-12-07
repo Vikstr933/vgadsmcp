@@ -110,6 +110,152 @@ SHIPPING_TARGET = {
 }
 
 
+def new_shipping_service(**changes):
+    return shipping.NewShippingService(
+        **{
+            "service_name": "Standardfrakt <NO>",
+            "country": "NO",
+            "currency": "NOK",
+            "active": True,
+            "flat_rate": "0",
+            "min_handling_days": 0,
+            "max_handling_days": 1,
+            "min_transit_days": 3,
+            "max_transit_days": 5,
+            "cutoff": {"time": "14:00", "time_zone": "Europe/Oslo"},
+            **changes,
+        }
+    )
+
+
+def test_new_shipping_service_preserves_existing_services_and_warehouses(
+    monkeypatch, merchant_store, shipping_settings
+):
+    store, _ = merchant_store
+    google = Mock(return_value=shipping_settings)
+    monkeypatch.setattr(api, "request", google)
+    proposal = workflow.preview_create_shipping_service(
+        "member", "42", new_shipping_service(service_name="Norsk standard")
+    )
+    saved = store.get.return_value
+    plan_id = proposal["plan_id"]
+    assert proposal["shipping"]["existing_services_in_country"] == [
+        {"name": "Norge", "active": False}
+    ]
+    assert proposal["shipping"]["after"]["flat_rate"] == shipping.price(
+        0, "NOK"
+    )
+    browser = review_html(saved["change"])
+    assert "14.00 · Europe/Oslo" in browser
+    assert "oavsett datakälla" in browser
+    assert "Befintliga frakttjänster i landet" in browser
+    for owner in ("other", "member"):
+        with pytest.raises(WriteBlocked):
+            workflow.apply(owner, plan_id)
+    assert [call.args[1] for call in google.call_args_list] == ["GET"]
+
+    saved["status"] = "approved"
+    assert workflow.apply("member", plan_id)["shipping_submitted"]
+    expected_service = {
+        "serviceName": "Norsk standard",
+        "active": True,
+        "deliveryCountries": ["NO"],
+        "currencyCode": "NOK",
+        "shipmentType": "DELIVERY",
+        "deliveryTime": {
+            "minHandlingDays": 0,
+            "maxHandlingDays": 1,
+            "minTransitDays": 3,
+            "maxTransitDays": 5,
+            "cutoffTime": {"hour": 14, "minute": 0, "timeZone": "Europe/Oslo"},
+        },
+        "rateGroups": [
+            {
+                "applicableShippingLabels": [],
+                "singleValue": {
+                    "flatRate": {"amountMicros": "0", "currencyCode": "NOK"}
+                },
+            }
+        ],
+    }
+    assert len(shipping_settings["services"]) == 2
+    payload = {
+        **shipping_settings,
+        "services": [*shipping_settings["services"], expected_service],
+    }
+    google.assert_called_with(
+        "client",
+        "POST",
+        "/accounts/v1/accounts/42/shippingSettings:insert",
+        json=payload,
+    )
+    assert workflow.apply("member", plan_id)["shipping_submitted"]
+    assert [call.args[1] for call in google.call_args_list] == [
+        "GET",
+        "GET",
+        "POST",
+    ]
+    assert not workflow.status("member", plan_id, True)[
+        "expected_shipping_service_visible"
+    ]
+    google.return_value = deepcopy(payload)
+    actual = google.return_value["services"][-1]
+    del actual["rateGroups"][0]["singleValue"]["flatRate"]["amountMicros"]
+    del actual["deliveryTime"]["cutoffTime"]["minute"]
+    assert workflow.status("member", plan_id, True)[
+        "expected_shipping_service_visible"
+    ]
+    actual["deliveryTime"]["maxTransitDays"] = 6
+    assert not workflow.status("member", plan_id, True)[
+        "expected_shipping_service_visible"
+    ]
+
+
+def test_new_shipping_service_uses_blank_etag_only_for_empty_config(
+    monkeypatch, merchant_store, shipping_settings
+):
+    google = Mock(return_value={"name": shipping_settings["name"]})
+    monkeypatch.setattr(api, "request", google)
+    service = new_shipping_service(
+        flat_rate="49",
+        free_shipping_over="499",
+        shipping_labels=["no-shopping"],
+        active=False,
+        cutoff=None,
+    )
+    proposal = shipping.prepare_new_service("client", "42", service)
+    settings = shipping.replacement("client", "42", proposal)
+    assert settings["etag"] == ""
+    group = settings["services"][0]["rateGroups"][0]
+    assert group["applicableShippingLabels"] == ["no-shopping"]
+    assert shipping.simple_rate(group, "NOK") == {
+        "flat_rate": 49_000_000,
+        "free_shipping_over": 499_000_000,
+    }
+    google.return_value = {**shipping_settings, "etag": ""}
+    with pytest.raises(WriteBlocked, match="versionsmarkör"):
+        shipping.prepare_new_service("client", "42", service)
+
+
+def test_new_shipping_service_rejects_duplicate_name_and_conflicting_changes(
+    monkeypatch, merchant_store, shipping_settings
+):
+    store, _ = merchant_store
+    google = Mock(return_value=shipping_settings)
+    monkeypatch.setattr(api, "request", google)
+    with pytest.raises(WriteBlocked, match="namnet finns redan"):
+        workflow.preview_create_shipping_service(
+            "member", "42", new_shipping_service(service_name="norge")
+        )
+    plan_id = workflow.preview_create_shipping_service(
+        "member", "42", new_shipping_service()
+    )["plan_id"]
+    store.get.return_value["status"] = "approved"
+    shipping_settings["etag"] = "edited-elsewhere"
+    assert workflow.apply("member", plan_id)["status"] == "failed"
+    assert all(call.args[1] == "GET" for call in google.call_args_list)
+
+
 def test_shipping_approval_only_changes_selected_rate_group(
     monkeypatch, merchant_store, shipping_settings
 ):

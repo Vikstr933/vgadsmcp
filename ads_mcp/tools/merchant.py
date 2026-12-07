@@ -198,6 +198,16 @@ def get_shipping_settings(account_id: api.MerchantId) -> dict:
 
 
 @merchant_mcp.tool(annotations=PREVIEW)
+def preview_create_shipping_service(
+    account_id: api.MerchantId, service: shipping.NewShippingService
+) -> dict:
+    """Prepare browser approval to add a delivery service for one country, including a new market. Read current settings and confirm price, currency, handling days, transit days, activation and cutoff with the user. Omit cutoff only if Google's default 08:00 Pacific is acceptable. Set flat_rate to "0" for always free shipping. With no shipping_labels, the service covers eligible products in the country across all data sources. If automatic feeds may contain duplicates, inspect affected sources before proposing an active all-product service. No changes are submitted until browser approval and execution."""
+    return plan_call(
+        workflow.preview_create_shipping_service, account_id, service
+    )
+
+
+@merchant_mcp.tool(annotations=PREVIEW)
 def preview_shipping_rate(
     account_id: api.MerchantId,
     service_name: shipping.ServiceName,

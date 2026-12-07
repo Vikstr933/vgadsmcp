@@ -2363,6 +2363,143 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Prepare browser approval to add a delivery service for one country, including a new market. Read current settings and confirm price, currency, handling days, transit days, activation and cutoff with the user. Omit cutoff only if Google's default 08:00 Pacific is acceptable. Set flat_rate to \"0\" for always free shipping. With no shipping_labels, the service covers eligible products in the country across all data sources. If automatic feeds may contain duplicates, inspect affected sources before proposing an active all-product service. No changes are submitted until browser approval and execution.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          },
+          "service": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "country": {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              "currency": {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              "cutoff": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "time": {
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "type": "string"
+                      },
+                      "time_zone": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "time",
+                      "time_zone"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "flat_rate": {
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,6})?$",
+                "type": "string"
+              },
+              "free_shipping_over": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9]{1,12}(\\.[0-9]{1,6})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "max_handling_days": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_transit_days": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_handling_days": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_transit_days": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "service_name": {
+                "maxLength": 250,
+                "minLength": 1,
+                "type": "string"
+              },
+              "shipping_labels": {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              }
+            },
+            "required": [
+              "service_name",
+              "country",
+              "currency",
+              "active",
+              "flat_rate",
+              "min_handling_days",
+              "max_handling_days",
+              "min_transit_days",
+              "max_transit_days"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "service"
+        ],
+        "type": "object"
+      },
+      "name": "merchant_preview_create_shipping_service",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Merchant Preview Create Shipping Service"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Prepare browser approval to re-fetch an existing scheduled file or Google Sheets source after its original data has been fixed. This does not edit the file.",
       "inputSchema": {
         "additionalProperties": false,

@@ -249,7 +249,9 @@ def product_view(product):
         "feed_label": product.get("feedLabel"),
         "data_source": product.get("dataSource"),
         "attributes": {
-            field: attrs[field] for field in PATCH_FIELDS if field in attrs
+            field: attrs[field]
+            for field in PATCH_FIELDS | {"shippingLabel"}
+            if field in attrs
         },
         "archived": product.get("archived", False),
         "status": status,

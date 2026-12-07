@@ -189,12 +189,27 @@ def preview_fetch(owner, account_id, source_id):
 
 
 def preview_shipping(owner, account_id, target, flat_rate, free_shipping_over):
+    return shipping_preview(
+        owner,
+        account_id,
+        merchant_shipping.prepare,
+        target,
+        flat_rate,
+        free_shipping_over,
+    )
+
+
+def preview_create_shipping_service(owner, account_id, service):
+    return shipping_preview(
+        owner, account_id, merchant_shipping.prepare_new_service, service
+    )
+
+
+def shipping_preview(owner, account_id, prepare, *args):
     settings = policy()
     with merchant.session(owner, read_only=True) as client:
         account = merchant.get_account(client, account_id)
-        proposal = merchant_shipping.prepare(
-            client, account_id, target, flat_rate, free_shipping_over
-        )
+        proposal = prepare(client, account_id, *args)
     return save_plan(
         settings,
         owner,

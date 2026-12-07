@@ -1,11 +1,12 @@
-"""Read Merchant shipping settings and edit one existing simple rate group."""
+"""Read Merchant shipping settings and prepare approved service changes."""
 
 import re
 from copy import deepcopy
 from decimal import Decimal
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ads_mcp import merchant
 from ads_mcp.write_policy import WriteBlocked, digest
@@ -14,6 +15,59 @@ ServiceName = Annotated[str, Field(min_length=1, max_length=250)]
 Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 Money = Annotated[str, Field(pattern=r"^[0-9]{1,12}(\.[0-9]{1,6})?$")]
+Days = Annotated[int, Field(ge=0, le=2_147_483_647)]
+
+
+class Cutoff(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    time: Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+    time_zone: Annotated[str, Field(min_length=1, max_length=100)]
+
+    def api_payload(self):
+        hour, minute = map(int, self.time.split(":"))
+        return {"hour": hour, "minute": minute, "timeZone": self.time_zone}
+
+
+class NewShippingService(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    service_name: ServiceName
+    country: Country
+    currency: Currency
+    active: bool
+    flat_rate: Money
+    min_handling_days: Days
+    max_handling_days: Days
+    min_transit_days: Days
+    max_transit_days: Days
+    free_shipping_over: Money | None = None
+    cutoff: Cutoff | None = None
+    shipping_labels: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=100)]],
+        Field(max_length=20),
+    ] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_service(self):
+        if self.min_handling_days > self.max_handling_days:
+            raise ValueError(
+                "Minsta hanteringstid får inte överstiga den längsta."
+            )
+        if self.min_transit_days > self.max_transit_days:
+            raise ValueError(
+                "Minsta transporttid får inte överstiga den längsta."
+            )
+        if self.cutoff:
+            try:
+                ZoneInfo(self.cutoff.time_zone)
+            except (ValueError, ZoneInfoNotFoundError):
+                raise ValueError(
+                    "Ange en giltig tidszon för sista ordertid."
+                ) from None
+        if len(set(self.shipping_labels)) != len(self.shipping_labels):
+            raise ValueError("Ange varje fraktetikett en gång.")
+        return self
 
 
 def get_settings(client, account_id):
@@ -145,12 +199,7 @@ def prepare(client, account_id, target, flat_rate, free_shipping_over):
     ):
         if amount is not None:
             after[key] = int(Decimal(amount) * 1_000_000)
-    if after["free_shipping_over"] is not None and (
-        after["free_shipping_over"] <= 0 or after["flat_rate"] <= 0
-    ):
-        raise WriteBlocked(
-            "En gräns för fri frakt kräver en positiv gräns och ett positivt fraktpris."
-        )
+    check_rate(after)
     if before == after:
         raise WriteBlocked("Förslaget innehåller inga ändrade värden.")
     return {
@@ -158,6 +207,73 @@ def prepare(client, account_id, target, flat_rate, free_shipping_over):
         "shipping_labels": group.get("applicableShippingLabels", []),
         "before": before,
         "after": after,
+        "settings_digest": digest(settings),
+    }
+
+
+def check_rate(rate):
+    upper = rate["free_shipping_over"]
+    if upper is not None and (upper <= 0 or rate["flat_rate"] <= 0):
+        raise WriteBlocked(
+            "En gräns för fri frakt kräver en positiv gräns och ett positivt fraktpris."
+        )
+
+
+def prepare_new_service(client, account_id, service):
+    settings = get_settings(client, account_id)
+    services = settings.get("services", [])
+    etag = settings.get("etag", "")
+    if not isinstance(etag, str) or (
+        not etag and (services or settings.get("warehouses"))
+    ):
+        raise WriteBlocked(
+            "Google gav ingen versionsmarkör för de befintliga fraktinställningarna."
+        )
+    if any(
+        entry.get("serviceName", "").casefold()
+        == service.service_name.casefold()
+        for entry in services
+    ):
+        raise WriteBlocked(
+            "En frakttjänst med det namnet finns redan i kontot."
+        )
+
+    rate = {
+        key: int(Decimal(value) * 1_000_000) if value is not None else None
+        for key, value in (
+            ("flat_rate", service.flat_rate),
+            ("free_shipping_over", service.free_shipping_over),
+        )
+    }
+    check_rate(rate)
+    delivery = {
+        "minHandlingDays": service.min_handling_days,
+        "maxHandlingDays": service.max_handling_days,
+        "minTransitDays": service.min_transit_days,
+        "maxTransitDays": service.max_transit_days,
+    }
+    if service.cutoff:
+        delivery["cutoffTime"] = service.cutoff.api_payload()
+    group = {"applicableShippingLabels": service.shipping_labels}
+    set_rate(group, rate, service.currency)
+    return {
+        "operation": "create_service",
+        "service": {
+            "serviceName": service.service_name,
+            "deliveryCountries": [service.country],
+            "currencyCode": service.currency,
+            "active": service.active,
+            "shipmentType": "DELIVERY",
+            "deliveryTime": delivery,
+            "rateGroups": [group],
+        },
+        "after": rate,
+        "existing_services_in_country": [
+            {"name": entry["serviceName"], "active": entry.get("active", False)}
+            for entry in services
+            if service.country in entry.get("deliveryCountries", [])
+            and entry.get("serviceName")
+        ],
         "settings_digest": digest(settings),
     }
 
@@ -173,19 +289,26 @@ def replacement(client, account_id, proposal):
             "Fraktinställningarna har ändrats. Skapa och godkänn ett nytt förslag."
         )
     settings = deepcopy(settings)
+    if proposal.get("operation") == "create_service":
+        settings.setdefault("services", []).append(proposal["service"])
+        settings.setdefault("etag", "")
+        return settings
     target = proposal["target"]
     group = select_group(settings, target)
-    currency = target["currency"]
-    after = proposal["after"]
-    paid = {"flatRate": price(after["flat_rate"], currency)}
-    if after["free_shipping_over"] is None:
-        group["singleValue"]["flatRate"] = paid["flatRate"]
+    set_rate(group, proposal["after"], target["currency"])
+    return settings
+
+
+def set_rate(group, rate, currency):
+    paid = {"flatRate": price(rate["flat_rate"], currency)}
+    if rate["free_shipping_over"] is None:
+        group["singleValue"] = paid
     else:
         group.pop("singleValue", None)
         table = group.setdefault("mainTable", {})
         table["rowHeaders"] = {
             "prices": [
-                price(after["free_shipping_over"], currency),
+                price(rate["free_shipping_over"], currency),
                 price(-1, currency),
             ]
         }
@@ -193,7 +316,6 @@ def replacement(client, account_id, proposal):
             {"cells": [paid]},
             {"cells": [{"flatRate": price(0, currency)}]},
         ]
-    return settings
 
 
 def submit(client, account_id, settings):
@@ -207,6 +329,8 @@ def submit(client, account_id, settings):
 
 def status(client, account_id, proposal):
     settings = get_settings(client, account_id)
+    if proposal.get("operation") == "create_service":
+        return created_service_status(settings, proposal)
     target = proposal["target"]
     try:
         group = select_group(settings, target)
@@ -223,6 +347,55 @@ def status(client, account_id, proposal):
     }
 
 
+def created_service_status(settings, proposal):
+    expected = proposal["service"]
+    matches = [
+        service
+        for service in settings.get("services", [])
+        if service.get("serviceName") == expected["serviceName"]
+    ]
+    if len(matches) != 1:
+        return {"expected_shipping_service_visible": False}
+    actual = matches[0]
+    dates = actual.get("deliveryTime") or {}
+    groups = actual.get("rateGroups") or []
+    cutoff = expected["deliveryTime"].get("cutoffTime")
+    current_cutoff = dates.get("cutoffTime") or {}
+    try:
+        matches_rate = (
+            len(groups) == 1
+            and simple_rate(groups[0], expected["currencyCode"])
+            == proposal["after"]
+            and set(groups[0].get("applicableShippingLabels", []))
+            == set(expected["rateGroups"][0]["applicableShippingLabels"])
+        )
+    except WriteBlocked:
+        matches_rate = False
+    return {
+        "current_shipping_service": actual,
+        "expected_shipping_service_visible": (
+            matches_rate
+            and actual.get("active", False) == expected["active"]
+            and all(
+                actual.get(key) == expected[key]
+                for key in ("deliveryCountries", "currencyCode", "shipmentType")
+            )
+            and all(
+                dates.get(key, 0) == value
+                for key, value in expected["deliveryTime"].items()
+                if key != "cutoffTime"
+            )
+            and (
+                cutoff is None
+                or all(
+                    current_cutoff.get(key, 0) == value
+                    for key, value in cutoff.items()
+                )
+            )
+        ),
+    }
+
+
 def format_rate(rate, currency):
     return {
         key: price(amount, currency) if amount is not None else None
@@ -231,6 +404,23 @@ def format_rate(rate, currency):
 
 
 def review(proposal):
+    if proposal.get("operation") == "create_service":
+        service = proposal["service"]
+        return {
+            "operation": "create_service",
+            "service_name": service["serviceName"],
+            "country": service["deliveryCountries"][0],
+            "currency": service["currencyCode"],
+            "active": service["active"],
+            "delivery_time": service["deliveryTime"],
+            "shipping_labels": service["rateGroups"][0][
+                "applicableShippingLabels"
+            ],
+            "after": format_rate(proposal["after"], service["currencyCode"]),
+            "existing_services_in_country": proposal[
+                "existing_services_in_country"
+            ],
+        }
     target = proposal["target"]
     return {
         **target,

@@ -36,6 +36,54 @@ def cell(value):
     )
 
 
+def new_shipping_html(shipping):
+    delivery = shipping["delivery_time"]
+    cutoff = delivery.get("cutoffTime")
+    cutoff_display = (
+        f"{cutoff['hour']:02d}.{cutoff['minute']:02d} · {cutoff['timeZone']}"
+        if cutoff
+        else "08.00 Pacific Time (Googles standard)"
+    )
+    labels = shipping["shipping_labels"]
+    rows = (
+        ("Fraktpris", shipping["after"]["flat_rate"]),
+        (
+            "Fri frakt vid ordervärde över",
+            shipping["after"]["free_shipping_over"],
+        ),
+        (
+            "Hantering",
+            f"{delivery['minHandlingDays']}–{delivery['maxHandlingDays']} arbetsdagar",
+        ),
+        (
+            "Transport",
+            f"{delivery['minTransitDays']}–{delivery['maxTransitDays']} arbetsdagar",
+        ),
+        ("Sista ordertid", cutoff_display),
+        (
+            "Status efter ändringen",
+            "Aktiv" if shipping["active"] else "Inaktiv",
+        ),
+    )
+    existing = shipping["existing_services_in_country"]
+    return (
+        f"<h2>Ny frakttjänst · {cell(shipping['service_name'])}</h2>"
+        f"<p>{cell(shipping['country'])} · {cell(shipping['currency'])}</p>"
+        f"<p><strong>Produkter</strong> {cell(', '.join(labels) if labels else 'Alla berättigade produkter i landet, oavsett datakälla')}</p>"
+        + (
+            f"<p><strong>Befintliga frakttjänster i landet</strong> {cell(', '.join(entry['name'] for entry in existing))}</p>"
+            if existing
+            else ""
+        )
+        + "<table><thead><tr><th>Inställning</th><th>Nytt värde</th></tr></thead><tbody>"
+        + "".join(
+            f"<tr><th scope='row'>{label}</th><td>{cell(value)}</td></tr>"
+            for label, value in rows
+        )
+        + "</tbody></table>"
+    )
+
+
 def review_html(change):
     account = change["account"]
     target = cell(account.get("accountName") or account["name"])
@@ -49,6 +97,8 @@ def review_html(change):
         )
     if change["action"] == "shipping":
         shipping = merchant_shipping.review(change["shipping"])
+        if shipping.get("operation") == "create_service":
+            return summary + new_shipping_html(shipping)
         labels = shipping["shipping_labels"]
         rows = (
             ("Fraktpris", "flat_rate"),
