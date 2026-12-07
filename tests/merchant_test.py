@@ -1,11 +1,16 @@
 from contextlib import nullcontext
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
 
-from ads_mcp import merchant as api, merchant_workflow as workflow
+from ads_mcp import (
+    merchant as api,
+    merchant_shipping as shipping,
+    merchant_workflow as workflow,
+)
 from ads_mcp.merchant_approval import review_html
 from ads_mcp.write_policy import WriteBlocked
 
@@ -23,7 +28,9 @@ def merchant_store(monkeypatch):
         "policy",
         lambda: SimpleNamespace(base_url="https://viks.test"),
     )
-    monkeypatch.setattr(api, "session", lambda _: nullcontext("client"))
+    monkeypatch.setattr(
+        api, "session", lambda _, **kwargs: nullcontext("client")
+    )
     monkeypatch.setattr(api, "get_account", lambda client, account: ACCOUNT)
     monkeypatch.setattr(api, "get_source", lambda client, name: SOURCE)
     product = {
@@ -52,6 +59,158 @@ def merchant_store(monkeypatch):
         store.get, "return_value", plan
     )
     return store, product
+
+
+@pytest.fixture
+def shipping_settings():
+    return {
+        "name": "accounts/42/shippingSettings",
+        "etag": "reviewed-version",
+        "warehouses": [
+            {"name": "Lager", "shippingAddress": {"city": "Malmö"}}
+        ],
+        "services": [
+            {
+                "serviceName": "Paket <SE>",
+                "active": True,
+                "deliveryCountries": ["SE"],
+                "currencyCode": "SEK",
+                "deliveryTime": {"maxTransitDays": 3},
+                "minimumOrderValue": {
+                    "amountMicros": "10000000",
+                    "currencyCode": "SEK",
+                },
+                "rateGroups": [
+                    {
+                        "name": "Ordinarie",
+                        "applicableShippingLabels": ["standard"],
+                        "singleValue": {
+                            "flatRate": shipping.price(59000000, "SEK")
+                        },
+                    },
+                    {
+                        "name": "Övriga",
+                        "mainTable": {
+                            "rowHeaders": {"postalCodeGroupNames": ["zon 1"]},
+                            "rows": [{"cells": [{"noShipping": True}]}],
+                        },
+                    },
+                ],
+            },
+            {"serviceName": "Norge", "deliveryCountries": ["NO"]},
+        ],
+    }
+
+
+SHIPPING_TARGET = {
+    "service_name": "Paket <SE>",
+    "country": "SE",
+    "currency": "SEK",
+    "rate_group": "Ordinarie",
+}
+
+
+def test_shipping_approval_only_changes_selected_rate_group(
+    monkeypatch, merchant_store, shipping_settings
+):
+    store, _ = merchant_store
+    google = Mock(return_value=shipping_settings)
+    monkeypatch.setattr(api, "request", google)
+    preview = workflow.preview_shipping(
+        "member", "42", SHIPPING_TARGET, "49.95", "499.99"
+    )
+    plan = store.get.return_value
+    plan_id = preview["plan_id"]
+    assert preview["shipping"]["before"]["flat_rate"] == shipping.price(
+        59000000, "SEK"
+    )
+    assert "Paket &lt;SE&gt;" in review_html(plan["change"])
+    assert "Fri frakt vid ordervärde över" in review_html(plan["change"])
+    with pytest.raises(WriteBlocked):
+        workflow.apply("other", plan_id)
+    with pytest.raises(WriteBlocked):
+        workflow.apply("member", plan_id)
+    google.assert_called_once_with(
+        "client", "GET", "/accounts/v1/accounts/42/shippingSettings"
+    )
+
+    plan["status"] = "approved"
+    assert workflow.apply("member", plan_id)["shipping_submitted"]
+    expected = deepcopy(shipping_settings)
+    group = expected["services"][0]["rateGroups"][0]
+    del group["singleValue"]
+    group["mainTable"] = {
+        "rowHeaders": {
+            "prices": [
+                shipping.price(499990000, "SEK"),
+                shipping.price(-1, "SEK"),
+            ]
+        },
+        "rows": [
+            {"cells": [{"flatRate": shipping.price(49950000, "SEK")}]},
+            {"cells": [{"flatRate": shipping.price(0, "SEK")}]},
+        ],
+    }
+    google.assert_called_with(
+        "client",
+        "POST",
+        "/accounts/v1/accounts/42/shippingSettings:insert",
+        json=expected,
+    )
+    assert "singleValue" in shipping_settings["services"][0]["rateGroups"][0]
+    assert workflow.apply("member", plan_id)["shipping_submitted"]
+    assert [call.args[1] for call in google.call_args_list] == [
+        "GET",
+        "GET",
+        "POST",
+    ]
+    expected["etag"] = "new-version"
+    google.return_value = expected
+    assert workflow.status("member", plan_id, True)[
+        "expected_shipping_rate_visible"
+    ]
+
+    next_preview = workflow.preview_shipping(
+        "member", "42", SHIPPING_TARGET, "39", None
+    )
+    assert next_preview["shipping"]["after"][
+        "free_shipping_over"
+    ] == shipping.price(499990000, "SEK")
+
+
+def test_shipping_preview_rejects_ambiguous_and_complex_rates(
+    monkeypatch, merchant_store, shipping_settings
+):
+    google = Mock(return_value=shipping_settings)
+    monkeypatch.setattr(api, "request", google)
+    for target, reason in [
+        ({**SHIPPING_TARGET, "rate_group": None}, "exakt en prisgrupp"),
+        ({**SHIPPING_TARGET, "rate_group": "Övriga"}, "fast pris"),
+        ({**SHIPPING_TARGET, "country": "NO"}, "valda landet"),
+        ({**SHIPPING_TARGET, "currency": "NOK"}, "Valutan"),
+    ]:
+        with pytest.raises(WriteBlocked, match=reason):
+            workflow.preview_shipping("member", "42", target, "49", None)
+    store, _ = merchant_store
+    store.create.assert_not_called()
+    assert all(call.args[1] == "GET" for call in google.call_args_list)
+
+
+def test_shipping_rejects_changed_settings_before_post(
+    monkeypatch, merchant_store, shipping_settings
+):
+    store, _ = merchant_store
+    google = Mock(return_value=shipping_settings)
+    monkeypatch.setattr(api, "request", google)
+    plan_id = workflow.preview_shipping(
+        "member", "42", SHIPPING_TARGET, "49", None
+    )["plan_id"]
+    store.get.return_value["status"] = "approved"
+    shipping_settings["etag"] = "edited-elsewhere"
+    result = workflow.apply("member", plan_id)
+    assert result["status"] == "failed"
+    assert "Skapa och godkänn ett nytt förslag" in result["message"]
+    assert [call.args[1] for call in google.call_args_list] == ["GET", "GET"]
 
 
 def preview():
@@ -114,7 +273,9 @@ def test_repairs_require_owner_and_approval_then_patch_only_reviewed_fields(
     ] == ["SE"]
 
 
-def test_stale_product_and_file_source_are_blocked(monkeypatch, merchant_store):
+def test_stale_product_and_file_source_are_blocked(
+    monkeypatch, merchant_store
+):
     store, product = merchant_store
     outgoing = Mock()
     monkeypatch.setattr(api, "request", outgoing)
@@ -220,7 +381,9 @@ def test_browser_approval_requires_member_and_exact_proof(
     assert rendered.status_code == 200 and "Gammalt namn" in rendered.text
     csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', rendered.text)[1]
     assert (
-        client.post(url, data={"csrf": "bad", "confirm": "Godkänn"}).status_code
+        client.post(
+            url, data={"csrf": "bad", "confirm": "Godkänn"}
+        ).status_code
         == 409
     )
     assert (

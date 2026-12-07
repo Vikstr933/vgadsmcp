@@ -2048,7 +2048,7 @@
         "idempotentHint": true,
         "readOnlyHint": false
       },
-      "description": "Apply the exact approved Merchant Center proposal once. Repeating the plan ID returns existing execution status. Use merchant_plan_status after processing to check product or feed status. A submitted operation does not imply Google approved the product.",
+      "description": "Apply the exact approved Merchant Center proposal once. Repeating the plan ID returns existing execution status. Use merchant_plan_status with verify=true to check shipping rates, product or feed status. A submitted operation does not imply Google approved the product.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2138,6 +2138,36 @@
         "type": "object"
       },
       "title": "Merchant Get Product"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read an account's Merchant Center shipping services, rate groups, delivery countries, currencies and warehouse names. Use the store's Merchant Center ID and exact service and group names for shipping previews.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "merchant_get_shipping_settings",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Merchant Get Shipping Settings"
     },
     {
       "_meta": {
@@ -2298,7 +2328,7 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "Read a Merchant plan and optionally check Google's processed products or latest file upload. Report Google approval or disapproval by country and destination only when reported in destinationStatuses.",
+      "description": "Read a Merchant plan and optionally verify the current shipping rate, processed products or latest file upload. Report Google product approval or disapproval by country and destination only when reported in destinationStatuses.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2588,6 +2618,90 @@
         "type": "object"
       },
       "title": "Merchant Preview Product Repairs"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Prepare browser approval to update one existing simple flat rate or free-shipping threshold. Read current settings first. Use checkout-confirmed prices and decimal strings in the given currency. The order pays shipping up to and including free_shipping_over, then ships for free. Omit an amount to keep it. Pass a group name when there are multiple groups. Google is updated only after approval and execution.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          },
+          "country": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "flat_rate": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "free_shipping_over": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "rate_group": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "service_name": {
+            "maxLength": 250,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "service_name",
+          "country",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "name": "merchant_preview_shipping_rate",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Merchant Preview Shipping Rate"
     },
     {
       "_meta": {

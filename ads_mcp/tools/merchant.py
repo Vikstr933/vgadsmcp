@@ -7,7 +7,11 @@ from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ads_mcp import merchant as api, merchant_workflow as workflow
+from ads_mcp import (
+    merchant as api,
+    merchant_shipping as shipping,
+    merchant_workflow as workflow,
+)
 from ads_mcp.write_policy import WriteBlocked, principal
 
 merchant_mcp = FastMCP("merchant")
@@ -156,9 +160,41 @@ def preview_feed_refresh(
     return plan_call(workflow.preview_fetch, account_id, data_source_id)
 
 
+@merchant_mcp.tool(annotations=READ)
+def get_shipping_settings(account_id: api.MerchantId) -> dict:
+    """Read an account's Merchant Center shipping services, rate groups, delivery countries, currencies and warehouse names. Use the store's Merchant Center ID and exact service and group names for shipping previews."""
+    return plan_call(shipping.shipping_view, account_id)
+
+
+@merchant_mcp.tool(annotations=PREVIEW)
+def preview_shipping_rate(
+    account_id: api.MerchantId,
+    service_name: shipping.ServiceName,
+    country: shipping.Country,
+    currency: shipping.Currency,
+    rate_group: shipping.ServiceName | None = None,
+    flat_rate: shipping.Money | None = None,
+    free_shipping_over: shipping.Money | None = None,
+) -> dict:
+    """Prepare browser approval to update one existing simple flat rate or free-shipping threshold. Read current settings first. Use checkout-confirmed prices and decimal strings in the given currency. The order pays shipping up to and including free_shipping_over, then ships for free. Omit an amount to keep it. Pass a group name when there are multiple groups. Google is updated only after approval and execution."""
+    target = {
+        "service_name": service_name,
+        "country": country,
+        "currency": currency,
+        "rate_group": rate_group,
+    }
+    return plan_call(
+        workflow.preview_shipping,
+        account_id,
+        target,
+        flat_rate,
+        free_shipping_over,
+    )
+
+
 @merchant_mcp.tool(annotations=WRITE)
 def execute_approved_plan(plan_id: PlanId) -> dict:
-    """Apply the exact approved Merchant Center proposal once. Repeating the plan ID returns existing execution status. Use merchant_plan_status after processing to check product or feed status. A submitted operation does not imply Google approved the product."""
+    """Apply the exact approved Merchant Center proposal once. Repeating the plan ID returns existing execution status. Use merchant_plan_status with verify=true to check shipping rates, product or feed status. A submitted operation does not imply Google approved the product."""
     return plan_call(workflow.apply, plan_id)
 
 
@@ -170,5 +206,5 @@ def release_interrupted_execution(plan_id: PlanId) -> dict:
 
 @merchant_mcp.tool(annotations=READ)
 def plan_status(plan_id: PlanId, verify: bool = True) -> dict:
-    """Read a Merchant plan and optionally check Google's processed products or latest file upload. Report Google approval or disapproval by country and destination only when reported in destinationStatuses."""
+    """Read a Merchant plan and optionally verify the current shipping rate, processed products or latest file upload. Report Google product approval or disapproval by country and destination only when reported in destinationStatuses."""
     return plan_call(workflow.status, plan_id, verify)

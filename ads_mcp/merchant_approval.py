@@ -6,7 +6,7 @@ import json
 
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import merchant_workflow as workflow
+from ads_mcp import merchant_shipping, merchant_workflow as workflow
 from ads_mcp.connections import page
 from ads_mcp.membership import posted
 from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
@@ -42,6 +42,26 @@ def review_html(change):
             summary
             + f"<p><strong>Datakälla</strong> {cell(feed.get('displayName'))} · {cell(feed['name'])}</p>"
             "<p>Google hämtar och bearbetar det befintliga flödet på nytt.</p>"
+        )
+    if change["action"] == "shipping":
+        shipping = merchant_shipping.review(change["shipping"])
+        labels = shipping["shipping_labels"]
+        rows = (
+            ("Fraktpris", "flat_rate"),
+            ("Fri frakt vid ordervärde över", "free_shipping_over"),
+        )
+        return (
+            summary
+            + f"<p><strong>Frakttjänst</strong> {cell(shipping['service_name'])} · {cell(shipping['country'])} · {cell(shipping['currency'])}</p>"
+            + f"<p><strong>Prisgrupp</strong> {cell(shipping['rate_group'] or 'Enda prisgruppen')}</p>"
+            + f"<p><strong>Produkter</strong> {cell(', '.join(labels) if labels else 'Produkter utan annan matchande prisgrupp')}</p>"
+            + "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead><tbody>"
+            + "".join(
+                f"<tr><th scope='row'>{label}</th><td>{cell(shipping['before'][key])}</td>"
+                f"<td>{cell(shipping['after'][key])}</td></tr>"
+                for label, key in rows
+            )
+            + "</tbody></table>"
         )
     for repair in change["repairs"]:
         summary += (

@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import replace
 
-from ads_mcp import merchant
+from ads_mcp import merchant, merchant_shipping
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
@@ -49,7 +49,7 @@ def save_plan(settings, owner, change):
         "review_digest": digest(change),
     }
     MerchantStore(settings).create(plan)
-    return {
+    proposal = {
         "plan_id": plan_id,
         "status": plan["status"],
         "approval_url": f"{settings.base_url}/merchant/approvals/{plan_id}",
@@ -57,6 +57,9 @@ def save_plan(settings, owner, change):
         "repairs": change.get("repairs"),
         "feed": change.get("feed"),
     }
+    if change["action"] == "shipping":
+        proposal["shipping"] = merchant_shipping.review(change["shipping"])
+    return proposal
 
 
 def repair_snapshot(client, account_id, product_key, attributes, sources):
@@ -175,10 +178,33 @@ def preview_fetch(owner, account_id, source_id):
     )
 
 
+def preview_shipping(owner, account_id, target, flat_rate, free_shipping_over):
+    settings = policy()
+    with merchant.session(owner, read_only=True) as client:
+        account = merchant.get_account(client, account_id)
+        proposal = merchant_shipping.prepare(
+            client, account_id, target, flat_rate, free_shipping_over
+        )
+    return save_plan(
+        settings,
+        owner,
+        {
+            "customer_id": account_id,
+            "account": account,
+            "shipping": proposal,
+            "action": "shipping",
+        },
+    )
+
+
 def recheck(client, change):
     account_id = change["customer_id"]
     if merchant.get_account(client, account_id) != change["account"]:
         raise WriteBlocked("Kontot har ändrats sedan förhandsvisningen.")
+    if change["action"] == "shipping":
+        return merchant_shipping.replacement(
+            client, account_id, change["shipping"]
+        )
     if change["action"] == "fetch":
         name = change["feed"]["name"]
         if (
@@ -241,9 +267,16 @@ def apply(owner, plan_id):
         final_state = "applied"
         started_mutations = False
         try:
-            recheck(client, change)
-            started_mutations = True
-            if change["action"] == "fetch":
+            shipping_settings = recheck(client, change)
+            if change["action"] == "shipping":
+                store.record_progress(
+                    plan_id, owner, {"shipping_attempted": True}
+                )
+                started_mutations = True
+                merchant_shipping.submit(client, account_id, shipping_settings)
+                result["shipping_submitted"] = True
+            elif change["action"] == "fetch":
+                started_mutations = True
                 store.record_progress(plan_id, owner, result)
                 merchant.request(
                     client,
@@ -252,6 +285,7 @@ def apply(owner, plan_id):
                 )
                 result["feed_requested"] = True
             else:
+                started_mutations = True
                 for repair in change["repairs"]:
                     result["last_attempted"] = repair["product_key"]
                     store.record_progress(plan_id, owner, result)
@@ -313,7 +347,7 @@ def release_interrupted_execution(owner, plan_id):
         stale_before=time.time() - 15 * 60,
         result={
             **plan.get("progress", {}),
-            "message": "Körningen avbröts. Läs Googles produkt- eller flödesstatus innan du gör ett nytt förslag.",
+            "message": "Körningen avbröts. Läs aktuell Merchant Center-status innan du gör ett nytt förslag.",
         },
     )
     return summary(plan)
@@ -330,6 +364,14 @@ def status(owner, plan_id, verify):
     }:
         return output
     change = plan["change"]
+    if change["action"] == "shipping":
+        with merchant.session(owner, read_only=True) as client:
+            output.update(
+                merchant_shipping.status(
+                    client, change["customer_id"], change["shipping"]
+                )
+            )
+        return output
     with merchant.session(owner) as client:
         if change["action"] == "fetch":
             upload = latest_upload(client, change["feed"]["name"])
