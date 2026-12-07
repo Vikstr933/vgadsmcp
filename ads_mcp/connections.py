@@ -37,6 +37,7 @@ from ads_mcp.write_approval import HEADERS
 from ads_mcp.write_policy import WriteBlocked, digest
 
 HOME = "/anslutningar"
+MERCHANT_CHECK = HOME + "/merchant/kontroll"
 FLOW = "__Host-viks-dashboard-google"
 SESSION = "__Host-viks-dashboard-session"
 PREFIX = "viks.dashboard."
@@ -125,6 +126,7 @@ async def google_start(request):
             ADMIN,
             ADMIN_HOME,
             MEMBERS,
+            MERCHANT_CHECK,
         ) and not re.fullmatch(
             r"/(?:(?:(?:linkedin|gtm|merchant)/)?approvals/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
             target,
@@ -537,6 +539,40 @@ def read_card(owner, channel):
         channel,
         status,
         f'<a class="btn" href="/anslutningar/google?kanal={channel}">{action}</a>',
+        f'<a href="{MERCHANT_CHECK}">Kontrollera anslutningen</a>'
+        if channel == "merchant" and status.linked
+        else "",
+    )
+
+
+async def merchant_connection_page(request):
+    from ads_mcp import merchant
+
+    title = "Kontrollera Merchant Center"
+    user = await run_in_threadpool(session, request)
+    if not user:
+        return RedirectResponse(
+            HOME + "/google?" + urlencode({"till": MERCHANT_CHECK}), 303, headers=HEAD
+        )
+    if await run_in_threadpool(member_state, user) != "active":
+        return RedirectResponse(ACCOUNT, 303, headers=HEAD)
+    try:
+        result = await run_in_threadpool(merchant.check_connection, user["owner"])
+        if result["result"] == "reachable":
+            message = (
+                "Merchant API fungerar. Google hittar Merchant Center-konton för ditt konto."
+                if result["has_visible_accounts"]
+                else "Merchant API fungerar. Google visar inga Merchant Center-konton för ditt konto."
+            )
+        else:
+            message = result["message"]
+    except WriteBlocked as exc:
+        message = str(exc)
+    return page(
+        f"<p>{html.escape(message)}</p>"
+        f'<a href="{ACCOUNT}">Tillbaka till Min översikt</a>',
+        title=title,
+        user=user,
     )
 
 
@@ -683,4 +719,5 @@ def register_dashboard(mcp):
     mcp.custom_route(HOME + "/{channel}/koppla-bort", methods=["POST"])(
         disconnect_channel
     )
+    mcp.custom_route(MERCHANT_CHECK, methods=["GET"])(merchant_connection_page)
     mcp.custom_route(HOME + "/google", methods=["GET"])(google_start)

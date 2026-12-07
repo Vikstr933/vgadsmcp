@@ -232,3 +232,67 @@ def test_browser_approval_requires_member_and_exact_proof(
         client.post(url, data={"csrf": csrf, "confirm": "Godkänn"}).status_code
         == 409
     )
+
+
+def test_merchant_registration_error_extracts_project_without_echoing_raw_google_text():
+    import httpx
+
+    response = httpx.Response(
+        401,
+        json={
+            "error": {
+                "message": "GCP project with id example-viks and number 123456789 is not registered with the merchant account. PRIVATE",
+                "status": "UNAUTHENTICATED",
+            }
+        },
+    )
+    result = api.MerchantError(response).diagnostic()
+    assert result["reason"] == "GCP_NOT_REGISTERED"
+    assert "example-viks (123456789)" in result["message"]
+    assert "PRIVATE" not in result["message"]
+
+
+def test_read_only_probe_distinguishes_confirmed_registration(monkeypatch):
+    import httpx
+
+    rejected = api.MerchantError(
+        httpx.Response(401, json={"error": {"status": "UNAUTHENTICATED"}})
+    )
+
+    def open_session(owner, *, read_only):
+        assert owner == "member" and read_only
+        return nullcontext("client")
+
+    monkeypatch.setattr(api, "session", open_session)
+    monkeypatch.setattr(api, "list_accounts", Mock(side_effect=rejected))
+    registration = Mock(return_value={"name": "accounts/99"})
+    monkeypatch.setattr(api, "request", registration)
+    result = api.check_connection("member")
+    assert result["registration"] == "verified"
+    assert "accounts/99" not in str(result)
+    registration.assert_called_once_with(
+        "client", "GET", "/accounts/v1/accounts:getAccountForGcpRegistration"
+    )
+
+
+def test_merchant_error_distinguishes_missing_developer_contact_from_oauth_error():
+    import httpx
+
+    response = httpx.Response(
+        401,
+        json={
+            "error": {
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "GCP_NOT_REGISTERED_NO_CONTACT",
+                    }
+                ]
+            }
+        },
+    )
+    assert "aktiv API-utvecklare" in str(api.MerchantError(response))
+    expired = httpx.Response(
+        401, headers={"WWW-Authenticate": 'Bearer error="invalid_token"'}
+    )
+    assert api.MerchantError(expired).reason == "INVALID_TOKEN"

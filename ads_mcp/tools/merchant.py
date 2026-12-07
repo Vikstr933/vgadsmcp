@@ -21,7 +21,7 @@ PlanId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
 def read(path, **params):
     try:
-        with api.session(principal()) as client:
+        with api.session(principal(), read_only=True) as client:
             return api.request(client, "GET", path, params=params)
     except WriteBlocked as exc:
         raise ToolError(str(exc)) from None
@@ -44,7 +44,7 @@ def list_accounts(
 
 
 def _list_accounts(owner, manager_id, page_token):
-    with api.session(owner) as client:
+    with api.session(owner, read_only=True) as client:
         return api.list_accounts(client, manager_id, page_token)
 
 

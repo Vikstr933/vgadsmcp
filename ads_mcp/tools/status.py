@@ -180,22 +180,9 @@ def google_product_check(owner, scope):
 
 
 def merchant_check(owner, account_id):
-    def read():
-        with merchant.session(owner) as client:
-            if account_id:
-                account = merchant.get_account(client, account_id)
-                return {
-                    "result": "reachable",
-                    "target": account_id,
-                    "name": account.get("accountName"),
-                }
-            data = merchant.list_accounts(client, page_size=1)
-            return {
-                "result": "reachable",
-                "has_visible_accounts": bool(data.get("accounts")),
-            }
-
-    return {"read": safe_check(read)}
+    return {
+        "read": safe_check(lambda: merchant.check_connection(owner, account_id))
+    }
 
 
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))

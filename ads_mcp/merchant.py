@@ -1,9 +1,10 @@
 """Merchant API v1 diagnostics and explicit product-field updates."""
 
 import re
+from contextlib import contextmanager
 from typing import Annotated, Literal
 
-from google.auth.exceptions import GoogleAuthError
+from google.auth.exceptions import GoogleAuthError, RefreshError
 from google.auth.transport.requests import AuthorizedSession
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from requests.exceptions import RequestException
@@ -22,41 +23,91 @@ ProductKey = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,512}$")]
 PageToken = Annotated[str, Field(max_length=4096)]
 
 
+GRANT_ERRORS = {
+    "ACCESS_TOKEN_EXPIRED",
+    "CREDENTIALS_MISSING",
+    "INVALID_CREDENTIALS",
+    "INVALID_TOKEN",
+}
+REGISTRATION_ERRORS = {"GCP_NOT_REGISTERED", "GCP_NOT_REGISTERED_NO_CONTACT"}
+
+
 class MerchantError(WriteBlocked):
     def __init__(self, response):
         self.code = response.status_code
-        self.reason = ""
-        try:
-            error = response.json().get("error", {})
-            for detail in error.get("details", []):
-                if (
-                    detail.get("@type")
-                    == "type.googleapis.com/google.rpc.ErrorInfo"
-                ):
-                    reason = detail.get("reason", "")
-                    if re.fullmatch(r"[A-Z0-9_]{1,100}", reason):
-                        self.reason = reason
-                        break
-        except (ValueError, AttributeError, TypeError):
-            pass
+        self.reason, self.project = google_error_details(response)
         message = f"Merchant API svarade HTTP {self.code}"
         if self.reason:
             message += f" ({self.reason})"
         guidance = {
-            401: "Kontrollera utvecklarregistreringen och anslut Merchant Center igen.",
-            403: "Kontrollera Merchant API och Google-kontots behörighet i Merchant Center.",
-            404: "Kontrollera konto, produkt eller datakälla.",
-            429: "Googles anropsgräns har nåtts.",
+            "GCP_NOT_REGISTERED": "Google hittar ingen utvecklarregistrering för OAuth-projektet.",
+            "GCP_NOT_REGISTERED_NO_CONTACT": "Projektet är registrerat. Merchant Center-kontot behöver en aktiv API-utvecklare som kontakt.",
+            "SERVICE_DISABLED": "Aktivera Merchant API i OAuth-projektet.",
+            "ACCESS_TOKEN_SCOPE_INSUFFICIENT": "Anslut Merchant Center och godkänn den begärda åtkomsten hos Google.",
+        }.get(self.reason)
+        if self.reason in GRANT_ERRORS:
+            guidance = "Google avvisade åtkomsten. Anslut Merchant Center igen."
+        if guidance is None:
+            guidance = {
+                401: "Google angav ingen entydig orsak. Kör anslutningskontrollen i Viks.",
+                403: "Kontrollera Merchant API och Google-kontots behörighet i Merchant Center.",
+                404: "Kontrollera konto, produkt eller datakälla.",
+                429: "Googles anropsgräns har nåtts.",
+            }.get(self.code, "")
+        if self.project:
+            guidance += f" Projekt enligt Google: {self.project}."
+        super().__init__(f"{message}. {guidance}".strip())
+
+    def diagnostic(self):
+        return {
+            "result": "access_failed",
+            "http_status": self.code,
+            "reason": self.reason or None,
+            "message": str(self),
         }
-        super().__init__(f"{message}. {guidance.get(self.code, '')}".strip())
 
 
-def session(owner):
-    return AuthorizedSession(
-        google_grant.credentials(owner, google_grant.MERCHANT),
+def google_error_details(response):
+    reason = ""
+    try:
+        error = response.json().get("error") or {}
+        for detail in error.get("details", []):
+            if (
+                detail.get("@type")
+                == "type.googleapis.com/google.rpc.ErrorInfo"
+            ):
+                candidate = detail.get("reason", "")
+                if re.fullmatch(r"[A-Z0-9_]{1,100}", candidate):
+                    reason = candidate
+                    break
+        message = error.get("message", "")
+        project = re.search(
+            r"GCP project with id ([a-z0-9-]{6,63}) and number (\d{6,20}) is not registered",
+            message,
+            re.IGNORECASE | re.ASCII,
+        )
+        if project and reason in {"", "UNAUTHENTICATED", "GCP_NOT_REGISTERED"}:
+            return "GCP_NOT_REGISTERED", f"{project[1]} ({project[2]})"
+    except (ValueError, AttributeError, TypeError):
+        pass
+    if not reason and re.search(
+        r'error="?invalid_token\b',
+        response.headers.get("WWW-Authenticate", ""),
+        re.IGNORECASE,
+    ):
+        reason = "INVALID_TOKEN"
+    return reason, ""
+
+
+@contextmanager
+def session(owner, *, read_only=False):
+    credentials = google_grant.credentials(owner, google_grant.MERCHANT)
+    with AuthorizedSession(
+        credentials,
         refresh_timeout=12,
-        max_refresh_attempts=0,
-    )
+        max_refresh_attempts=int(read_only),
+    ) as client:
+        yield client
 
 
 def request(client, method, path, **kwargs):
@@ -64,6 +115,18 @@ def request(client, method, path, **kwargs):
         response = client.request(
             method, BASE + path, timeout=15, allow_redirects=False, **kwargs
         )
+    except RefreshError as exc:
+        if (
+            exc.args
+            and isinstance(exc.args[0], str)
+            and exc.args[0].startswith("invalid_grant")
+        ):
+            raise WriteBlocked(
+                "Google har återkallat Merchant Center-åtkomsten eller så har den gått ut. Anslut Merchant Center igen."
+            ) from None
+        raise WriteBlocked(
+            "Google kunde inte förnya Merchant Center-åtkomsten just nu."
+        ) from None
     except (GoogleAuthError, RequestException):
         raise WriteBlocked(
             "Merchant API kunde inte nås. Kontrollera anslutningen."
@@ -94,6 +157,50 @@ def list_accounts(client, manager_id=None, page_token=None, page_size=50):
         ACCOUNTS + path,
         params={"pageSize": page_size, "pageToken": page_token},
     )
+
+
+def check_connection(owner, account_id=None):
+    """Check the account and, for an ambiguous 401, test the OAuth project's registration."""
+    with session(owner, read_only=True) as client:
+        try:
+            if account_id:
+                account = get_account(client, account_id)
+                return {
+                    "result": "reachable",
+                    "target": account_id,
+                    "name": account.get("accountName"),
+                }
+            data = list_accounts(client, page_size=1)
+            return {
+                "result": "reachable",
+                "has_visible_accounts": bool(data.get("accounts")),
+            }
+        except MerchantError as exc:
+            result = exc.diagnostic()
+            if (
+                exc.code != 401
+                or exc.reason in REGISTRATION_ERRORS | GRANT_ERRORS
+            ):
+                return result
+            try:
+                registration = request(
+                    client,
+                    "GET",
+                    ACCOUNTS + "/accounts:getAccountForGcpRegistration",
+                )
+            except MerchantError as registration_error:
+                if registration_error.reason in REGISTRATION_ERRORS:
+                    return registration_error.diagnostic()
+                return result
+            except WriteBlocked:
+                return result
+            if re.fullmatch(rf"accounts/{ID}", registration.get("name", "")):
+                result["registration"] = "verified"
+                result["message"] = (
+                    "Googles utvecklarregistrering för Viks är bekräftad. "
+                    "Google nekade ändå åtkomst till kontolistan eller det valda kontot."
+                )
+            return result
 
 
 def get_account(client, account_id):
