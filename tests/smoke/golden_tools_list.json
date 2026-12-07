@@ -2629,6 +2629,63 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Prepare browser approval to replace one existing text cell in the product's actual Merchant-linked Google Sheet. Use the encoded product_key and a verified source value. For price confirm storefront and currency, and use e.g. '499.00 SEK'. Requires optional Google Sheets access in Viks. After executing, verify the cell with merchant_plan_status, then request feed refresh and inspect the product again.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          },
+          "attribute": {
+            "enum": [
+              "title",
+              "description",
+              "link",
+              "image_link",
+              "brand",
+              "mpn",
+              "gtin",
+              "availability",
+              "price"
+            ],
+            "type": "string"
+          },
+          "new_value": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "product_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,512}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "product_key",
+          "attribute",
+          "new_value"
+        ],
+        "type": "object"
+      },
+      "name": "merchant_preview_sheet_repair",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Merchant Preview Sheet Repair"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Prepare browser approval to update one existing simple flat rate or free-shipping threshold. Read current settings first. Use checkout-confirmed prices and decimal strings in the given currency. The order pays shipping up to and including free_shipping_over, then ships for free. Omit an amount to keep it. Pass a group name when there are multiple groups. Google is updated only after approval and execution.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2775,6 +2832,64 @@
         "type": "object"
       },
       "title": "Merchant Release Interrupted Execution"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Group Merchant product issues by primary data source, issue, country and destination, with example product IDs. Counts cover one page of up to 250 products. Follow next_page_token and combine matching groups to cover the account. A provider_hint needs confirmation. For Multifeed check its feed mapping and storefront inputs before suggesting a fix. For a confirmed Google Sheets source use merchant_preview_sheet_repair for existing text cells.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DISAPPROVED",
+                  "DEMOTED",
+                  "NOT_IMPACTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "DISAPPROVED"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "merchant_trace_product_issues",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Merchant Trace Product Issues"
     },
     {
       "_meta": {

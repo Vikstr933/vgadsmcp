@@ -155,6 +155,7 @@ def test_existing_callbacks_and_browser_binding():
             ("drive", hub.google_grant.DRIVE_READ),
             ("ga4", hub.google_grant.GA4_READ),
             ("merchant", hub.google_grant.MERCHANT),
+            ("merchant_sheets", hub.google_grant.MERCHANT_SHEETS),
         ):
             start = client.get(
                 hub.HOME + "/google?kanal=" + key, follow_redirects=False
@@ -287,7 +288,11 @@ def test_disconnect_targets_only_the_members_product():
         for channel, scopes in (
             ("gtm", [hub.google_grant.GTM_READ, hub.google_grant.GTM_EDIT]),
             ("ga4", [hub.google_grant.GA4_READ]),
-            ("merchant", [hub.google_grant.MERCHANT]),
+            (
+                "merchant",
+                [hub.google_grant.MERCHANT, hub.google_grant.MERCHANT_SHEETS],
+            ),
+            ("merchant_sheets", [hub.google_grant.MERCHANT_SHEETS]),
             ("google", [hub.ADS]),
         ):
             response = client.post(

@@ -1,6 +1,6 @@
 """Diagnose Merchant Center issues and apply explicitly approved repairs."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -9,7 +9,9 @@ from pydantic import Field
 
 from ads_mcp import (
     merchant as api,
+    merchant_sheets as sheets,
     merchant_shipping as shipping,
+    merchant_sources as sources,
     merchant_workflow as workflow,
 )
 from ads_mcp.write_policy import WriteBlocked, principal
@@ -75,6 +77,18 @@ def product_issue_summary(
         pageSize=50,
         pageToken=page_token,
     )
+
+
+@merchant_mcp.tool(annotations=READ)
+def trace_product_issues(
+    account_id: api.MerchantId,
+    severity: (
+        Literal["DISAPPROVED", "DEMOTED", "NOT_IMPACTED"] | None
+    ) = "DISAPPROVED",
+    page_token: api.PageToken | None = None,
+) -> dict:
+    """Group Merchant product issues by primary data source, issue, country and destination, with example product IDs. Counts cover one page of up to 250 products. Follow next_page_token and combine matching groups to cover the account. A provider_hint needs confirmation. For Multifeed check its feed mapping and storefront inputs before suggesting a fix. For a confirmed Google Sheets source use merchant_preview_sheet_repair for existing text cells."""
+    return plan_call(sources.trace, account_id, severity, page_token)
 
 
 @merchant_mcp.tool(annotations=READ)
@@ -158,6 +172,23 @@ def preview_feed_refresh(
 ) -> dict:
     """Prepare browser approval to re-fetch an existing scheduled file or Google Sheets source after its original data has been fixed. This does not edit the file."""
     return plan_call(workflow.preview_fetch, account_id, data_source_id)
+
+
+@merchant_mcp.tool(annotations=PREVIEW)
+def preview_sheet_repair(
+    account_id: api.MerchantId,
+    product_key: api.ProductKey,
+    attribute: sheets.Attribute,
+    new_value: Annotated[str, Field(min_length=1, max_length=5000)],
+) -> dict:
+    """Prepare browser approval to replace one existing text cell in the product's actual Merchant-linked Google Sheet. Use the encoded product_key and a verified source value. For price confirm storefront and currency, and use e.g. '499.00 SEK'. Requires optional Google Sheets access in Viks. After executing, verify the cell with merchant_plan_status, then request feed refresh and inspect the product again."""
+    return plan_call(
+        workflow.preview_sheet_repair,
+        account_id,
+        product_key,
+        attribute,
+        new_value,
+    )
 
 
 @merchant_mcp.tool(annotations=READ)

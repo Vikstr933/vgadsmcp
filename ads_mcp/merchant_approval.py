@@ -6,7 +6,11 @@ import json
 
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import merchant_shipping, merchant_workflow as workflow
+from ads_mcp import (
+    merchant_sheets,
+    merchant_shipping,
+    merchant_workflow as workflow,
+)
 from ads_mcp.connections import page
 from ads_mcp.membership import posted
 from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
@@ -62,6 +66,17 @@ def review_html(change):
                 for label, key in rows
             )
             + "</tbody></table>"
+        )
+    if change["action"] == "sheet_repair":
+        sheet = merchant_sheets.review(change["sheet_repair"])
+        return (
+            summary
+            + f"<p><strong>Datakälla</strong> {cell(sheet['data_source_name'] or sheet['data_source'])}</p>"
+            + f"<p><strong>Produkt-ID</strong> {cell(sheet['offer_id'])} · {cell(sheet['feed_label'])} · {cell(sheet['language'])}</p>"
+            + f"<p><strong>Kalkylblad</strong> {cell(sheet['spreadsheet_title'])} · {cell(sheet['tab'])} · {cell(sheet['cell'])}</p>"
+            + "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead><tbody>"
+            + f"<tr><th scope='row'>{cell(sheet['attribute'])}</th><td>{cell(sheet['before'])}</td><td>{cell(sheet['after'])}</td></tr>"
+            + "</tbody></table><p>Efter rättelsen kan du begära att Merchant Center hämtar källan igen.</p>"
         )
     for repair in change["repairs"]:
         summary += (

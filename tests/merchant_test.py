@@ -8,7 +8,9 @@ from pydantic import ValidationError
 
 from ads_mcp import (
     merchant as api,
+    merchant_sheets as sheets,
     merchant_shipping as shipping,
+    merchant_sources as sources,
     merchant_workflow as workflow,
 )
 from ads_mcp.merchant_approval import review_html
@@ -216,6 +218,221 @@ def preview():
         product_key=KEY, title="Nytt namn", brand="Store"
     )
     return workflow.preview_repairs("member", "42", [repair])
+
+
+def test_trace_groups_products_by_source_country_issue_and_destination(
+    monkeypatch, merchant_store
+):
+    source_name = SOURCE["name"]
+    issue = {
+        "code": "image_error",
+        "attribute": "image_link",
+        "severity": "DISAPPROVED",
+        "reportingContext": "SHOPPING_ADS",
+        "applicableCountries": ["SE", "SE", "NO"],
+    }
+    product = {
+        "name": "accounts/42/products/sv~SE~sku",
+        "base64EncodedName": f"accounts/42/products/{KEY}",
+        "offerId": "sku",
+        "dataSource": source_name,
+        "productStatus": {
+            "itemLevelIssues": [
+                issue,
+                issue,
+                {**issue, "severity": "NOT_IMPACTED"},
+            ]
+        },
+    }
+    google = Mock(
+        side_effect=[
+            {
+                "products": [
+                    product,
+                    {
+                        **product,
+                        "name": "accounts/42/products/sv~SE~archived",
+                        "archived": True,
+                    },
+                ],
+                "nextPageToken": "more",
+            },
+            {
+                "dataSources": [
+                    {
+                        "name": source_name,
+                        "displayName": "Sverige",
+                        "input": "FILE",
+                        "fileInput": {
+                            "fileInputType": "FETCH",
+                            "fetchSettings": {
+                                "fetchUri": "https://feeds.woolytech.com/secret/path?token=abc",
+                                "password": "also-secret",
+                            },
+                        },
+                    }
+                ]
+            },
+        ]
+    )
+    monkeypatch.setattr(api, "request", google)
+    result = sources.trace("member", "42", "DISAPPROVED", None)
+    assert result["products_scanned"] == 2
+    assert result["affected_products"] == 1
+    assert result["next_page_token"] == "more"
+    assert {group["country"] for group in result["issue_groups"]} == {
+        "SE",
+        "NO",
+    }
+    for group in result["issue_groups"]:
+        assert group["product_count"] == 1
+        assert group["source"]["provider_hint"] == "multifeed"
+        assert group["source"]["repair_at"] == "multifeed_or_store"
+        assert "feed-editor-media" in group["multifeed_review"]["documentation"]
+    assert "secret" not in repr(result)
+
+
+@pytest.fixture
+def sheet_source(monkeypatch, merchant_store):
+    store, product = merchant_store
+    current_source = {
+        **SOURCE,
+        "input": "FILE",
+        "displayName": "Folkness SE",
+        "fileInput": {
+            "fileInputType": "GOOGLE_SHEETS",
+            "fetchSettings": {
+                "fetchUri": "https://docs.google.com/spreadsheets/d/sheetid123456/edit#gid=13"
+            },
+        },
+    }
+    merchant_request = Mock(return_value=current_source)
+    monkeypatch.setattr(api, "request", merchant_request)
+    monkeypatch.setattr(
+        sheets, "session", lambda _: nullcontext("sheets_client")
+    )
+    value = {"data": "https://shop.example/old.png"}
+    ids = [[product["offerId"]]]
+    write = Mock()
+
+    def request(client, method, sheet_id, suffix="", **kwargs):
+        assert client == "sheets_client"
+        assert sheet_id == "sheetid123456"
+        if method == "POST":
+            assert suffix == ":batchUpdate"
+            write(kwargs["json"])
+            value["data"] = kwargs["json"]["requests"][0]["findReplace"][
+                "replacement"
+            ]
+            return {"replies": [{"findReplace": {"occurrencesChanged": 1}}]}
+        return {
+            "spreadsheetId": sheet_id,
+            "properties": {"title": "Källblad"},
+            "sheets": [
+                {
+                    "properties": {
+                        "sheetId": 13,
+                        "title": "Produkter",
+                        "sheetType": "GRID",
+                        "gridProperties": {"rowCount": 1000},
+                    }
+                }
+            ],
+        }
+
+    def cells(client, spreadsheet_id, tab, cell):
+        assert tab == "Produkter"
+        return {
+            "1:1": [["id", "image_link"]],
+            "A2:A1000": ids,
+            "B2": [[value["data"]]],
+        }[cell]
+
+    monkeypatch.setattr(sheets, "request", request)
+    monkeypatch.setattr(sheets, "read_cells", cells)
+    return store, current_source, write, value, ids
+
+
+def test_repair_updates_verified_sheet_cell_once_after_owner_approval(
+    sheet_source,
+):
+    store, _, write, value, _ = sheet_source
+    new = "https://shop.example/new.png"
+    proposal = workflow.preview_sheet_repair(
+        "member", "42", KEY, "image_link", new
+    )
+    plan_id = proposal["plan_id"]
+    plan = store.get.return_value
+    assert proposal["sheet_repair"]["cell"] == "B2"
+    assert "Källblad" in review_html(plan["change"])
+    with pytest.raises(WriteBlocked):
+        workflow.apply("someone_else", plan_id)
+    with pytest.raises(WriteBlocked):
+        workflow.apply("member", plan_id)
+    write.assert_not_called()
+    plan["status"] = "approved"
+    receipt = workflow.apply("member", plan_id)
+    assert receipt["status"] == "applied"
+    assert receipt["expected_source_value_visible"]
+    write.assert_called_once_with(
+        {
+            "requests": [
+                {
+                    "findReplace": {
+                        "find": "https://shop.example/old.png",
+                        "replacement": new,
+                        "matchCase": True,
+                        "matchEntireCell": True,
+                        "includeFormulas": False,
+                        "range": {
+                            "sheetId": 13,
+                            "startRowIndex": 1,
+                            "endRowIndex": 2,
+                            "startColumnIndex": 1,
+                            "endColumnIndex": 2,
+                        },
+                    }
+                }
+            ]
+        }
+    )
+    assert workflow.apply("member", plan_id)["status"] == "applied"
+    write.assert_called_once()
+    assert workflow.status("member", plan_id, True)["data_source_id"] == "67"
+    assert value["data"] == new
+
+
+@pytest.mark.parametrize("changed", ["source", "cell", "duplicate_id"])
+def test_sheet_repair_rechecks_source_and_cell_before_write(
+    sheet_source, changed
+):
+    store, source, write, value, ids = sheet_source
+    plan_id = workflow.preview_sheet_repair(
+        "member", "42", KEY, "image_link", "https://shop.example/new.png"
+    )["plan_id"]
+    store.get.return_value["status"] = "approved"
+    if changed == "source":
+        source["fileInput"]["fetchSettings"][
+            "fetchUri"
+        ] = "https://docs.google.com/spreadsheets/d/another-sheet-id/edit"
+    if changed == "cell":
+        value["data"] = "https://shop.example/concurrent.png"
+    if changed == "duplicate_id":
+        ids.append(ids[0])
+    assert workflow.apply("member", plan_id)["status"] == "failed"
+    write.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["", '=IMAGE("https://example.test/")'])
+def test_sheet_repair_protects_empty_cells_and_formulas(sheet_source, value):
+    store, _, write, current, _ = sheet_source
+    current["data"] = value
+    with pytest.raises(WriteBlocked, match="manuell rättelse"):
+        workflow.preview_sheet_repair(
+            "member", "42", KEY, "image_link", "https://shop.example/new.png"
+        )
+    store.create.assert_not_called()
+    write.assert_not_called()
 
 
 def test_repairs_require_owner_and_approval_then_patch_only_reviewed_fields(

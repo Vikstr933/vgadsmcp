@@ -48,6 +48,7 @@ CHANNEL_SCOPES = {
     "drive": google_grant.DRIVE_READ,
     "ga4": google_grant.GA4_READ,
     "merchant": google_grant.MERCHANT,
+    "merchant_sheets": google_grant.MERCHANT_SHEETS,
     "gtm_edit": google_grant.GTM_EDIT,
 }
 HEAD = {
@@ -513,6 +514,7 @@ async def channel_cards(user, request):
 
 
 def read_card(owner, channel):
+    merchant_links = ""
     try:
         linked = (
             google_grant.grant_ref(owner, CHANNEL_SCOPES[channel]).get().exists
@@ -526,6 +528,22 @@ def read_card(owner, channel):
             status = status._replace(
                 content="<p>Felsök produktfel och granska rättningar i Claude.</p>"
             )
+            if linked:
+                sheet_linked = (
+                    google_grant.grant_ref(owner, google_grant.MERCHANT_SHEETS)
+                    .get()
+                    .exists
+                )
+                sheet_action = (
+                    f'<form method="post" action="{HOME}/merchant_sheets/koppla-bort">'
+                    '<button class="subtle">Koppla bort Google Sheets</button></form>'
+                    if sheet_linked
+                    else f'<a href="{HOME}/google?kanal=merchant_sheets">Anslut Google Sheets för flödesrättelser</a>'
+                )
+                merchant_links = (
+                    f'<a href="{MERCHANT_CHECK}">Kontrollera anslutningen</a>'
+                    + sheet_action
+                )
         if channel == "drive" and linked:
             listed = "".join(
                 f'<li>{html.escape(row.get("name"))} <button name="remove" value="{html.escape(row.id, quote=True)}">Koppla från mappen</button></li>'
@@ -552,9 +570,7 @@ def read_card(owner, channel):
         channel,
         status,
         f'<a class="btn" href="/anslutningar/google?kanal={channel}">{action}</a>',
-        f'<a href="{MERCHANT_CHECK}">Kontrollera anslutningen</a>'
-        if channel == "merchant" and status.linked
-        else "",
+        merchant_links,
     )
 
 
@@ -658,7 +674,14 @@ async def disconnect_channel(request):
     if request.headers.get("origin") != config(storage_only=True)["base_url"]:
         return page("Ogiltigt ursprung.", 403)
     channel = request.path_params["channel"]
-    if channel not in ("google", "linkedin", "ga4", "gtm", "merchant"):
+    if channel not in (
+        "google",
+        "linkedin",
+        "ga4",
+        "gtm",
+        "merchant",
+        "merchant_sheets",
+    ):
         return page("Okänd produkt.", 404)
     try:
         user = await run_in_threadpool(session, request)
@@ -672,6 +695,8 @@ async def disconnect_channel(request):
             scopes = [CHANNEL_SCOPES[channel]]
             if channel == "gtm":
                 scopes.append(google_grant.GTM_EDIT)
+            if channel == "merchant":
+                scopes.append(google_grant.MERCHANT_SHEETS)
             await run_in_threadpool(
                 google_grant.disconnect, user["owner"], scopes
             )

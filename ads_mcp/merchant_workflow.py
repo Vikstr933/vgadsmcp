@@ -6,7 +6,12 @@ import time
 import uuid
 from dataclasses import replace
 
-from ads_mcp import merchant, merchant_shipping
+from ads_mcp import (
+    merchant,
+    merchant_sheets,
+    merchant_shipping,
+    merchant_sources,
+)
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
@@ -59,6 +64,10 @@ def save_plan(settings, owner, change):
     }
     if change["action"] == "shipping":
         proposal["shipping"] = merchant_shipping.review(change["shipping"])
+    if change["action"] == "sheet_repair":
+        proposal["sheet_repair"] = merchant_sheets.review(
+            change["sheet_repair"]
+        )
     return proposal
 
 
@@ -197,6 +206,33 @@ def preview_shipping(owner, account_id, target, flat_rate, free_shipping_over):
     )
 
 
+def preview_sheet_repair(owner, account_id, product_key, attribute, value):
+    settings = policy()
+    value = merchant_sheets.new_text(attribute, value)
+    with merchant.session(owner, read_only=True) as client:
+        account = merchant.get_account(client, account_id)
+        target = merchant_sources.bound_sheet(client, account_id, product_key)
+    with merchant_sheets.session(owner) as client:
+        before = merchant_sheets.snapshot(client, target, attribute)
+    if before["value"] == value:
+        raise WriteBlocked("Förslaget innehåller inga ändrade värden.")
+    return save_plan(
+        settings,
+        owner,
+        {
+            "customer_id": account_id,
+            "account": account,
+            "sheet_repair": {
+                "target": target,
+                "attribute": attribute,
+                "before": before,
+                "after": value,
+            },
+            "action": "sheet_repair",
+        },
+    )
+
+
 def recheck(client, change):
     account_id = change["customer_id"]
     if merchant.get_account(client, account_id) != change["account"]:
@@ -205,6 +241,18 @@ def recheck(client, change):
         return merchant_shipping.replacement(
             client, account_id, change["shipping"]
         )
+    if change["action"] == "sheet_repair":
+        target = change["sheet_repair"]["target"]
+        if (
+            merchant_sources.bound_sheet(
+                client, account_id, target["product_key"]
+            )
+            != target
+        ):
+            raise WriteBlocked(
+                "Produktens datakälla har ändrats. Skapa ett nytt förslag."
+            )
+        return
     if change["action"] == "fetch":
         name = change["feed"]["name"]
         if (
@@ -275,6 +323,27 @@ def apply(owner, plan_id):
                 started_mutations = True
                 merchant_shipping.submit(client, account_id, shipping_settings)
                 result["shipping_submitted"] = True
+            elif change["action"] == "sheet_repair":
+                proposal = change["sheet_repair"]
+                with merchant_sheets.session(owner) as sheet_client:
+                    merchant_sheets.recheck(sheet_client, proposal)
+                    store.record_progress(
+                        plan_id, owner, {"sheet_edit_attempted": True}
+                    )
+                    started_mutations = True
+                    merchant_sheets.submit(sheet_client, proposal)
+                    result["sheet_edit_submitted"] = True
+                    current = merchant_sheets.snapshot(
+                        sheet_client, proposal["target"], proposal["attribute"]
+                    )
+                    if current != {
+                        **proposal["before"],
+                        "value": proposal["after"],
+                    }:
+                        raise WriteBlocked(
+                            "Kalkylbladet bekräftade inte det nya värdet på den godkända produktraden."
+                        )
+                    result["expected_source_value_visible"] = True
             elif change["action"] == "fetch":
                 started_mutations = True
                 store.record_progress(plan_id, owner, result)
@@ -294,6 +363,9 @@ def apply(owner, plan_id):
                     store.record_progress(plan_id, owner, result)
         except WriteBlocked as exc:
             rejected = (
+                isinstance(exc, merchant_sheets.SheetsRejected)
+                and not result.get("sheet_edit_submitted")
+            ) or (
                 isinstance(exc, merchant.MerchantError)
                 and 400 <= exc.code < 500
                 and exc.code != 408
@@ -371,6 +443,35 @@ def status(owner, plan_id, verify):
                     client, change["customer_id"], change["shipping"]
                 )
             )
+        return output
+    if change["action"] == "sheet_repair":
+        proposal = change["sheet_repair"]
+        target = proposal["target"]
+        with merchant.session(owner, read_only=True) as client:
+            current_target = merchant_sources.bound_sheet(
+                client, change["customer_id"], target["product_key"]
+            )
+        if current_target != target:
+            output.update(
+                {
+                    "expected_source_value_visible": False,
+                    "data_source_changed": True,
+                }
+            )
+            return output
+        with merchant_sheets.session(owner) as client:
+            current = merchant_sheets.snapshot(
+                client, target, proposal["attribute"]
+            )
+        output.update(
+            {
+                "current_source_value": current["value"],
+                "expected_source_value_visible": current["value"]
+                == proposal["after"],
+                "data_source_id": target["source_name"].rsplit("/", 1)[-1],
+                "product_key": target["product_key"],
+            }
+        )
         return output
     with merchant.session(owner) as client:
         if change["action"] == "fetch":
