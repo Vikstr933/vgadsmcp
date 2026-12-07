@@ -224,6 +224,11 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
             "Skapa konto" in landing.text and "Logga in" in landing.text
         )
         assert landing.headers["cache-control"] == "no-store"
+        head = landing.text.split("<head>", 1)[1].split("</head>", 1)[0]
+        assert (
+            '<meta name="google-site-verification" '
+            'content="Pueu-BxDE9Q8Ho1CLnDW4t1czkIy4kZTAXoCFedHwbg">'
+        ) in head
         assert client.get(m.ADMIN_HOME).status_code == 401
         session.return_value = user()
         assert "Öppna min översikt" in client.get("/").text

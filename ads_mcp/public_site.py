@@ -157,6 +157,7 @@ async def homepage(request):
         title="Annonser och spårning i Claude",
         user=user,
         landing=True,
+        google_site_verification="Pueu-BxDE9Q8Ho1CLnDW4t1czkIy4kZTAXoCFedHwbg",
     )
 
 

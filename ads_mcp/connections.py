@@ -61,7 +61,13 @@ HEAD = {
 
 
 def page(
-    content, status=200, *, title="Anslutningar", user=None, landing=False
+    content,
+    status=200,
+    *,
+    title="Anslutningar",
+    user=None,
+    landing=False,
+    google_site_verification=None,
 ):
     navigation = (
         '<a href="/mitt-konto">Min översikt</a>'
@@ -73,17 +79,24 @@ def page(
     if user:
         navigation += '<form method="post" action="/logga-ut"><button class="subtle">Logga ut</button></form>'
     heading = "" if landing else f"<h1>{html.escape(title)}</h1>"
+    verification = (
+        '<meta name="google-site-verification" '
+        f'content="{html.escape(google_site_verification, quote=True)}">'
+        if google_site_verification
+        else ""
+    )
     return HTMLResponse(
-        '<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)} · Viks Annonsverktyg</title>"
         '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal.css"><script src="/portal.js" defer></script>'
-        '<a class="skip" href="#main">Hoppa till innehåll</a>'
+        + verification
+        + '</head><body><a class="skip" href="#main">Hoppa till innehåll</a>'
         '<header><div class="shell top"><a class="brand" href="/">'
         '<span class="mark" aria-hidden="true">V</span>Viks Annonsverktyg</a>'
         f'<nav aria-label="Huvudmeny">{navigation}</nav></div></header>'
         f'<main class="shell" id="main">{heading}{content}</main>'
         '<footer class="shell"><a href="/privacy.html">Integritet</a>'
-        '<a href="/terms.html">Villkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></footer>',
+        '<a href="/terms.html">Villkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></footer></body></html>',
         status,
         headers=HEAD,
     )
