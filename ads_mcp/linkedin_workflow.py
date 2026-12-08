@@ -20,6 +20,7 @@ from pydantic import (
 
 from ads_mcp.linkedin_client import LinkedInAPI, LinkedInRejected, linkedin_id
 from ads_mcp.linkedin_creatives import (
+    ExistingVideoAd,
     ImageAd,
     campaign_org,
     image_status,
@@ -52,13 +53,15 @@ class CampaignDraft(BaseModel):
         "LEAD_GENERATION",
         "BRAND_AWARENESS",
         "ENGAGEMENT",
+        "VIDEO_VIEW",
     ]
+    format: Literal["STANDARD_UPDATE", "SINGLE_VIDEO"] = "STANDARD_UPDATE"
     locale_language: str = Field(pattern=r"^[a-z]{2}$")
     locale_country: str = Field(pattern=r"^[A-Z]{2}$")
     non_political_confirmed: Literal[True]
     daily_budget: str
     bid_amount: str
-    cost_type: Literal["CPC", "CPM"]
+    cost_type: Literal["CPC", "CPM", "CPV"]
     start_ms: int = Field(gt=0)
     end_ms: int = Field(gt=0)
     targeting_criteria: dict
@@ -82,6 +85,12 @@ class CampaignDraft(BaseModel):
 
     @model_validator(mode="after")
     def valid_schedule_and_targeting(self):
+        if (
+            self.objective == "VIDEO_VIEW" or self.cost_type == "CPV"
+        ) and self.format != "SINGLE_VIDEO":
+            raise ValueError(
+                "Video views and CPV bidding require SINGLE_VIDEO format."
+            )
         if self.end_ms <= self.start_ms:
             raise ValueError("Campaign end must follow start.")
         if not self.targeting_criteria.get("include") or set(
@@ -99,7 +108,7 @@ class CampaignDraft(BaseModel):
             "associatedEntity": f"urn:li:organization:{self.organization_id}",
             "name": self.name + " [viks-" + marker + "]",
             "type": "SPONSORED_UPDATES",
-            "format": "STANDARD_UPDATE",
+            "format": self.format,
             "objectiveType": self.objective,
             "locale": {
                 "language": self.locale_language,
@@ -122,8 +131,15 @@ class CampaignDraft(BaseModel):
 
 class LinkedInChange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["pause", "set_budget", "create_campaign", "create_image_ad"]
+    action: Literal[
+        "pause",
+        "set_budget",
+        "create_campaign",
+        "create_image_ad",
+        "create_video_post_ad",
+    ]
     creative: ImageAd | None = None
+    video_post: ExistingVideoAd | None = None
     account_id: str
     campaign_id: str | None = None
     daily_budget: str | None = None
@@ -143,6 +159,12 @@ class LinkedInChange(BaseModel):
     def shape(self):
         if (self.action == "create_image_ad") != (self.creative is not None):
             raise ValueError("Only image ads require a creative draft.")
+        if (self.action == "create_video_post_ad") != (
+            self.video_post is not None
+        ):
+            raise ValueError(
+                "Existing video ads require a published video post."
+            )
         create = self.action == "create_campaign"
         if create != (self.campaign is not None) or create == (
             self.campaign_id is not None
@@ -264,6 +286,10 @@ class LinkedInWorkflow:
                 raise WriteBlocked(
                     "The selected image is not AVAILABLE yet. Check its status before previewing."
                 )
+        if change.video_post:
+            result["video_post"] = change.video_post.snapshot(
+                self.api, result["campaign"]
+            )
         return result
 
     def check(self, change, snapshot):
@@ -324,6 +350,10 @@ class LinkedInWorkflow:
             )
         if change.creative:
             values = change.creative.payload(snapshot["campaign"], plan_id[:12])
+        elif change.video_post:
+            values = change.video_post.payload(
+                snapshot["campaign"], plan_id[:12]
+            )
         plan = {
             "id": plan_id,
             "owner": owner,
@@ -349,9 +379,13 @@ class LinkedInWorkflow:
             "after": values,
             "validation": "Local policy validation only. No LinkedIn validation or write has been sent.",
             "creation_note": (
-                "Image ad only, PAUSED."
-                if change.creative
-                else "Campaign settings only."
+                "Existing company video post, DRAFT."
+                if change.video_post
+                else (
+                    "Image ad only, PAUSED."
+                    if change.creative
+                    else "Campaign settings only."
+                )
             ),
         }
         if self.policy.mode == "dry_run":
@@ -396,7 +430,7 @@ class LinkedInWorkflow:
         return plan, LinkedInChange.model_validate(change_data)
 
     def verify(self, plan, change, receipt=None):
-        if change.creative:
+        if change.creative or change.video_post:
             return verify_creative(
                 self.api, change.account_id, plan["review"]["proposed"], receipt
             )
@@ -491,12 +525,19 @@ class LinkedInWorkflow:
                     else {}
                 )
                 store.record_progress(plan_id, owner, receipt)
-            elif change.creative:
+            elif change.creative or change.video_post:
+                proposed = plan["review"]["proposed"]
                 _, urn = self.api.request(
                     "POST",
                     f"adAccounts/{change.account_id}/creatives",
-                    params={"action": "createInline"},
-                    body={"creative": plan["review"]["proposed"]},
+                    **(
+                        {
+                            "params": {"action": "createInline"},
+                            "body": {"creative": proposed},
+                        }
+                        if change.creative
+                        else {"body": proposed}
+                    ),
                 )
                 mutation_completed = True
                 receipt = {"creative_id": urn}
@@ -558,7 +599,7 @@ class LinkedInWorkflow:
         # Reconciliation checks intended remote state and never replays the mutation.
         (
             self.check(change, self.snapshot(change))
-            if not change.campaign and not change.creative
+            if not (change.campaign or change.creative or change.video_post)
             else account_policy(change.account_id)
         )
         result = self.verify(plan, change, plan.get("progress"))

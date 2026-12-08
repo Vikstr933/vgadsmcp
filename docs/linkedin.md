@@ -75,6 +75,15 @@ campaign, name and paused status are checked. Activation is a separate manual
 decision in Campaign Manager. The member needs appropriate ad account and
 Page permissions to create Direct Sponsored Content.
 
+For an existing organic company video, read the campaign's
+`associatedEntity` and use `linkedin_list_company_video_posts` to find the
+published post. If LinkedIn needs Page access, authorize the account with
+`linkedin_connect(read_company_posts=true)`. This requests the additional
+`r_organization_social` scope. Pass the post URN to
+`linkedin_preview_existing_video_ad` with a `SINGLE_VIDEO` campaign. A new
+paused video campaign can be proposed via `linkedin_preview_create_campaign`
+with `format="SINGLE_VIDEO"`. The approved ad references the original post
+and is created in `DRAFT` status. Use Campaign Manager when ready to activate it.
 
 ## Enabling a particular account
 
@@ -92,6 +101,12 @@ Store that mapping in `LINKEDIN_MCP_WRITE_ACCOUNTS`, then set
 account currency, not Google micros. A budget policy is a tool constraint, not a
 promise about LinkedIn's daily delivery/billing behavior. The server exposes no
 campaign activation tool in this version.
+
+Use `linkedin_account_write_access` to check the selected member's role,
+grant and vAds account policy without making any ad changes. The LinkedIn
+Advertising API Development tier also requires the account to be listed
+under **Products → Advertising API → View Ad Accounts** in the [LinkedIn
+Developer Portal](https://www.linkedin.com/developers/apps).
 
 Approval routes are `/linkedin/approvals/{full_plan_id}`. They are protected
 separately from MCP OAuth and reject cross-origin, oversized and invalid forms.

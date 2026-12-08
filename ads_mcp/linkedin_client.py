@@ -13,6 +13,10 @@ from ads_mcp.write_policy import WriteBlocked
 class LinkedInRejected(WriteBlocked):
     """The single-object request was explicitly rejected, not an uncertain write."""
 
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 def linkedin_id(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(
@@ -93,9 +97,10 @@ class LinkedInAPI:
                 if response.status_code in (400, 401, 403, 404, 409, 422, 429)
                 else WriteBlocked
             )
-            raise error(
-                f"LinkedIn returned HTTP {response.status_code}. Check permissions, account access and API version."
-            )
+            message = f"LinkedIn returned HTTP {response.status_code}. Check permissions, account access and API version."
+            if error is LinkedInRejected:
+                raise error(message, response.status_code)
+            raise error(message)
         data = response.json() if response.content else {}
         return data, response.headers.get("x-restli-id")
 
@@ -124,6 +129,30 @@ class LinkedInAPI:
                 "LinkedIn account identity could not be verified."
             )
         return data
+
+    def account_role(self, account_id):
+        target = f"urn:li:sponsoredAccount:{linkedin_id(account_id)}"
+        start = 0
+        for _ in range(50):
+            page = self.request(
+                "GET",
+                "adAccountUsers",
+                params={"q": "authenticatedUser", "start": start, "count": 100},
+                finder=True,
+            )[0]
+            roles = {
+                row.get("role")
+                for row in page.get("elements", [])
+                if row.get("account") == target
+            }
+            if roles:
+                return roles.pop() if len(roles) == 1 else None
+            start = next_offset(page)
+            if start is None:
+                return None
+        raise WriteBlocked(
+            "LinkedIn returned too many membership pages to verify the account role."
+        )
 
     def campaigns(self, account_id, page_token=None, count=100):
         return self.request(
@@ -241,3 +270,16 @@ class LinkedInAPI:
             f"adAccounts/{linkedin_id(account_id)}/adCampaigns",
             body=payload,
         )
+
+
+def next_offset(page):
+    paging = page.get("paging") or {}
+    start = paging.get("start", 0)
+    count = paging.get("count", 0)
+    total = paging.get("total")
+    if count > 0 and (
+        any(link.get("rel") == "next" for link in paging.get("links", []))
+        or (isinstance(total, int) and start + count < total)
+    ):
+        return start + count
+    return None

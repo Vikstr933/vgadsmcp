@@ -9,7 +9,12 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from ads_mcp.linkedin_creatives import ImageAd, validate_image, upload
+from ads_mcp.linkedin_creatives import (
+    ExistingVideoAd,
+    ImageAd,
+    validate_image,
+    upload,
+)
 from ads_mcp.linkedin_upload import upload_page
 from ads_mcp.linkedin_workflow import LinkedInChange, LinkedInWorkflow
 from ads_mcp.write_policy import WriteBlocked, digest
@@ -25,6 +30,7 @@ AD = ImageAd(
     landing_page="https://example.com/",
     call_to_action="LEARN_MORE",
 )
+POST = "urn:li:ugcPost:7612345678901234567"
 
 
 def png():
@@ -70,7 +76,7 @@ def test_upload_form_requires_owner_origin_and_csrf():
     )
     secret = policy().approval_secret
     with (
-        patch("ads_mcp.membership.active_owner",return_value=True),
+        patch("ads_mcp.membership.active_owner", return_value=True),
         patch(
             "ads_mcp.connections.session",
             side_effect=lambda r: (
@@ -173,3 +179,75 @@ def test_create_once_and_verify(lost_receipt):
         api.current["status"] = "ACTIVE"
         with pytest.raises(WriteBlocked):
             flow.preview(change, "owner")
+
+
+def test_existing_video_draft_references_the_verified_page_post_without_upload():
+    api = API()
+    api.current.update(
+        type="SPONSORED_UPDATES",
+        format="SINGLE_VIDEO",
+        associatedEntity=ORG,
+        objectiveType="VIDEO_VIEW",
+    )
+    post = {
+        "id": POST,
+        "author": ORG,
+        "lifecycleState": "PUBLISHED",
+        "visibility": "PUBLIC",
+        "distribution": {"feedDistribution": "MAIN_FEED"},
+        "content": {"media": {"id": "urn:li:video:abc"}},
+        "commentary": "Already published",
+    }
+    saved = []
+    urn = "urn:li:sponsoredCreative:123"
+    base = f"adAccounts/{ACCOUNT}/creatives"
+
+    def request(method, path, **kwargs):
+        if method == "GET" and path.startswith("posts/"):
+            return dict(post), None
+        if method == "POST":
+            assert path == base
+            assert set(kwargs) == {"body"}
+            body = kwargs["body"]
+            assert body["content"] == {"reference": POST}
+            assert body["intendedStatus"] == "DRAFT"
+            saved.append(
+                dict(
+                    body,
+                    id=urn,
+                    account=api.current["account"],
+                    content={"videoAd": {"reference": POST}},
+                )
+            )
+            return {}, urn
+        assert path.startswith(base + "/")
+        return saved[0], None
+
+    api.request = request
+    store = Store()
+    flow = LinkedInWorkflow(api, "connection", store=store, policy=policy())
+    change = LinkedInChange(
+        account_id=ACCOUNT,
+        campaign_id=CAMPAIGN,
+        action="create_video_post_ad",
+        video_post=ExistingVideoAd(post_urn=POST, name="Existing video"),
+    )
+    with patch.dict("os.environ", POLICIES):
+        post["author"] = "urn:li:organization:999"
+        with pytest.raises(WriteBlocked, match="företagssida"):
+            flow.preview(change, "owner")
+        post["author"] = ORG
+        result = flow.preview(change, "owner")
+        plan = result["plan_id"]
+        assert result["before"]["video_post"]["post_urn"] == POST
+        with pytest.raises(WriteBlocked):
+            flow.execute(plan, "owner")
+        store.transition(plan, "pending_approval", "approved")
+        post["commentary"] = "Changed after approval"
+        with pytest.raises(WriteBlocked, match="state changed"):
+            flow.execute(plan, "owner")
+        assert not saved
+        post["commentary"] = "Already published"
+        assert flow.execute(plan, "owner")["result"]["status"] == "DRAFT"
+        assert flow.execute(plan, "owner")["result"]["creative_id"] == urn
+        assert len(saved) == 1

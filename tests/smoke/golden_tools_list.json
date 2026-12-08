@@ -1334,14 +1334,48 @@
         }
       },
       "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Diagnose a specific LinkedIn account's write access without changing LinkedIn. Checks vADS account policy and mode, OAuth scopes, and the authenticated member's own LinkedIn role. A Development tier app also needs the account mapped in LinkedIn Developer Portal.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "linkedin_account_write_access",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Linkedin Account Write Access"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
         "destructiveHint": false,
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Create a one-use Google-session-protected LinkedIn login link, bound to this MCP user. The owner must complete it in their browser. Never log in or approve on their behalf.",
+      "description": "Create a one-use LinkedIn login link bound to this MCP user. Set read_company_posts=true to additionally request read access for published company page posts used in video ads. The owner completes authorization in their browser.",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "read_company_posts": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "name": "linkedin_connect",
@@ -1640,6 +1674,46 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "List existing public organic videos from the LinkedIn company page. Use the organization ID from the selected video campaign's associatedEntity and continue with next_start. If LinkedIn denies page-read access, check the page role and reconnect with read_company_posts=true.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "default": 30,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "organization_id"
+        ],
+        "type": "object"
+      },
+      "name": "linkedin_list_company_video_posts",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Linkedin List Company Video Posts"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Daily campaign impressions, clicks, spend and website conversions. Use YYYY-MM-DD and at most 367 days; report currency and attribution separately from other platforms.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1766,7 +1840,8 @@
               "cost_type": {
                 "enum": [
                   "CPC",
-                  "CPM"
+                  "CPM",
+                  "CPV"
                 ],
                 "type": "string"
               },
@@ -1776,6 +1851,14 @@
               "end_ms": {
                 "exclusiveMinimum": 0,
                 "type": "integer"
+              },
+              "format": {
+                "default": "STANDARD_UPDATE",
+                "enum": [
+                  "STANDARD_UPDATE",
+                  "SINGLE_VIDEO"
+                ],
+                "type": "string"
               },
               "locale_country": {
                 "pattern": "^[A-Z]{2}$",
@@ -1800,7 +1883,8 @@
                   "WEBSITE_CONVERSION",
                   "LEAD_GENERATION",
                   "BRAND_AWARENESS",
-                  "ENGAGEMENT"
+                  "ENGAGEMENT",
+                  "VIDEO_VIEW"
                 ],
                 "type": "string"
               },
@@ -1846,6 +1930,61 @@
         "type": "object"
       },
       "title": "Linkedin Preview Create Campaign"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a DRAFT video ad referencing an already published company video, without uploading or creating another post. Use a SINGLE_VIDEO campaign and an exact share or ugcPost URN from linkedin_list_company_video_posts. Requires a write-enabled account and browser approval. Drafts do not serve.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "video": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              "post_urn": {
+                "pattern": "^urn:li:(?:share|ugcPost):[1-9][0-9]{0,19}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "post_urn",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "campaign_id",
+          "video"
+        ],
+        "type": "object"
+      },
+      "name": "linkedin_preview_existing_video_ad",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Linkedin Preview Existing Video Ad"
     },
     {
       "_meta": {

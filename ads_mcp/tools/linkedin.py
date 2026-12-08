@@ -9,14 +9,25 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp.linkedin_auth import config, connection_store
-from ads_mcp.linkedin_client import LinkedInAPI, linkedin_id
-from ads_mcp.linkedin_creatives import ImageAd
+from ads_mcp.linkedin_auth import (
+    PAGE_POSTS_SCOPE,
+    config,
+    connection_store,
+    grant_scopes,
+    introspect_scopes,
+)
+from ads_mcp.linkedin_client import LinkedInAPI, LinkedInRejected, linkedin_id
+from ads_mcp.linkedin_creatives import (
+    ExistingVideoAd,
+    ImageAd,
+    company_video_posts,
+)
 from ads_mcp.linkedin_upload import upload_target
 from ads_mcp.linkedin_workflow import (
     CampaignDraft,
     LinkedInChange,
     LinkedInWorkflow,
+    account_policy,
 )
 from ads_mcp.write_policy import WriteBlocked, principal
 
@@ -78,21 +89,88 @@ async def connection_status() -> dict:
             != "{}",
             "creation_status": "PAUSED",
             "campaign_creation_scope": "Campaign settings only; no creatives or activation.",
-            "creative_creation_scope": "Single image ad in a paused website campaign.",
-            "version": "2",
+            "creative_creation_scope": "Paused single-image ads and drafts referencing published company videos.",
+            "version": "3",
         }
 
     return await guarded(status)
 
 
+@linkedin_mcp.tool(annotations=READ)
+async def account_write_access(account_id: str) -> dict:
+    """Diagnose a specific LinkedIn account's write access without changing LinkedIn. Checks vADS account policy and mode, OAuth scopes, and the authenticated member's own LinkedIn role. A Development tier app also needs the account mapped in LinkedIn Developer Portal."""
+
+    def diagnose():
+        target = linkedin_id(account_id)
+        grant = connection_store().grant(principal())
+        api = LinkedInAPI(grant["access_token"])
+        scopes = grant_scopes(grant)
+        active = None
+        if scopes is None:
+            active, scopes = introspect_scopes(grant)
+        result = {
+            "account_id": target,
+            "write_mode": os.getenv("LINKEDIN_MCP_WRITE_MODE", "dry_run"),
+            "token_active": active,
+            "rw_ads": "rw_ads" in scopes if scopes is not None else None,
+            "read_company_posts": (
+                PAGE_POSTS_SCOPE in scopes if scopes is not None else None
+            ),
+            "allowed_in_vads": False,
+            "ad_account_role": None,
+        }
+        try:
+            configured = account_policy(target)
+            result["allowed_in_vads"] = True
+        except WriteBlocked:
+            configured = None
+        try:
+            account = api.account(target)
+        except LinkedInRejected as exc:
+            return {**result, "account_read_http_status": exc.status_code}
+        result.update(
+            account_name=account.get("name"),
+            account_currency=account.get("currency"),
+            account_status=account.get("status"),
+            policy_currency_matches=(
+                configured["currency"] == account.get("currency")
+                if configured
+                else None
+            ),
+        )
+        try:
+            role = api.account_role(target)
+        except LinkedInRejected as exc:
+            return {**result, "role_lookup_http_status": exc.status_code}
+        creative_roles = {
+            "CREATIVE_MANAGER",
+            "CAMPAIGN_MANAGER",
+            "ACCOUNT_MANAGER",
+            "ACCOUNT_BILLING_ADMIN",
+        }
+        result.update(
+            ad_account_role=role,
+            role_allows_creatives=role in creative_roles if role else None,
+            role_allows_campaigns=(
+                role in creative_roles - {"CREATIVE_MANAGER"} if role else None
+            ),
+        )
+        return result
+
+    return await guarded(diagnose)
+
+
 @linkedin_mcp.tool(annotations=PLAN)
-async def connect() -> dict:
-    """Create a one-use Google-session-protected LinkedIn login link, bound to this MCP user. The owner must complete it in their browser. Never log in or approve on their behalf."""
+async def connect(read_company_posts: bool = False) -> dict:
+    """Create a one-use LinkedIn login link bound to this MCP user. Set read_company_posts=true to additionally request read access for published company page posts used in video ads. The owner completes authorization in their browser."""
 
     def begin():
         owner = principal()
         settings = config()
-        ticket = connection_store().issue("connect", {"owner": owner})
+        data = {"owner": owner}
+        if read_company_posts:
+            data["read_company_posts"] = True
+        ticket = connection_store().issue("connect", data)
         return {
             "connection_url": settings["base_url"]
             + "/linkedin/connect/"
@@ -121,6 +199,20 @@ async def list_accounts(
 ) -> dict:
     """List LinkedIn ad accounts accessible to the connected LinkedIn member, with paging."""
     return await guarded(lambda: workflow()[1].api.accounts(page_token, count))
+
+
+@linkedin_mcp.tool(annotations=READ)
+async def list_company_video_posts(
+    organization_id: str,
+    start: Annotated[int, Field(ge=0)] = 0,
+    count: Count = 30,
+) -> dict:
+    """List existing public organic videos from the LinkedIn company page. Use the organization ID from the selected video campaign's associatedEntity and continue with next_start. If LinkedIn denies page-read access, check the page role and reconnect with read_company_posts=true."""
+    return await guarded(
+        lambda: company_video_posts(
+            workflow()[1].api, linkedin_id(organization_id), start, count
+        )
+    )
 
 
 @linkedin_mcp.tool(annotations=READ)
@@ -216,6 +308,21 @@ async def preview_image_ad(
             account_id=account_id,
             campaign_id=campaign_id,
             creative=creative,
+        )
+    )
+
+
+@linkedin_mcp.tool(annotations=PLAN)
+async def preview_existing_video_ad(
+    account_id: str, campaign_id: str, video: ExistingVideoAd
+) -> dict:
+    """Preview a DRAFT video ad referencing an already published company video, without uploading or creating another post. Use a SINGLE_VIDEO campaign and an exact share or ugcPost URN from linkedin_list_company_video_posts. Requires a write-enabled account and browser approval. Drafts do not serve."""
+    return await preview(
+        LinkedInChange(
+            action="create_video_post_ad",
+            account_id=account_id,
+            campaign_id=campaign_id,
+            video_post=video,
         )
     )
 

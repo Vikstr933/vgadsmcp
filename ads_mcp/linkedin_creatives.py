@@ -1,4 +1,4 @@
-"""Single-image Direct Sponsored Content for website campaigns."""
+"""LinkedIn image ads and drafts referencing published company videos."""
 
 import re
 from io import BytesIO
@@ -9,9 +9,12 @@ import httpx
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ads_mcp.linkedin_client import LinkedInRejected, next_offset
 from ads_mcp.write_policy import WriteBlocked
 
 IMAGE_PATTERN = r"^urn:li:image:[A-Za-z0-9_-]{1,200}$"
+POST_PATTERN = r"^urn:li:(?:share|ugcPost):[1-9][0-9]{0,19}$"
+VIDEO_PATTERN = r"^urn:li:video:[A-Za-z0-9_-]{1,200}$"
 MAX_BYTES = 5 * 1024 * 1024
 
 
@@ -95,6 +98,97 @@ class ImageAd(BaseModel):
         }
 
 
+def video_post_summary(post, organization):
+    media = (post.get("content") or {}).get("media") or {}
+    if (
+        post.get("author") != organization
+        or post.get("lifecycleState") != "PUBLISHED"
+        or post.get("visibility") != "PUBLIC"
+        or (post.get("distribution") or {}).get("feedDistribution")
+        != "MAIN_FEED"
+        or (post.get("adContext") or {}).get("dscAdAccount")
+        or not re.fullmatch(POST_PATTERN, post.get("id") or "")
+        or not re.fullmatch(VIDEO_PATTERN, media.get("id") or "")
+    ):
+        return None
+    return {
+        "post_urn": post["id"],
+        "post_url": f"https://www.linkedin.com/feed/update/{post['id']}/",
+        "author": organization,
+        "video": media["id"],
+        "commentary": post.get("commentary") or "",
+        "title": media.get("title"),
+        "published_at": post.get("publishedAt"),
+        "last_modified_at": post.get("lastModifiedAt"),
+    }
+
+
+def read_company_posts(api, path, **kwargs):
+    try:
+        return api.request("GET", path, **kwargs)[0]
+    except LinkedInRejected as exc:
+        if exc.status_code == 403:
+            raise WriteBlocked(
+                "LinkedIn nekar läsning av sidans inlägg. Kontrollera sidrollen och anslut med linkedin_connect(read_company_posts=true)."
+            ) from None
+        raise
+
+
+def company_video_posts(api, organization_id, start, count):
+    org = f"urn:li:organization:{organization_id}"
+    page = read_company_posts(
+        api,
+        "posts",
+        params={"q": "author", "author": org, "start": start, "count": count},
+        finder=True,
+    )
+    return {
+        "organization": org,
+        "posts": [
+            video
+            for row in page.get("elements", [])
+            if (video := video_post_summary(row, org))
+        ],
+        "next_start": next_offset(page),
+    }
+
+
+class ExistingVideoAd(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", strict=True, str_strip_whitespace=True
+    )
+    post_urn: str = Field(pattern=POST_PATTERN)
+    name: str = Field(min_length=1, max_length=150)
+
+    def snapshot(self, api, campaign):
+        org = campaign.get("associatedEntity") or ""
+        if (
+            not re.fullmatch(r"urn:li:organization:[1-9][0-9]{0,19}", org)
+            or campaign.get("type") != "SPONSORED_UPDATES"
+            or campaign.get("format") != "SINGLE_VIDEO"
+            or campaign.get("status") not in {"ACTIVE", "PAUSED", "DRAFT"}
+            or campaign.get("objectiveType") == "LEAD_GENERATION"
+        ):
+            raise WriteBlocked(
+                "Välj en videokampanj (SINGLE_VIDEO) med rätt företagssida och ett mål utan leadformulär."
+            )
+        post = read_company_posts(api, "posts/" + quote(self.post_urn, safe=""))
+        match = video_post_summary(post, org)
+        if not match or match["post_urn"] != self.post_urn:
+            raise WriteBlocked(
+                "LinkedIn bekräftade inte ett publicerat organiskt videoinlägg från kampanjens företagssida."
+            )
+        return match
+
+    def payload(self, campaign, marker):
+        return {
+            "name": f"{self.name} [viks-{marker}]",
+            "intendedStatus": "DRAFT",
+            "campaign": f"urn:li:sponsoredCampaign:{campaign['id']}",
+            "content": {"reference": self.post_urn},
+        }
+
+
 def upload(api, account, org, data):
     value = api.request(
         "POST",
@@ -175,6 +269,11 @@ def verify_creative(api, account, proposed, receipt):
     if not re.fullmatch(r"urn:li:sponsoredCreative:[1-9][0-9]{0,19}", urn):
         raise WriteBlocked("Invalid LinkedIn creative receipt.")
     data = api.request("GET", base + "/" + quote(urn, safe=""))[0]
+    expected_post = proposed.get("content", {}).get("reference")
+    content = data.get("content") or {}
+    actual_post = content.get("reference") or (
+        content.get("videoAd") or {}
+    ).get("reference")
     if (
         data.get("account") != f"urn:li:sponsoredAccount:{account}"
         or data.get("id") != urn
@@ -183,10 +282,11 @@ def verify_creative(api, account, proposed, receipt):
             for key in ("campaign", "intendedStatus", "name")
         )
         or data.get("isServing") is True
+        or (expected_post is not None and actual_post != expected_post)
     ):
-        raise WriteBlocked("Could not verify the paused creative.")
+        raise WriteBlocked("Could not verify the approved LinkedIn creative.")
     return {
         "creative_id": urn,
-        "status": "PAUSED",
+        "status": data["intendedStatus"],
         "campaign": data["campaign"],
     }

@@ -124,9 +124,17 @@ async def linkedin_approval_page(request):
                 f'<img style="max-width:100%" alt="Annonsbild" referrerpolicy="no-referrer" src="{html.escape(url, quote=True)}">'
                 f'<h3>{html.escape(ad["headline"])}</h3><p>{html.escape(ad["call_to_action"])} · {html.escape(ad["landing_page"])}</p>'
             )
+        if plan["change"]["action"] == "create_video_post_ad":
+            video = plan["snapshot"]["video_post"]
+            post = html.escape(video["post_url"], quote=True)
+            preview_html = (
+                f'<h2>Befintligt videoinlägg</h2><p><a href="{post}" rel="noreferrer">Öppna originalinlägget på LinkedIn</a></p>'
+                f'<p>{html.escape(video["commentary"])}</p>'
+            )
         account = html.escape(str(plan["customer_id"]))
         action = {
             "create_image_ad": "Skapa pausad bildannons",
+            "create_video_post_ad": "Skapa utkast till annons från ett videoinlägg",
             "pause": "Pausa kampanj",
             "set_budget": "Ändra dagsbudget",
             "create_campaign": "Skapa pausad kampanj utan annonser",
@@ -148,7 +156,7 @@ async def linkedin_approval_page(request):
             "Kontrollera konto, valuta, budget, bud, datum och inriktning.</p>"
             f'<h2>Före</h2><pre>{block(plan["snapshot"])}</pre>'
             f'<h2>Efter</h2><pre>{block(plan["review"]["proposed"])}</pre>'
-            "<p>Den föreslagna ändringen visas ovan. Nya annonser skapas pausade. "
+            "<p>Den föreslagna ändringen visas ovan. Nya bildannonser skapas pausade och annonser från befintliga videoinlägg skapas som utkast. "
             "Vid avbrott kontrolleras utfallet före nya försök. Återställning av en budgetändring kräver ett nytt godkännande. "
             "En skapad kampanj lämnas pausad om du avstår från fortsättning.</p>"
             f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'

@@ -25,6 +25,36 @@ from ads_mcp.write_approval import HEADERS, browser_identity
 from ads_mcp.write_policy import WriteBlocked, digest
 
 COOKIE = "__Host-viks-linkedin-oauth"
+AD_SCOPES = "r_ads r_ads_reporting rw_ads"
+PAGE_POSTS_SCOPE = "r_organization_social"
+
+
+def grant_scopes(grant):
+    scope = grant.get("scope")
+    return (
+        set(re.split(r"[\s,]+", scope.strip()))
+        if isinstance(scope, str) and scope.strip()
+        else None
+    )
+
+
+def introspect_scopes(grant):
+    settings = config()
+    try:
+        with httpx.Client(timeout=12, follow_redirects=False) as client:
+            response = client.post(
+                "https://www.linkedin.com/oauth/v2/introspectToken",
+                data={
+                    "token": grant["access_token"],
+                    "client_id": settings["client_id"],
+                    "client_secret": settings["client_secret"],
+                },
+            )
+        response.raise_for_status()
+        token = response.json()
+    except (httpx.HTTPError, ValueError):
+        return None, None
+    return token.get("active"), grant_scopes(token)
 
 
 def config(*, storage_only=False):
@@ -239,6 +269,7 @@ async def connect_page(request):
                 {
                     "owner": data["owner"],
                     "browser": digest({"browser": browser}),
+                    "read_company_posts": bool(data.get("read_company_posts")),
                 },
             )
             query = urlencode(
@@ -247,7 +278,12 @@ async def connect_page(request):
                     "client_id": settings["client_id"],
                     "redirect_uri": settings["callback"],
                     "state": state,
-                    "scope": "r_ads r_ads_reporting rw_ads",
+                    "scope": AD_SCOPES
+                    + (
+                        " " + PAGE_POSTS_SCOPE
+                        if data.get("read_company_posts")
+                        else ""
+                    ),
                 }
             )
             response = RedirectResponse(
@@ -272,7 +308,12 @@ async def connect_page(request):
             "<p>LinkedIn ber om åtkomst till annonskonton, rapporter och annonsändringar. "
             "Ändringar i verktyget kräver separat kontopolicy och godkännande. "
             "Anslutningsuppgifter sparas krypterat i ditt Google Cloud-projekt.</p>"
-            f'<form method="post"><input type="hidden" name="csrf" value="{proof}">'
+            + (
+                "<p>LinkedIn ber även om läsåtkomst till företagssidans inlägg för annonser som återanvänder ett publicerat inlägg.</p>"
+                if target.get("read_company_posts")
+                else ""
+            )
+            + f'<form method="post"><input type="hidden" name="csrf" value="{proof}">'
             "<button>Fortsätt till LinkedIn</button></form></html>",
             headers={
                 **HEADERS,
