@@ -14,6 +14,7 @@ from ads_mcp.conversion_writes import ConversionSettings
 from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
+from ads_mcp.pmax_text_schema import PMaxTextEdit
 
 writes_mcp = FastMCP("writes")
 PREVIEW = ToolAnnotations(
@@ -63,6 +64,7 @@ def policy_status() -> dict:
             "individual_bid_when_already_on_manual_cpc": "writes_preview_cpc_bid",
         },
         "pmax_campaign_builder_version": "4",
+        "existing_pmax_text_preview": "writes_preview_pmax_text_replacements",
         "campaign_radius_targeting": "New complete Search and standard PMax campaigns accept radius_targets in kilometers around confirmed map pins.",
         "conversion_creation": "Native WEBPAGE, ENABLED and secondary; no tags installed. Separate primary/secondary approval. Shared MCC-owned conversions and GA4 imports excluded.",
         "approval": "Personal Google-session browser approval; never an MCP approval argument.",
@@ -196,6 +198,17 @@ def validated_plan_id(plan_id):
     if not re.fullmatch(r"[a-f0-9]{32}", plan_id):
         raise ToolError("Invalid plan ID.")
     return plan_id
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_pmax_text_replacements(
+    customer_id: str, edit: PMaxTextEdit, login_customer_id: str | None = None
+) -> dict:
+    """Replace selected advertiser headlines, long headlines or descriptions in one existing PMax asset group, including retail groups with a Merchant Center feed and linked custom text. Find the exact group and current asset IDs via search_search on asset_group and asset_group_asset (asset.id, asset.text_asset.text, asset_group_asset.field_type, source and status). Supply the approved new text per existing asset ID and field type. Validates in Google and returns an owner approval link. Keeps campaign status, budget, media and product feed. Do not create a replacement campaign."""
+    return preview(
+        Change(action="edit_pmax_text", customer_id=customer_id,
+               login_customer_id=login_customer_id, pmax_text_edit=edit)
+    )
 
 
 @writes_mcp.tool(annotations=PREVIEW)
@@ -348,6 +361,12 @@ def reconcile_pmax_plan(
 ) -> dict:
     """Read back this OAuth user's unresolved standard PMax creation without mutating Google Ads. Supply a full plan_id or the customer_id of the locked account. Releases the lock only after successful read-back."""
     return reconcile_campaign("create_pmax_campaign", plan_id, customer_id)
+
+
+@writes_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True))
+def reconcile_pmax_text_edit(plan_id: str | None = None, customer_id: str | None = None) -> dict:
+    """Read back an uncertain PMax text replacement. Release the account lock only after confirming the approved text links. Sends no Google Ads changes."""
+    return reconcile_campaign("edit_pmax_text", plan_id, customer_id)
 
 
 @writes_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True))

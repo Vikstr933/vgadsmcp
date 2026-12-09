@@ -52,6 +52,11 @@ class GoogleAdsWriteGateway:
 
             result["search_state"] = snapshot(self, change)
             return result
+        if change.action == "edit_pmax_text":
+            from ads_mcp.pmax_text_edits import snapshot
+
+            result["pmax_text"] = snapshot(self, change)
+            return result
         if change.action == "set_cpc_bid":
             from ads_mcp.cpc_bids import bid_target
 
@@ -140,6 +145,10 @@ class GoogleAdsWriteGateway:
             from ads_mcp.search_edits import operations
 
             return operations(self, change, snapshot)
+        if change.action == "edit_pmax_text":
+            from ads_mcp.pmax_text_edits import operations
+
+            return operations(self, change, snapshot)
         operation = self.client.get_type("MutateOperation")
         if change.action == "set_cpc_bid":
             update = operation.ad_group_criterion_operation if change.criterion_id else operation.ad_group_operation
@@ -195,6 +204,10 @@ class GoogleAdsWriteGateway:
         return self.service.mutate(request=request, retry=None, timeout=30)
 
     def verify(self, change, before, response):
+        if change.action == "edit_pmax_text":
+            from ads_mcp.pmax_text_edits import verify
+
+            return verify(change, before, self.snapshot(change))
         if change.action == "edit_search":
             from ads_mcp.search_edits import verify
 

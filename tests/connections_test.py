@@ -191,6 +191,8 @@ def test_existing_callbacks_and_browser_binding():
                 "google-ads.webp",
                 "linkedin-in.png",
                 "google-tag-manager.svg",
+                "google-search-console.png",
+                "google-merchant-center.png",
             )
         )
         assert (

@@ -42,6 +42,7 @@ DRIVE_INSTRUCTIONS = (
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
+    "To replace text in an existing Performance Max asset group, including one using a product feed, use writes_preview_pmax_text_replacements. "
     " For organic Search Console data, start with gsc_list_properties and use the exact returned siteUrl. Keep organic clicks separate from Google Ads clicks and GA4 sessions. "
     " For Merchant Center, start with merchant_list_accounts and merchant_product_issue_summary. Use merchant_preview_product_repairs or merchant_preview_feed_refresh for changes. Verify processed status with merchant_plan_status. "
     "Use writes_preview_search_bidding to switch strategy and set base max CPC in one preview, including from Maximize Conversions. "

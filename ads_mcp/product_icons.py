@@ -4,9 +4,11 @@ from importlib.resources import files
 
 PRODUCTS = {
     "drive": ("Google Drive", "google-drive.png", "image/png"),
-    "merchant": ("Merchant Center", None, None),
+    # https://merchants.google.com/favicon.ico (32px original pixels saved as PNG)
+    "merchant": ("Merchant Center", "google-merchant-center.png", "image/png"),
     "ga4": ("Google Analytics 4", "google-analytics.svg", "image/svg+xml"),
-    "gsc": ("Google Search Console", None, None),
+    # https://www.gstatic.com/search-console/scfe/favicon.png
+    "gsc": ("Google Search Console", "google-search-console.png", "image/png"),
     # https://about.google/brand-resource-center/products-and-services/
     "google": ("Google Ads", "google-ads.webp", "image/webp"),
     # https://brand.linkedin.com/downloads — in-logo.zip, LI-In-Bug.png
@@ -18,11 +20,6 @@ PRODUCTS = {
 
 def product_icon(key):
     _, filename, _ = PRODUCTS[key]
-    if filename is None:
-        initials = {"gsc": "GSC", "merchant": "MC"}[key]
-        return (
-            f'<span class="product-icon" aria-hidden="true">{initials}</span>'
-        )
     return (
         f'<span class="product-icon"><img src="/icons/{filename}" '
         'width="32" height="32" alt=""></span>'
@@ -37,5 +34,4 @@ def product_icon_assets():
             media_type,
         )
         for _, filename, media_type in PRODUCTS.values()
-        if filename is not None
     }

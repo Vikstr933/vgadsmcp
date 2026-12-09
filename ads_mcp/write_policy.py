@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign
+from ads_mcp.pmax_text_schema import PMaxTextEdit
 from ads_mcp.conversion_writes import (
     ConversionSettings,
     check_conversion_shape,
@@ -30,6 +31,7 @@ class Change(BaseModel):
         "pause",
         "set_budget",
         "edit_search",
+        "edit_pmax_text",
         "set_cpc_bid",
         "create_paused_search",
         "create_search_campaign",
@@ -48,6 +50,7 @@ class Change(BaseModel):
     search_edit: BiddingEdit | NegativeListEdit | KeywordMatchEdit | SearchPartnersEdit | None = None
     search_campaign: SearchCampaign | None = None
     pmax_campaign: PMaxCampaign | None = None
+    pmax_text_edit: PMaxTextEdit | None = None
     conversion_action_id: str | None = None
     conversion_settings: ConversionSettings | None = None
     primary_for_goal: bool | None = None
@@ -87,6 +90,13 @@ class Change(BaseModel):
         return None
 
     def check_shape(self):
+        if self.action == "edit_pmax_text":
+            allowed = {"action", "customer_id", "login_customer_id", "pmax_text_edit"}
+            if self.pmax_text_edit is None or set(self.model_dump(exclude_none=True)) - allowed:
+                raise WriteBlocked("Supply exactly one PMax text edit.")
+            return
+        if self.pmax_text_edit is not None:
+            raise WriteBlocked("PMax text inputs require edit_pmax_text.")
         if self.action == "edit_search":
             allowed = {"action", "customer_id", "login_customer_id", "search_edit"}
             if self.search_edit is None or set(self.model_dump(exclude_none=True)) - allowed:
@@ -256,8 +266,8 @@ class WritePolicy:
             raise WriteBlocked("Snapshot belongs to another Google Ads account.")
         if snapshot["account"]["currency"] != account.currency:
             raise WriteBlocked("Account currency differs from the configured policy.")
-        if change.action == "edit_search":
-            return  # The snapshot reader checks each explicitly selected Search campaign.
+        if change.action in ("edit_search", "edit_pmax_text"):
+            return  # The snapshot reader checks the explicitly selected campaign and targets.
         if change.action == "set_cpc_bid":
             from ads_mcp.cpc_bids import check_target
 

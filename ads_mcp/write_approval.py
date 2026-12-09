@@ -62,6 +62,10 @@ def csrf_token(plan, secret):
 
 def render_review(plan):
     """Show currency amounts and before/after rather than protobuf/JSON internals."""
+    if plan["change"]["action"] == "edit_pmax_text":
+        from ads_mcp.pmax_text_edits import render_review
+
+        return render_review(plan)
     if plan["change"]["action"] == "edit_search":
         from ads_mcp.search_edits import render
 
@@ -244,6 +248,10 @@ async def approval_page(request: Request):
             title = "Granska sökoptimering"
             warning = "Ändringen kan påverka pågående annonsering direkt."
             budget_note = "Granska alla berörda kampanjer och ändringar ovan."
+        if plan["change"]["action"] == "edit_pmax_text":
+            title = "Granska nya texter för Performance Max"
+            warning = "Granska varje textrad. Google kan granska de nya texterna innan de visas."
+            budget_note = "Viks byter de valda texterna i den befintliga tillgångsgruppen. Produktflöde, budget och kampanjstatus behålls."
         if plan["change"]["action"] == "set_cpc_bid":
             title = "Godkänn ändring av max-CPC"
             warning = "Ett nytt bud kan påverka klickkostnad och leverans så snart det genomförs."

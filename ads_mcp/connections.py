@@ -555,7 +555,7 @@ async def channel_cards(user, request):
         + ga4
         + merchant
         + gsc
-        + '</div><small class="channel-trademarks">Google Ads och Google Tag Manager är varumärken som tillhör Google LLC. '
+        + '</div><small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
 
