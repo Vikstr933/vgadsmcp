@@ -191,6 +191,10 @@ Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den 
   <li><strong>Google Tag Manager och Google Analytics 4.</strong> Viks kan läsa din
     GTM-konfiguration och aggregerade GA4-rapporter. Separat GTM-behörighet för utkast gör att
     Viks kan skriva godkända ändringar till en arbetsyta i GTM.</li>
+  <li><strong>Google Search Console.</strong> Med separat läsbehörighet kan Viks läsa
+    tillgängliga webbplatsegendomar, organiska sökfrågor och landningssidor,
+    resultatmått, indexeringsstatus och uppgifter om webbplatskartor. Begärda uppgifter
+    kan skickas till den AI-klient du använder.</li>
   <li><strong>Merchant Center.</strong> Viks kan läsa produkt-, frakt- och källuppgifter. Du kan
     godkänna stödda uppdateringar av produkter och frakt eller begära ny inläsning av en källa.</li>
   <li><strong>Google Sheets för Merchant Center.</strong> Google begär ett separat godkännande
@@ -258,8 +262,8 @@ Webbsessionen gäller i upp till åtta timmar och avslutas när du loggar ut.</p
 TERMS_SECTIONS = """
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
-LinkedIn Ads, Google Tag Manager, Google Analytics 4, Merchant Center, Google Sheets och
-Google Drive. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
+LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
+Google Sheets och Google Drive. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
 hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
 <p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
 ändamål. Följ villkoren för de anslutna plattformarna och AI-klienten. Dela enbart material och
@@ -357,7 +361,7 @@ async def homepage(request):
     )
     return page(
         '<section class="hero"><div><h1>Annonser och spårning i Claude</h1>'
-        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Felsök spårningen i Google Tag Manager och rätta produktfel i Merchant Center.</p>"
+        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Felsök spårningen i Google Tag Manager, analysera organisk sökdata i Search Console och rätta produktfel i Merchant Center.</p>"
         + action
         + '</div><div class="hero-channels">'
         + "".join(

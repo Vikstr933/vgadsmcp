@@ -158,6 +158,7 @@ def test_existing_callbacks_and_browser_binding():
         for key, scope in (
             ("drive", hub.google_grant.DRIVE_READ),
             ("ga4", hub.google_grant.GA4_READ),
+            ("gsc", hub.google_grant.GSC_READ),
             ("merchant", hub.google_grant.MERCHANT),
         ):
             start = client.get(
@@ -176,8 +177,8 @@ def test_existing_callbacks_and_browser_binding():
         dashboard = client.get(hub.HOME)
         assert all(x in dashboard.text for x in ("123", "456", "v@example.com"))
         assert dashboard.text.count("<summary>Visa konton</summary>") == 2
-        assert dashboard.text.count('class="channel-card__primary"') == 5
-        for channel in ("google", "linkedin", "gtm", "ga4", "merchant"):
+        assert dashboard.text.count('class="channel-card__primary"') == 6
+        for channel in ("google", "linkedin", "gtm", "ga4", "merchant", "gsc"):
             assert (
                 f'action="{hub.HOME}/{channel}/koppla-bort"' in dashboard.text
             )
@@ -335,6 +336,7 @@ def test_disconnect_targets_only_the_members_product():
         for channel, scopes in (
             ("gtm", [hub.google_grant.GTM_READ, hub.google_grant.GTM_EDIT]),
             ("ga4", [hub.google_grant.GA4_READ]),
+            ("gsc", [hub.google_grant.GSC_READ]),
             (
                 "merchant",
                 [hub.google_grant.MERCHANT, hub.google_grant.MERCHANT_SHEETS],

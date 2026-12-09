@@ -321,6 +321,357 @@
         }
       },
       "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Compare two inclusive periods using Google's finalized aggregate totals, without summing detail rows. Report unequal period lengths and missing totals explicitly. Use search_analytics with dimensions to find the affected queries and pages.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dimension": {
+                      "enum": [
+                        "query",
+                        "page",
+                        "country",
+                        "device",
+                        "searchAppearance"
+                      ],
+                      "type": "string"
+                    },
+                    "expression": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "operator": {
+                      "default": "equals",
+                      "enum": [
+                        "equals",
+                        "notEquals",
+                        "contains",
+                        "notContains",
+                        "includingRegex",
+                        "excludingRegex"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "dimension",
+                    "expression"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "previous_end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "previous_start_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "search_type": {
+            "default": "web",
+            "enum": [
+              "web",
+              "image",
+              "video",
+              "news",
+              "discover",
+              "googleNews"
+            ],
+            "type": "string"
+          },
+          "site_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_url",
+          "start_date",
+          "end_date",
+          "previous_start_date",
+          "previous_end_date"
+        ],
+        "type": "object"
+      },
+      "name": "gsc_compare_periods",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gsc Compare Periods"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read Google's indexed view of a URL, including coverage, crawl status, and declared/selected canonical when available. This is not a live page test and never requests indexing.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language_code": {
+            "default": "sv-SE",
+            "pattern": "^[a-z]{2}(?:-[A-Za-z0-9]{2,8})*$",
+            "type": "string"
+          },
+          "page_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "site_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_url",
+          "page_url"
+        ],
+        "type": "object"
+      },
+      "name": "gsc_inspect_url",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gsc Inspect Url"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Search Console properties and permission levels for the connected Google account. Use the exact returned siteUrl, including sc-domain: or the URL prefix.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "gsc_list_properties",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gsc List Properties"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List submitted sitemaps and Google's processing, warning and error status for the selected property.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "site_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_url"
+        ],
+        "type": "object"
+      },
+      "name": "gsc_list_sitemaps",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gsc List Sitemaps"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read organic clicks, impressions, CTR (0 to 1) and average position. Group by query, page, date, device or country and filter as needed. Returned detail rows may omit anonymized queries and other rows. Omit dimensions for totals. Continue with next_start_row when present. Dates use Google's Pacific Time.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data_state": {
+            "default": "final",
+            "enum": [
+              "final",
+              "all"
+            ],
+            "type": "string"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "date",
+                    "query",
+                    "page",
+                    "country",
+                    "device",
+                    "searchAppearance"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dimension": {
+                      "enum": [
+                        "query",
+                        "page",
+                        "country",
+                        "device",
+                        "searchAppearance"
+                      ],
+                      "type": "string"
+                    },
+                    "expression": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "operator": {
+                      "default": "equals",
+                      "enum": [
+                        "equals",
+                        "notEquals",
+                        "contains",
+                        "notContains",
+                        "includingRegex",
+                        "excludingRegex"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "dimension",
+                    "expression"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "search_type": {
+            "default": "web",
+            "enum": [
+              "web",
+              "image",
+              "video",
+              "news",
+              "discover",
+              "googleNews"
+            ],
+            "type": "string"
+          },
+          "site_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "start_row": {
+            "default": 0,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site_url",
+          "start_date",
+          "end_date"
+        ],
+        "type": "object"
+      },
+      "name": "gsc_search_analytics",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gsc Search Analytics"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "readOnlyHint": false
@@ -3404,7 +3755,8 @@
               "linkedin",
               "ga4",
               "drive",
-              "merchant"
+              "merchant",
+              "gsc"
             ],
             "type": "string"
           }

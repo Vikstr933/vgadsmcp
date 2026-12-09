@@ -47,6 +47,7 @@ CHANNEL_SCOPES = {
     "gtm": google_grant.GTM_READ,
     "drive": google_grant.DRIVE_READ,
     "ga4": google_grant.GA4_READ,
+    "gsc": google_grant.GSC_READ,
     "merchant": google_grant.MERCHANT,
     "gtm_edit": google_grant.GTM_EDIT,
 }
@@ -525,7 +526,7 @@ def channel_card(key, info, primary, secondary=""):
 async def channel_cards(user, request):
     import asyncio
 
-    google, linkedin, gtm, ga4, merchant = await asyncio.gather(
+    google, linkedin, gtm, ga4, merchant, gsc = await asyncio.gather(
         google_details(user),
         run_in_threadpool(
             linkedin_details,
@@ -535,6 +536,7 @@ async def channel_cards(user, request):
         run_in_threadpool(gtm_card, user["owner"]),
         run_in_threadpool(read_card, user["owner"], "ga4"),
         run_in_threadpool(read_card, user["owner"], "merchant"),
+        run_in_threadpool(read_card, user["owner"], "gsc"),
     )
     return (
         '<div class="grid channels-grid">'
@@ -552,6 +554,7 @@ async def channel_cards(user, request):
         + gtm
         + ga4
         + merchant
+        + gsc
         + '</div><small class="channel-trademarks">Google Ads och Google Tag Manager är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
@@ -568,6 +571,10 @@ def read_card(owner, channel):
             "good" if linked else "neutral",
             linked,
         )
+        if channel == "gsc":
+            status = status._replace(
+                content="<p>Analysera organiska sökningar och kontrollera indexeringen av landningssidor.</p>"
+            )
         if channel == "merchant":
             status = status._replace(
                 content="<p>Felsök produktfel och granska rättningar i Claude.</p>"
@@ -726,6 +733,7 @@ async def disconnect_channel(request):
         "google",
         "linkedin",
         "ga4",
+        "gsc",
         "gtm",
         "merchant",
         "merchant_sheets",

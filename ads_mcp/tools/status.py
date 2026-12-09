@@ -169,6 +169,9 @@ def google_product_check(owner, scope):
                 "https://analyticsadmin.googleapis.com/v1beta/accountSummaries"
             )
             params = {"pageSize": 1}
+        elif scope == google_grant.GSC_READ:
+            url = "https://www.googleapis.com/webmasters/v3/sites"
+            params = {"fields": "siteEntry(siteUrl)"}
         else:
             url = "https://www.googleapis.com/drive/v3/about"
             params = {"fields": "kind"}
@@ -188,7 +191,14 @@ def merchant_check(owner, account_id):
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 async def check_connections(
     product: Literal[
-        "all", "google_ads", "gtm", "linkedin", "ga4", "drive", "merchant"
+        "all",
+        "google_ads",
+        "gtm",
+        "linkedin",
+        "ga4",
+        "drive",
+        "merchant",
+        "gsc",
     ] = "all",
     google_customer_id: GAdsId | None = None,
     google_manager_id: GAdsId | None = None,
@@ -217,6 +227,7 @@ async def check_connections(
     checks = {
         "google_ads": (google_check, google_customer_id, google_manager_id),
         "ga4": (google_product_check, owner, google_grant.GA4_READ),
+        "gsc": (google_product_check, owner, google_grant.GSC_READ),
         "merchant": (merchant_check, owner, merchant_account_id),
         "drive": (google_product_check, owner, google_grant.DRIVE_READ),
         "gtm": (gtm_check, owner, gtm_account_id, gtm_container_id),

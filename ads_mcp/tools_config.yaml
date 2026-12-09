@@ -15,5 +15,6 @@ namespaces:
   gtm: true
   drive: true
   ga4: true
+  gsc: true
   merchant: true
   status: true
