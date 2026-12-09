@@ -100,6 +100,212 @@ if (copy && address && status) {
 }
 """
 
+
+def policy_page(title, eyebrow, summary, sections):
+    return f"""<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title} · Viks Annonsverktyg</title>
+  <meta name="description" content="{summary}">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta name="theme-color" content="#12382f">
+</head>
+<body>
+  <a class="skip" href="#main">Hoppa till innehåll</a>
+  <header>
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">V</span>Viks Annonsverktyg</a>
+    <nav aria-label="Huvudmeny">
+      <a href="/">Om appen</a>
+      <a href="/privacy.html">Integritet</a>
+      <a href="/terms.html">Villkor</a>
+    </nav>
+  </header>
+  <main id="main">
+    <article class="document">
+      <p class="eyebrow">{eyebrow}</p>
+      <h1>{title}</h1>
+      <p class="lead">{summary}</p>
+      <p class="date">Uppdaterad <time datetime="2026-12-09">9 december 2026</time></p>
+      {sections}
+    </article>
+  </main>
+  <footer>
+    <a class="brand" href="/">Viks Annonsverktyg</a>
+    <p>Ett fristående verktyg för annonsering och spårning.</p>
+    <nav aria-label="Sidfot">
+      <a href="/privacy.html">Integritetspolicy</a>
+      <a href="/terms.html">Användningsvillkor</a>
+      <a href="mailto:viktorstrindin93@gmail.com">Kontakt</a>
+    </nav>
+  </footer>
+</body>
+</html>"""
+
+
+PRIVACY_SECTIONS = """
+<h2>1. Vem ansvarar för dina uppgifter?</h2>
+<p>Operatören för Viks Annonsverktyg ansvarar för behandlingen av personuppgifter för medlemskap,
+inloggning, användningsstatistik, säkerhet och support. Kontakta
+<a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a> för frågor eller för att
+utöva dina rättigheter.</p>
+<p>När Viks behandlar personuppgifter från ett anslutet kundkonto på uppdrag av en organisation
+bestämmer organisationen varför uppgifterna behandlas. Om Viks är personuppgiftsbiträde regleras
+den behandlingen i ett biträdesavtal.</p>
+
+<h2>2. Vilka uppgifter använder Viks och varför?</h2>
+<ul>
+  <li><strong>Medlemskap och inloggning.</strong> Viks använder din verifierade Google-identitet,
+    e-postadress och åtkomststatus för att hantera medlemskap, granska åtkomstansökningar och
+    skydda ditt konto. Viks lagrar uppgifter för sessioner och de behörigheter du ger appen.
+    Du anger ditt Google- eller LinkedIn-lösenord hos respektive leverantör.</li>
+  <li><strong>Ändringsförslag.</strong> Viks sparar de konton, objekt, inställningar och värden som
+    behövs för att visa ett förslag, knyta godkännandet till rätt användare, verkställa ändringen
+    och kontrollera utfallet. Underlaget kan innehålla värden före och efter ändringen.</li>
+  <li><strong>Drift och användningsstatistik.</strong> Tekniska loggar och feluppgifter används för
+    drift, säkerhet och felsökning. Behöriga Viks-administratörer ser användarnas Google-adresser,
+    antal anrop per produkt, aktiva dagar och senast aktiva datum i en 30-dagarsvy. Vyn räknar
+    från första anropet och inkluderar fel. Själva statistiken sparar produktkategori och
+    dagsräknare utan frågor, verktygsnamn, kundkonton eller svar.</li>
+</ul>
+<p>När du själv ingår avtal med Viks behandlar vi de uppgifter som behövs för att leverera den
+avtalade tjänsten. För åtkomsthantering åt en kundorganisation, säkerhet, felsökning och
+användningsstatistik har Viks ett berättigat intresse av att hålla tjänsten säker och fungerande
+och förstå hur den används. Du kan invända mot behandling som bygger på berättigat intresse.
+Uppgifter som krävs för en rättslig skyldighet behandlas när en sådan skyldighet gäller.
+Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den anslutna tjänsten.</p>
+
+<h2>3. Vad läser och ändrar Viks i anslutna tjänster?</h2>
+<ul>
+  <li><strong>Google Ads.</strong> Viks kan läsa tillgängliga annonskonton, kampanjer, sökord,
+    budgetar, resultat och konverteringsinställningar. Med rätt behörighet kan Viks förbereda och
+    genomföra godkända ändringar i de funktioner som har aktiverats för kontot.</li>
+  <li><strong>LinkedIn Ads.</strong> Viks kan läsa annonskonton, kampanjinställningar och
+    resultat. Om du ger separat behörighet att läsa företagssidans inlägg kan Viks hämta
+    publicerade organiska videoinlägg, inklusive text, titel, länk och identifierare, för att
+    hitta rätt inlägg till ett annonsutkast. Uppgifterna kan ingå i verktygssvaret.
+    Inläggsuppgifter kan också sparas i förslaget för granskning och kontroll före genomförande.
+    Om du väljer att ladda upp en annonsbild skickar Viks bilden till LinkedIn.</li>
+  <li><strong>Google Tag Manager och Google Analytics 4.</strong> Viks kan läsa din
+    GTM-konfiguration och aggregerade GA4-rapporter. Separat GTM-behörighet för utkast gör att
+    Viks kan skriva godkända ändringar till en arbetsyta i GTM.</li>
+  <li><strong>Merchant Center.</strong> Viks kan läsa produkt-, frakt- och källuppgifter. Du kan
+    godkänna stödda uppdateringar av produkter och frakt eller begära ny inläsning av en källa.</li>
+  <li><strong>Google Sheets för Merchant Center.</strong> Google begär ett separat godkännande
+    första gången det behövs. Behörigheten från Google omfattar de kalkylblad du har åtkomst
+    till. Viks använder den här funktionen för att läsa den verifierade produktkällan och,
+    efter ditt godkännande, ändra en befintlig textcell. Cellens värde före och efter förslaget
+    kan skickas till din AI-klient och sparas i ändringsunderlaget.</li>
+  <li><strong>Google Drive.</strong> Viks har en separat Drive-anslutning som begär läsåtkomst
+    till Drive-filer som ditt Google-konto kan läsa. Verktygen använder mappar du länkar till
+    Viks och deras undermappar. Mappnamn och identifierare sparas. Begärda filuppgifter och
+    bildförhandsvisningar kan skickas till AI-klienten. Om du ansluter Google Drive direkt i
+    Claude hanteras den anslutningen separat.</li>
+</ul>
+
+<h2>4. Vilka tar emot uppgifter?</h2>
+<p>Servern körs i Google Cloud. Firestore används för att spara bland annat anslutningar,
+ändringsunderlag och användningsstatistik. Separata produktbehörigheter lagras krypterat.
+Viks skickar de uppgifter som behövs för varje begäran till Googles eller LinkedIns API.</p>
+<p>Verktygsresultat och de uppgifter som behövs för att utföra anrop behandlas av den AI-klient
+du ansluter. Om du använder Claude kan uppgifterna behandlas av Anthropic och finnas kvar i
+chatten enligt avtalet och inställningarna för ditt Claude-konto. Viks säljer inte Google-data,
+använder dem inte för personanpassad annonsinriktning och tränar inga generella AI-modeller med
+dem. Viks användning och överföring av Google-data följer
+<a href="https://developers.google.com/terms/api-services-user-data-policy">Googles datapolicy</a>,
+inklusive kraven för Limited Use där de gäller.</p>
+<p>Behandling hos leverantörer kan innebära överföring utanför EU/EES. När Viks ansvarar för
+överföringen måste den ha stöd i GDPR, till exempel ett beslut om adekvat skyddsnivå eller
+EU-kommissionens standardavtalsklausuler. Kontakta Viks för information om vilka skyddsåtgärder
+som gäller för en viss överföring och hur du kan få en kopia. Om din organisation väljer och
+avtalar om AI-klienten hanteras den klientens behandling också enligt organisationens avtal.</p>
+
+<h2>5. Hur länge sparas uppgifterna?</h2>
+<ul>
+  <li><strong>Medlemskap och anslutningar.</strong> Medlemsuppgifter används så länge kontot
+    behöver hanteras. När du kopplar bort en produkt tas den sparade åtkomsten för den
+    anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google eller LinkedIn.</li>
+  <li><strong>Ändringsunderlag och användningsstatistik.</strong> Statistiken visas för de
+    senaste 30 dagarna. Statistikposter och normala ändringsunderlag markeras för radering
+    efter 30 dagar. Fysisk radering av markerade poster sker via Firestores tidsstyrda
+    radering där den är aktiverad. Underlag för en ändring med oklart resultat kan behöva
+    sparas tills utfallet har utretts, inom tillämpliga krav för datatypen.</li>
+  <li><strong>Driftloggar och chattar.</strong> Driftloggar följer molnprojektets inställda
+    lagringstider. Om du vill radera tidigare uppgifter från en chatt använder du
+    AI-klientens egen funktion för det. Historik i annonskonton och hos andra anslutna
+    tjänster hanteras där.</li>
+</ul>
+<p>Du kan koppla bort produkter från <a href="/mitt-konto">Min översikt</a> och återkalla
+Google-åtkomst i <a href="https://myaccount.google.com/connections">ditt Google-konto</a>.
+För att avsluta medlemskapet eller begära radering av uppgifter hos Viks kontaktar du
+operatören.</p>
+
+<h2>6. Vilka rättigheter har du?</h2>
+<p>Du kan begära tillgång, rättelse, radering, begränsning eller, när villkoren är uppfyllda,
+dataportabilitet. Du kan invända mot behandling som grundas på berättigat intresse och
+återkalla eventuellt samtycke för framtida behandling. Viks kan behöva kontrollera din identitet.
+Ange vilket konto och vilka uppgifter begäran gäller. Skicka aldrig lösenord eller token.
+Du kan klaga hos <a href="https://www.imy.se/">Integritetsskyddsmyndigheten</a>.</p>
+
+<h2>7. Sessioner på Viks webbplats</h2>
+<p>Webbplatsen använder nödvändiga kakor för inloggning och för att skydda anslutningsflödet.
+Webbsessionen gäller i upp till åtta timmar och avslutas när du loggar ut.</p>
+"""
+
+
+TERMS_SECTIONS = """
+<h2>1. Tjänsten och vem som får använda den</h2>
+<p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
+LinkedIn Ads, Google Tag Manager, Google Analytics 4, Merchant Center, Google Sheets och
+Google Drive. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
+hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
+<p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
+ändamål. Följ villkoren för de anslutna plattformarna och AI-klienten. Dela enbart material och
+uppgifter som du har rätt att dela med de valda tjänsterna.</p>
+
+<h2>2. Förhandsvisning, godkännande och genomförande</h2>
+<p>Granska kontot, det berörda objektet, belopp, valuta och de visade ändringarna innan du
+godkänner ett förslag. En förhandsvisning kan spara ett förslag i Viks. Ändringen skickas till
+plattformen först efter det godkännande som Viks kräver för den aktuella åtgärden.
+Godkännandet är knutet till den användare som tog fram förslaget.</p>
+<ul>
+  <li><strong>Google Ads.</strong> Kampanjer som skapas med Viks kampanjbyggare skapas pausade.
+    Aktivering är en separat ändring som kan starta leverans och annonskostnader. Budget- och
+    budändringar i aktiva kampanjer kan påverka leverans och kostnad när de genomförs. Google
+    tillämpar sina regler för debitering och budget.</li>
+  <li><strong>LinkedIn Ads.</strong> Nya kampanjer skapas pausade. Nya bildannonser skapas
+    pausade och annonser från befintliga företagsvideor skapas som utkast. Du aktiverar
+    leverans i LinkedIn Campaign Manager. Om du använder en separat bilduppladdningslänk
+    skickas den valda bilden till LinkedIn när du skickar formuläret.</li>
+  <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
+    Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
+  <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
+    produktuppgifter, fraktvillkor och källceller. En ny flödesinläsning är en egen åtgärd.
+    Kontrollera produktstatus efter att Google har bearbetat ändringen.</li>
+</ul>
+
+<h2>3. Rapportering och ansvar</h2>
+<p>Rapporter och AI-genererade förslag kan innehålla fel och behöver bedömas utifrån källdata,
+konto och period. Du ansvarar för de instruktioner, annonser och ändringar du godkänner och
+för kostnaderna i de konton du förvaltar. Skydda inloggning och godkännandelänkar.
+Om en åtgärd får ett oklart resultat kontrollerar du status och utfallet på plattformen
+innan du skickar in en ny ändring.</p>
+
+<h2>4. Tillgänglighet och tredjepartstjänster</h2>
+<p>Funktioner kan påverkas av plattformarnas tillgänglighet, API-regler och behörigheter.
+Viks garanterar varken obruten drift eller ett visst annonsresultat. Villkoren begränsar
+inga rättigheter som enligt tillämplig lag inte får avtalas bort.
+<a href="/privacy.html">Integritetspolicyn</a> beskriver hur uppgifter behandlas.</p>
+
+<h2>5. Konto, frånkoppling och kontakt</h2>
+<p>Du kan koppla bort en produkt i <a href="/mitt-konto">Min översikt</a> och återkalla Viks
+tillstånd hos den anslutna plattformen. För frågor om villkoren eller för att avsluta
+medlemskapet, kontakta <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a>.</p>
+"""
+
+
 ASSETS = {
     **product_icon_assets(),
     "/favicon.ico": (
@@ -111,11 +317,21 @@ ASSETS = {
     "/portal.css": (PORTAL_CSS, "text/css"),
     "/portal.js": (PORTAL_JS, "text/javascript"),
     "/privacy.html": (
-        '<!doctype html>\n<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Integritetspolicy · Viks Annonsverktyg</title><meta name="description" content="Information om Viks Annonsverktyg och anslutningarna till Google Ads, LinkedIn Ads och Google Tag Manager."><link rel="stylesheet" href="/style.css"><meta name="theme-color" content="#12382f"></head>\n<body><a class="skip" href="#main">Hoppa till innehåll</a><header><a class="brand" href="/"><span class="mark" aria-hidden="true">V</span>Viks Annonsverktyg</a><nav aria-label="Huvudmeny"><a href="/">Om appen</a><a href="/privacy.html">Integritet</a><a href="/terms.html">Villkor</a></nav></header><main id="main">\n<article class="document"><p class="eyebrow">DINA UPPGIFTER</p><h1>Integritetspolicy</h1><p class="lead">Den här policyn beskriver hur Viks Annonsverktyg behandlar uppgifter när du använder tjänsten med Google Ads, LinkedIn Ads eller Google Tag Manager.</p><p class="date">Senast uppdaterad: 27 november 2026</p>\n<h2>1. Appen och kontakt</h2><p>Viks Annonsverktyg är en fristående, självhostad MCP-anslutning. För frågor om drift, behandling av uppgifter eller radering, kontakta appens operatör på <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a>. När ett kundkonto används ansvarar även den organisation som gett användaren uppdraget för sin behandling av kundens uppgifter.</p>\n<h2>2. Vilka uppgifter behandlas?</h2><ul><li><strong>Google-identitet:</strong> grundläggande profiluppgifter, e-postadress och identifierare som används för att autentisera dig.</li><li><strong>Anslutningsuppgifter:</strong> OAuth-token och sessionsuppgifter som behövs för att upprätthålla anslutningen. Appen tar inte emot ditt Google-lösenord.</li><li><strong>Google Ads-data:</strong> uppgifter som efterfrågas genom verktygen, till exempel kontoidentifierare, kontonamn, kampanjer, budgetar och resultatmått såsom kostnad, klick och konverteringar.</li><li><strong>Ändringsunderlag:</strong> planerade ändringar, godkännanden och körningsstatus när skrivfunktioner används.</li><li><strong>Driftuppgifter:</strong> tekniska loggar, felinformation och uppgifter om anrop som behövs för säkerhet och felsökning.</li></ul>\n<h2>3. Varför används uppgifterna?</h2><p>Uppgifterna används för att identifiera behöriga användare, hämta begärda rapporter, besvara användarens frågor och förbereda eller genomföra tillåtna ändringar. Anslutningsuppgifter används även för att hålla inloggningen fungerande. Driftuppgifter används för att underhålla tjänsten och utreda fel.</p><p>Du ska endast ansluta konton och begära data som du har rätt att använda. Denna anslutning är inte avsedd för att samla in känsliga personuppgifter eller exportera kundlistor.</p>\n<h2>4. Var behandlas och lagras uppgifterna?</h2><p>MCP-servern körs i operatörens Google Cloud-projekt. Firestore används för beständig anslutningsinformation och ändringsunderlag när detta är konfigurerat. Hemligheter hanteras via Google Cloud Secret Manager. Åtkomst styrs med behörigheter i Google Cloud. OAuth-lagringen har stöd för kryptering av innehållet.</p><p>Information som ett MCP-verktyg returnerar skickas till den anslutna klienten. Om du använder Claude behandlas den informationen även av Anthropic enligt villkoren och datainställningarna för ditt Claude-konto. Det innebär att självhosting inte håller alla verktygsresultat utanför AI-leverantören.</p>\n<h2>5. Delning och användning av Google-data</h2><p>Uppgifter behandlas av Google för Google Ads och infrastrukturen samt av den AI-klient och leverantör som användaren väljer för den begärda funktionen. Viks Annonsverktyg säljer inte Google-användardata och använder dem inte för annonsinriktning eller för att träna generella AI-modeller. AI-klientens egen behandling styrs av dess avtal och inställningar.</p><p>Viks Annonsverktyg:s användning och överföring av information från Google API:er ska följa <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, inklusive kraven för Limited Use. Operatören får endast använda uppgifterna för den funktion du begär och för nödvändig drift, säkerhet och support.</p>\n<h2>6. Lagringstid och radering</h2><p>Anslutningsuppgifter behövs medan anslutningen används. Du kan återkalla åtkomsten i <a href="https://myaccount.google.com/connections">ditt Google-kontos anslutningar</a> och koppla från MCP-anslutningen i din AI-klient. Återkallad åtkomst stoppar framtida auktoriserad hämtning men raderar inte automatiskt uppgifter som redan har sparats i en chatt eller i serverns lagring.</p><p>Kontakta operatören för att begära radering av lagrade anslutningsuppgifter och ändringsunderlag. Ändringsunderlag har normalt en teknisk raderingsmarkering efter 30 dagar; automatisk radering förutsätter att databasens TTL-funktion är aktiverad. Underlag för oklara eller misslyckade ändringar kan behöva behållas för utredning. Driftloggar följer projektets inställda lagringstider. Chattar och data hos din AI-leverantör hanteras separat där.</p>\n<h2>7. Dina val och rättigheter</h2><p>Du kan avstå från att ansluta ett konto, återkalla åtkomst eller begära information, rättelse och radering genom kontaktadressen ovan. Ange vilket konto och vilken begäran det gäller, men skicka inte lösenord eller token. Identiteten kan behöva kontrolleras innan uppgifter lämnas ut eller raderas. Om dataskyddslagstiftning är tillämplig kan du även kontakta relevant tillsynsmyndighet, exempelvis Integritetsskyddsmyndigheten i Sverige.</p>\n<h2>8. Den här informationswebbplatsen</h2><p>Webbplatsen visar endast appinformation, policy och villkor. Den innehåller inga annonsrapporter, inga formulär för Google-inloggning och ingen egen analys- eller reklamkod. Den är hostad i operatörens Google Cloud-projekt. Hosting-leverantören kan behandla tekniska besöksuppgifter för leverans, drift och säkerhet enligt sina villkor.</p>\n<h2>9. Ändringar</h2><p>Policyn uppdateras när appens funktioner eller behandling förändras. Datumet ovan visar den senaste versionen. Frågor skickas till <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a>.</p></article>\n</main><footer><a class="brand" href="/">Viks Annonsverktyg</a><p>Ett fristående verktyg för annonsering och spårning.</p><nav aria-label="Sidfot"><a href="/privacy.html">Integritetspolicy</a><a href="/terms.html">Användningsvillkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></nav><small>Uppdaterad 27 november 2026</small></footer></body></html>',
+        policy_page(
+            "Integritetspolicy",
+            "DINA UPPGIFTER",
+            "Så behandlar Viks Annonsverktyg uppgifter när du använder tjänsten.",
+            PRIVACY_SECTIONS,
+        ),
         "text/html",
     ),
     "/terms.html": (
-        '<!doctype html>\n<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Användningsvillkor · Viks Annonsverktyg</title><meta name="description" content="Information om Viks Annonsverktyg och anslutningarna till Google Ads, LinkedIn Ads och Google Tag Manager."><link rel="stylesheet" href="/style.css"><meta name="theme-color" content="#12382f"></head>\n<body><a class="skip" href="#main">Hoppa till innehåll</a><header><a class="brand" href="/"><span class="mark" aria-hidden="true">V</span>Viks Annonsverktyg</a><nav aria-label="Huvudmeny"><a href="/">Om appen</a><a href="/privacy.html">Integritet</a><a href="/terms.html">Villkor</a></nav></header><main id="main">\n<article class="document"><p class="eyebrow">ANVÄNDNING AV APPEN</p><h1>Användningsvillkor</h1><p class="lead">För behöriga användare av Viks Annonsverktyg.</p><p class="date">Senast uppdaterad: 27 november 2026</p>\n<h2>1. Ändamål och behörighet</h2><p>Viks Annonsverktyg förmedlar begäranden mellan en MCP-kompatibel klient och Google Ads, LinkedIn Ads eller Google Tag Manager. Använd bara konton och containrar som du har rätt att företräda. Åtkomst förutsätter behörighet i den anslutna tjänsten och att Viks åtkomstregler tillåter åtgärden.</p>\n<h2>2. Läsning och ändringar</h2><p>Rapporter och förslag ska granskas innan de ligger till grund för beslut. Tillgängliga skrivfunktioner beror på serverns konfiguration. Validering eller en förhandsvisning skapar i sig ingen kampanj. När en ändring godkänns och genomförs kan den påverka annonskontot. I Google Tag Manager lägger Viks godkända ändringar i en separat arbetsyta. Du testar och publicerar arbetsytans innehåll från Google Tag Manager.</p><p>Nya kampanjer som skapas av appens funktion för pausade sökkampanjer skapas pausade. Aktivering hanteras separat. Granska konto, belopp, valuta, innehåll och förväntad effekt före varje godkännande. Googles regler för genomsnittlig dagsbudget och faktisk debitering gäller även när appen har egna budgetgränser.</p>\n<h2>3. Användarens ansvar</h2><p>Du ansvarar för dina instruktioner, godkännanden, annonsinnehåll och kostnader på de konton du förvaltar. Skydda inloggning och godkännandeuppgifter. Använd inte appen för att kringgå behörigheter eller bryta mot den anslutna tjänstens policyer eller tillämplig lag.</p>\n<h2>4. Tillgänglighet och begränsningar</h2><p>Appen tillhandahålls utan löfte om oavbruten tillgänglighet eller viss annonseringseffekt. API:er, behörigheter och externa tjänster kan ändras. Vid ett oklart körningsresultat ska kontot och statusen kontrolleras innan samma ändring skickas igen. Dessa villkor begränsar inte rättigheter som inte får avtalas bort enligt tillämplig lag.</p>\n<h2>5. Externa tjänster och integritet</h2><p>Google Ads, LinkedIn Ads, Google Tag Manager, Google Cloud och vald AI-klient omfattas av sina respektive villkor. Läs <a href="/privacy.html">integritetspolicyn</a> för information om behandling av uppgifter.</p>\n<h2>6. Avsluta användningen och få hjälp</h2><p>Du kan sluta använda anslutningen, koppla från den i AI-klienten och återkalla åtkomsten i den anslutna tjänsten. Support och frågor om villkoren: <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a>.</p></article>\n</main><footer><a class="brand" href="/">Viks Annonsverktyg</a><p>Ett fristående verktyg för annonsering och spårning.</p><nav aria-label="Sidfot"><a href="/privacy.html">Integritetspolicy</a><a href="/terms.html">Användningsvillkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></nav><small>Uppdaterad 27 november 2026</small></footer></body></html>',
+        policy_page(
+            "Användningsvillkor",
+            "ANVÄNDNING AV APPEN",
+            "Villkor för att använda Viks Annonsverktyg och dess produktanslutningar.",
+            TERMS_SECTIONS,
+        ),
         "text/html",
     ),
     "/style.css": (
@@ -164,45 +380,6 @@ async def homepage(request):
 def register_public_site_routes(mcp):
     mcp.custom_route("/", methods=["GET"])(homepage)
     for path, (body, media_type) in ASSETS.items():
-        if path == "/privacy.html":
-            body = body.replace(
-                "</article>",
-                "<h2>Google Tag Manager</h2><p>Om du ansluter GTM sparar Viks åtkomstuppgifterna krypterat för ditt medlemskonto. Viks läser din GTM-konfiguration direkt från Google och skickar begärda resultat till din anslutna AI-klient. Om du aktiverar utkast sparas ändringsförslaget och ditt godkännande. Godkända utkast kan skrivas i en ny GTM-arbetsyta. Du kan återkalla åtkomsten i ditt Google-konto.</p></article>",
-            )
-            body = body.replace(
-                "</article>",
-                "<h2>Google Drive och Google Analytics 4</h2><p>Varje anslutning har separat läsåtkomst som sparas krypterat för medlemmen. För Drive ber Google om läsåtkomst till dina filer. Den separata Drive-anslutningen i Viks har en egen sida för mapphantering. Mapp-ID och namn sparas. Filuppgifter och begärda bildförhandsvisningar från dessa mappar, samt begärda GA4-rapporter, skickas till medlemmens AI-klient. Du kan ta bort en mapp på <a href='/anslutningar/drive-mappar'>Drive-mappar i Viks</a> och återkalla åtkomsten i Google.</p><h2>Viks-medlemskap</h2><p>När du registrerar dig sparar vi din verifierade Google-identitet, krypterad e-postadress och din åtkomststatus. Administratörerna granskar ansökningar från externa användare. När du ansluter Google Ads separat sparas dina åtkomstuppgifter krypterat för att kunna hämta och förnya åtkomsten. För att avsluta medlemskapet eller begära radering, använd kontaktadressen ovan.</p></article>",
-            )
-            body = body.replace(
-                "</article>",
-                "<h2>Användarstatistik</h2><p>Behöriga administratörer för Viks Annonsverktyg ser Google-adress, totalt antal verktygsanrop, aktiva dagar och senaste aktiva datum för de senaste 30 dagarna. Vi summerar anrop per användare och svensk kalenderdag från första anropet. E-postadressen lagras krypterad.</p><p>För att förstå hur tjänsten används och prioritera utvecklingen summerar vi också antalet anrop per produkt och användare. Det gör att behöriga administratörer kan se hur många av en användares anrop som gäller exempelvis Google Ads, LinkedIn Ads eller Google Tag Manager. Övergripande anslutningstest räknas i en egen kategori. Uppdelningen sparas per svensk kalenderdag och visas i 30-dagarsvyn. Statistiken sparar inga frågor, verktygsnamn, annonskonton eller svar. Statistikposter får en raderingsmarkering efter 30 dagar. Automatisk radering förutsätter att tidsstyrd radering (TTL) är aktiverad i databasen.</p></article>",
-            )
-            body = body.replace(
-                "Webbplatsen visar endast appinformation, policy och villkor. Den innehåller inga annonsrapporter, inga formulär för Google-inloggning och ingen egen analys- eller reklamkod.",
-                "På sidan Mina anslutningar kan du identifiera dig med Google och se dina åtkomliga annonskonton. En skyddad webbläsarkaka identifierar din tillfälliga session. Webbsessionen gäller i upp till åtta timmar och kan avslutas via Logga ut.",
-            )
-            body = body.replace(
-                "</article>",
-                "<h2>LinkedIn-anslutning</h2><p>Om du väljer att ansluta LinkedIn hämtar verktyget annonskonton, kampanjinställningar och resultat från LinkedIns API. LinkedIn-inloggningen är separat från Google. Åtkomsttoken sparas krypterat i operatörens Firestore-databas och knyts till din verifierade användare. Ingen extern annonseringstjänst används som mellanhand. Begärda verktygsresultat skickas till den AI-klient du använder.</p><p>LinkedIn-ändringar kräver en separat kontopolicy och ett godkännande för varje förslag. Underlag och körningsstatus lagras för kontroll och felsökning. Du kan radera din lagrade LinkedIn-anslutning med verktygets frånkopplingsfunktion och återkalla appens behörighet hos LinkedIn. Tokenposter har en teknisk raderingsmarkering en dag efter giltighetstidens slut. Engångslänkar gäller i tio minuter. Automatisk databasradering förutsätter aktiverad TTL. Övriga lagringstider och kontaktvägar beskrivs ovan.</p></article>",
-            )
-
-        if path == "/privacy.html":
-            body = body.replace(
-                "</article>",
-                "<h2>Merchant Center</h2><p>När du ansluter Merchant Center sparar Viks ditt separata Google-godkännande krypterat. Viks kan läsa dina åtkomliga Merchant Center-konton, produktdata, produktproblem och status för datakällor. Begärda resultat skickas till den AI-klient du använder. För ändringar sparas förslag, godkännande och körningsstatus. Du kan ta bort anslutningen från Min översikt och återkalla åtkomsten i ditt Google-konto.</p>"
-                "<h2>Google Sheets för Merchant Center</h2><p>När du först föreslår en rättelse i ett kalkylblad ber Google om ditt godkännande. Viks använder åtkomsten för kalkylblad som Merchant Center bekräftar som produktens primärkälla. Viks visar den berörda cellen och värdena före och efter i AI-klienten och sparar dem med ändringsförslaget. Du godkänner förslaget i Viks innan cellen uppdateras. Du kan återkalla Sheets-åtkomsten från Min översikt.</p></article>",
-            )
-        if path in ("/privacy.html", "/terms.html"):
-            body = body.replace("27 november 2026", "7 december 2026")
-        if path == "/terms.html":
-            body = body.replace(
-                "Google Ads, LinkedIn Ads eller Google Tag Manager",
-                "Google Ads, LinkedIn Ads, Google Tag Manager eller Merchant Center",
-            )
-        if media_type == "text/html":
-            body = body.replace(
-                "</head>", '<link rel="icon" href="/favicon.ico"></head>'
-            )
 
         def make_handler(content, content_type):
             async def serve(request):
