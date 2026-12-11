@@ -61,7 +61,7 @@ def personal_connection(owner, account_id=""):
         account_id,
         token,
         "personal:" + grant["connection_id"],
-        meta_auth.proof(token, os.environ["META_MCP_APP_SECRET"]),
+        meta_auth.proof(token, os.environ["META_MCP_APP_SECRET"].strip()),
     )
 
 

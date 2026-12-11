@@ -78,7 +78,9 @@ def test_login_is_bound_to_owner_and_browser_and_consumed_once(monkeypatch, sett
 
         callback = meta_auth.CALLBACK + "?code=login-code&state=generated-state"
         client.cookies.set(connections.SESSION, "different-session")
-        assert client.get(callback).status_code == 400
+        invalid = client.get(callback)
+        assert invalid.status_code == 400 and "annan Viks-session" in invalid.text
+        assert invalid.headers["referrer-policy"] == "no-referrer"
         assert calls == []
         client.cookies.set(connections.SESSION, "session")
         assert client.get(callback, headers={"owner": "other-owner"}).status_code == 400
@@ -87,19 +89,32 @@ def test_login_is_bound_to_owner_and_browser_and_consumed_once(monkeypatch, sett
         assert client.get(callback).status_code == 303
         assert client.get(callback).status_code == 400
         assert calls == [("test-owner", "login-code", settings)]
+        client.post(meta_auth.CONNECT, headers={"origin": settings["base_url"]})
+        refused = client.get(
+            meta_auth.CALLBACK,
+            params={
+                "state": "generated-state",
+                "error_code": "1349048",
+                "error_message": "private provider message",
+            },
+        )
+        assert refused.status_code == 400 and "1349048" in refused.text
+        assert "private provider message" not in refused.text
+        assert len(calls) == 1
 
 
 @pytest.mark.parametrize(
-    "token_type, scopes, app_id, succeeds",
+    "token_type, scopes, app_id, expected_error",
     [
-        ("USER", ["ads_management"], "123", True),
-        ("SYSTEM_USER", ["ads_management"], "123", False),
-        ("USER", ["ads_read"], "123", False),
-        ("USER", ["ads_management"], "789", False),
+        ("USER", ["ads_management"], "123", None),
+        ("USER", ["ads_management"], 123, None),
+        ("SYSTEM_USER", ["ads_management"], "123", "User access token"),
+        ("USER", ["ads_read"], "123", "ads_management"),
+        ("USER", ["ads_management"], "789", "giltig för Viks-appen"),
     ],
 )
 def test_token_exchange_accepts_only_personal_ads_management(
-    monkeypatch, settings, token_type, scopes, app_id, succeeds
+    monkeypatch, settings, token_type, scopes, app_id, expected_error
 ):
     now = int(time())
     responses = iter(
@@ -119,16 +134,40 @@ def test_token_exchange_accepts_only_personal_ads_management(
         ]
     )
     calls = []
-    monkeypatch.setattr(meta_auth, "oauth_get", lambda *args, **kwargs: next(responses))
+    requests = []
+
+    def oauth_get(edge, params):
+        requests.append((edge, params))
+        return next(responses)
+
+    monkeypatch.setattr(meta_auth, "oauth_get", oauth_get)
     monkeypatch.setattr(
         meta_auth,
         "store",
         lambda: type("Store", (), {"save": lambda _, *args: calls.append(args)})(),
     )
-    if succeeds:
-        meta_auth.finish_login("owner", "login-code", settings)
-        assert calls == [("owner", "123", "long", now + 600)]
-    else:
-        with pytest.raises(WriteBlocked, match="ads_management"):
+    if expected_error:
+        with pytest.raises(WriteBlocked, match=expected_error):
             meta_auth.finish_login("owner", "login-code", settings)
         assert calls == []
+    else:
+        meta_auth.finish_login("owner", "login-code", settings)
+        assert calls == [("owner", "123", "long", now + 600)]
+    assert requests[-1] == (
+        "debug_token",
+        {"input_token": "long", "access_token": "123|app-secret"},
+    )
+
+
+def test_graph_failure_identifies_the_step_and_omits_raw_error(monkeypatch, settings):
+    def reject(*args, **kwargs):
+        raise meta_auth.MetaOAuthResponseError(
+            400,
+            {"code": 190, "error_subcode": 36007, "message": "app-secret login-code"},
+        )
+
+    monkeypatch.setattr(meta_auth, "oauth_get", reject)
+    with pytest.raises(WriteBlocked, match="växla inloggningskoden") as error:
+        meta_auth.finish_login("owner", "login-code", settings)
+    assert "HTTP 400, kod 190, underkod 36007" in str(error.value)
+    assert "app-secret" not in str(error.value) and "login-code" not in str(error.value)
