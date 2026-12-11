@@ -1,0 +1,314 @@
+"""Single-object Meta mutations bound to a member, snapshot and browser approval."""
+
+import os
+import re
+import time
+import uuid
+from dataclasses import replace
+from decimal import Decimal
+
+from ads_mcp import meta_images, meta_reporting as reporting
+from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
+from ads_mcp.write_store import FirestorePlanStore, check_plan
+
+APPROVAL_PATH = "/meta/approvals"
+TTL = 1800
+STALE_EXECUTION = 120
+DEFINITIVE_REJECTION_CODES = {10, 100, 190, 200}
+
+
+class MetaPlanStore(FirestorePlanStore):
+    def __init__(self, settings):
+        super().__init__(settings)
+        self.plans = self.client.collection("viks_meta_ads_plans")
+        self.locks = self.client.collection("viks_meta_ads_locks")
+
+
+def policy():
+    settings = replace(
+        WritePolicy.load(), mode=os.getenv("META_MCP_WRITE_MODE", "approval_required")
+    )
+    settings.require_writes()
+    return settings
+
+
+def load_plan(store, owner, plan_id):
+    if not re.fullmatch(meta_images.PLAN_ID, plan_id):
+        raise WriteBlocked("Ogiltigt Meta-förslags-ID.")
+    plan = store.get(plan_id)
+    if not plan or plan["owner"] != owner:
+        raise WriteBlocked("Meta-förslaget finns inte för din användare.")
+    if digest(plan["change"]) != plan["review_digest"]:
+        raise WriteBlocked("Meta-förslaget har ändrats.")
+    return plan
+
+
+def snapshot(conn, level, entity_id, field):
+    row = reporting.entity(conn, level, entity_id)
+    status = row.get("configured_status")
+    name = row.get("name")
+    if (
+        status not in {"ACTIVE", "PAUSED"}
+        or not isinstance(name, str)
+        or not name.strip()
+    ):
+        raise WriteBlocked(
+            "Meta bekräftade inte en befintlig aktiv eller pausad annonsenhet."
+        )
+    state = {
+        "id": entity_id,
+        "name": name,
+        "configured_status": status,
+        "campaign_id": row.get("campaign_id"),
+        "adset_id": row.get("adset_id"),
+    }
+    if field != "status":
+        state["daily_budget"] = reporting.provider_budget(row.get("daily_budget"))
+        state["lifetime_budget"] = reporting.provider_budget(row.get("lifetime_budget"))
+        if level == "adset":
+            campaign_id = str(row.get("campaign_id") or "")
+            campaign = reporting.entity(conn, "campaign", campaign_id)
+            if any(
+                reporting.provider_budget(campaign.get(key))
+                for key in ("daily_budget", "lifetime_budget")
+            ):
+                raise WriteBlocked(
+                    "Kampanjen har en egen budget. Välj kampanjbudgeten för den här ändringen."
+                )
+    return state
+
+
+def write_value(state, field):
+    return state["configured_status"] if field == "status" else state[field]
+
+
+def preview(owner, account_id, level, entity_id, field, amount=None, currency=None):
+    settings = policy()
+    conn = reporting.personal(owner, account_id)
+    account = reporting.account(conn, require_write=True)
+    state = snapshot(conn, level, entity_id, field)
+    before = write_value(state, field)
+    if field == "status":
+        after = "PAUSED"
+    else:
+        if (
+            level not in {"campaign", "adset"}
+            or field not in {"daily_budget", "lifetime_budget"}
+            or not before
+            or (state["daily_budget"] and state["lifetime_budget"])
+        ):
+            raise WriteBlocked(
+                "Objektet har ingen entydig befintlig budget av vald typ."
+            )
+        if currency != account["currency"]:
+            raise WriteBlocked("Ange samma valuta som annonskontot använder.")
+        if not isinstance(amount, str) or not re.fullmatch(
+            r"[0-9]{1,12}(?:\.[0-9]{1,2})?", amount
+        ):
+            raise WriteBlocked(
+                "Ange beloppet som en decimalsträng i annonskontots valuta."
+            )
+        minor = Decimal(amount) * reporting.currency_offset(currency)
+        if minor <= 0 or minor != minor.to_integral_value():
+            raise WriteBlocked(
+                "Beloppet måste vara positivt och använda steg som Meta stöder för valutan."
+            )
+        after = int(minor)
+    if before == after:
+        raise WriteBlocked(
+            "Det godkända målvärdet skulle bli samma som det befintliga."
+        )
+    change = {
+        "customer_id": account_id,
+        "account": account,
+        "level": level,
+        "object": state,
+        "connection_id": conn.connection_id,
+        "field": field,
+        "before": before,
+        "after": after,
+    }
+    plan = {
+        "id": uuid.uuid4().hex,
+        "owner": owner,
+        "status": "pending_approval",
+        "expires_at": time.time() + TTL,
+        "change": change,
+        "review_digest": digest(change),
+    }
+    MetaPlanStore(settings).create(plan)
+    return summary(plan, settings)
+
+
+def review(change):
+    currency = change["account"]["currency"]
+    before, after = change["before"], change["after"]
+    if change["field"] != "status":
+        before, after = (
+            reporting.budget_amount(value, currency) for value in (before, after)
+        )
+    state = change["object"]
+    return {
+        "account": change["account"],
+        "object": {
+            **{key: state[key] for key in ("id", "name", "campaign_id", "adset_id")},
+            "level": change["level"],
+        },
+        "field": change["field"],
+        "before": before,
+        "after": after,
+    }
+
+
+def summary(plan, settings):
+    state = plan["status"]
+    if state in {"pending_approval", "approved"} and plan["expires_at"] <= time.time():
+        state = "expired"
+    return {
+        "plan_id": plan["id"],
+        "status": state,
+        "expires_at": plan["expires_at"],
+        **review(plan["change"]),
+        "approval_url": (
+            f"{settings.base_url}{APPROVAL_PATH}/{plan['id']}"
+            if state == "pending_approval"
+            else None
+        ),
+        **plan.get("result", {}),
+    }
+
+
+def current_value(conn, change):
+    # Read the specific field and status from the same Meta object after POST.
+    row = reporting.entity(conn, change["level"], change["object"]["id"])
+    field = change["field"]
+    value = (
+        row.get("configured_status")
+        if field == "status"
+        else reporting.provider_budget(row.get(field))
+    )
+    return value, row.get("effective_status")
+
+
+def execute(owner, plan_id):
+    settings = policy()
+    store = MetaPlanStore(settings)
+    plan = load_plan(store, owner, plan_id)
+    if plan["status"] in {"verified", "executing", "failed", "unknown"}:
+        return summary(plan, settings)
+    check_plan(plan, owner)
+    if plan["status"] != "approved":
+        raise WriteBlocked("Godkänn Meta-förslaget i webbläsaren först.")
+
+    change = plan["change"]
+    conn = reporting.personal(owner, change["customer_id"])
+    if conn.connection_id != change["connection_id"]:
+        raise WriteBlocked(
+            "Meta-anslutningen har ändrats. Skapa och godkänn ett nytt förslag."
+        )
+    store.transition(plan_id, "approved", "executing", owner=owner)
+    attempted = False
+    try:
+        account = reporting.account(conn, require_write=True)
+        state = snapshot(conn, change["level"], change["object"]["id"], change["field"])
+        if account != change["account"] or state != change["object"]:
+            raise WriteBlocked(
+                "Kontot eller annonsenheten har ändrats. Skapa ett nytt förslag."
+            )
+        check_plan(plan, owner)
+        store.record_progress(plan_id, owner, {"mutation_attempted": True})
+        attempted = True
+        response = meta_images.graph(
+            conn,
+            "POST",
+            object_id=state["id"],
+            data={change["field"]: str(change["after"])},
+        )
+    except WriteBlocked as exc:
+        rejected = (
+            isinstance(exc, meta_images.MetaRejected)
+            and exc.code in DEFINITIVE_REJECTION_CODES
+        )
+        final = "failed" if not attempted or rejected else "unknown"
+        result = {"message": str(exc)}
+    except Exception:
+        final = "unknown" if attempted else "failed"
+        result = {
+            "message": "Meta-körningen kunde inte bekräftas. Kontrollera förslagets status."
+        }
+    else:
+        try:
+            if response.get("success") is not True:
+                raise WriteBlocked("Meta bekräftade inte att ändringen togs emot.")
+            actual, delivery = current_value(conn, change)
+            if actual != change["after"]:
+                raise WriteBlocked(
+                    "Meta visar ännu inte det godkända värdet. Kontrollera status före nytt försök."
+                )
+        except Exception as exc:
+            final = "unknown"
+            result = {
+                "message": (
+                    str(exc)
+                    if isinstance(exc, WriteBlocked)
+                    else "Det nya värdet kunde inte verifieras. Kontrollera status före nytt försök."
+                )
+            }
+        else:
+            final = "verified"
+            result = {"matches_approved_value": True, "effective_status": delivery}
+    updated = store.transition(plan_id, "executing", final, owner=owner, result=result)
+    return summary(updated, settings)
+
+
+def status(owner, plan_id):
+    settings = policy()
+    return summary(load_plan(MetaPlanStore(settings), owner, plan_id), settings)
+
+
+def reconcile(owner, plan_id):
+    settings = policy()
+    store = MetaPlanStore(settings)
+    plan = load_plan(store, owner, plan_id)
+    if plan["status"] == "executing":
+        stale_before = time.time() - STALE_EXECUTION
+        attempted = plan.get("progress", {}).get("mutation_attempted", False)
+        plan = store.transition(
+            plan_id,
+            "executing",
+            "unknown" if attempted else "failed",
+            owner=owner,
+            stale_before=stale_before,
+            result={"message": "Den tidigare Meta-körningen avbröts."},
+        )
+    if plan["status"] != "unknown":
+        return summary(plan, settings)
+    change = plan["change"]
+    conn = reporting.personal(owner, change["customer_id"])
+    if reporting.account(conn)["currency"] != change["account"]["currency"]:
+        raise WriteBlocked("Kontots valuta stämmer inte med det godkända förslaget.")
+    actual, delivery = current_value(conn, change)
+    if actual != change["after"]:
+        field = change["field"]
+        return {
+            **summary(plan, settings),
+            "matches_approved_value": False,
+            "current_value": (
+                actual
+                if field == "status"
+                else reporting.budget_amount(actual, change["account"]["currency"])
+            ),
+            "effective_status": delivery,
+        }
+    verified = store.transition(
+        plan_id,
+        "unknown",
+        "verified",
+        owner=owner,
+        result={
+            "matches_approved_value": True,
+            "effective_status": delivery,
+            "reconciled": True,
+        },
+    )
+    return summary(verified, settings)

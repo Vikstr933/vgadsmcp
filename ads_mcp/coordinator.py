@@ -44,6 +44,9 @@ DRIVE_INSTRUCTIONS = (
 )
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
+    " For Meta reporting, use meta_images_list_accounts to select the exact account, then meta_ads_list_campaigns, meta_ads_list_ad_sets, meta_ads_list_ads or meta_ads_insights. "
+    "For Meta budget changes or pauses, show the exact before/after values and Viks approval link from meta_ads_preview_budget or meta_ads_preview_pause. Execute only after the owner approves in Viks. "
+    "Use meta_ads_reconcile_plan after an uncertain result and never replay an uncertain write. "
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
     "To replace text in an existing Performance Max asset group, including one using a product feed, use writes_preview_pmax_text_replacements. "
     "To create a new paused Performance Max Shopping campaign with a Merchant Center feed, use writes_preview_create_retail_pmax_campaign. Confirm the exact linked Merchant account, feed label, market and product selection before preview. Never substitute a standard Performance Max campaign for retail. "

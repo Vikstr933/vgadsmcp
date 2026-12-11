@@ -52,6 +52,7 @@ PRODUCT_BY_CATEGORY = {
     "gtm": "gtm",
     "linkedin": "linkedin",
     "meta_images": "meta",
+    "meta_ads": "meta",
     "status": "connection_check",
 }
 

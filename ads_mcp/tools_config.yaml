@@ -18,4 +18,5 @@ namespaces:
   gsc: true
   merchant: true
   meta_images: true
+  meta_ads: true
   status: true

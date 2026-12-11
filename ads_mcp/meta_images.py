@@ -111,9 +111,17 @@ class ImageStore(FirestorePlanStore):
 class MetaRejected(WriteBlocked):
     """A complete client error response from Meta."""
 
+    def __init__(self, message, *, code=None):
+        super().__init__(message)
+        self.code = code
 
-def graph(conn, method, edge="", *, params=None, **kwargs):
+
+def graph(conn, method, edge="", *, params=None, object_id=None, **kwargs):
     path = f"act_{conn.account_id}" if conn.account_id else "me"
+    if object_id is not None:
+        if not re.fullmatch(ACCOUNT_ID, object_id):
+            raise WriteBlocked("Ogiltigt Meta-objekt-ID.")
+        path = object_id
     params = dict(params or {})
     if conn.secret_proof:
         params["appsecret_proof"] = conn.secret_proof
@@ -143,7 +151,7 @@ def graph(conn, method, edge="", *, params=None, **kwargs):
         and not error.get("is_transient")
         and response.status_code in {400, 401, 403, 404}
     ):
-        raise MetaRejected(detail)
+        raise MetaRejected(detail, code=code)
     raise WriteBlocked(detail)
 
 

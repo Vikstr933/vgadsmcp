@@ -1,0 +1,207 @@
+"""Account-scoped reads through the member's personal Meta authorization."""
+
+import json
+import re
+from datetime import date
+from typing import Literal
+
+from ads_mcp import meta_images
+from ads_mcp.write_policy import WriteBlocked
+
+Level = Literal["campaign", "adset", "ad"]
+ReportLevel = Literal["account", "campaign", "adset", "ad"]
+BudgetPeriod = Literal["daily", "lifetime"]
+
+COMMON = "id,account_id,name,configured_status,effective_status"
+BUDGET_FIELDS = "daily_budget,lifetime_budget"
+FIELDS = {
+    "campaign": f"{COMMON},{BUDGET_FIELDS},objective",
+    "adset": f"{COMMON},{BUDGET_FIELDS},campaign_id",
+    "ad": f"{COMMON},campaign_id,adset_id",
+}
+EDGES = {"campaign": "/campaigns", "adset": "/adsets", "ad": "/ads"}
+INSIGHT_FIELDS = (
+    "account_id,account_currency,date_start,date_stop,spend,impressions,reach,"
+    "frequency,clicks,inline_link_clicks,ctr,cpc,cpm,actions,action_values,purchase_roas"
+)
+INSIGHT_LEVEL_FIELDS = {
+    "account": "",
+    "campaign": ",campaign_id,campaign_name",
+    "adset": ",campaign_id,campaign_name,adset_id,adset_name",
+    "ad": ",campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name",
+}
+# Meta's Marketing API uses whole units for these account currencies.
+WHOLE_UNIT_CURRENCIES = frozenset("CLP COP CRC HUF ISK IDR JPY KRW PYG TWD VND".split())
+
+
+def personal(owner, account_id):
+    if not re.fullmatch(meta_images.ACCOUNT_ID, account_id):
+        raise WriteBlocked("Ogiltigt Meta-annonskonto-ID.")
+    conn = meta_images.personal_connection(owner, account_id)
+    if conn is None:
+        raise WriteBlocked("Anslut ditt eget Meta-konto under Min översikt i Viks.")
+    return conn
+
+
+def account(conn, *, require_write=False):
+    fields = "id,account_id,name,currency,timezone_name"
+    if require_write:
+        fields += ",user_tasks"
+    data = meta_images.graph(conn, "GET", params={"fields": fields})
+    result = meta_images.account_details(data, conn.account_id)
+    currency = data.get("currency")
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+        raise WriteBlocked("Meta bekräftade inte annonskontots valuta.")
+    if require_write:
+        tasks = data.get("user_tasks")
+        if not isinstance(tasks, list) or not any(
+            task in tasks for task in ("MANAGE", "ADVERTISE")
+        ):
+            raise WriteBlocked(
+                "Meta bekräftade inte att du får hantera annonser på kontot."
+            )
+    return {**result, "currency": currency, "timezone": data.get("timezone_name")}
+
+
+def currency_offset(currency):
+    return 1 if currency in WHOLE_UNIT_CURRENCIES else 100
+
+
+def budget_amount(amount_minor, currency):
+    if amount_minor is None:
+        return None
+    offset = currency_offset(currency)
+    whole, remainder = divmod(amount_minor, offset)
+    amount = str(whole) if offset == 1 else f"{whole}.{remainder:02d}"
+    return {"amount": amount, "currency": currency, "amount_minor": amount_minor}
+
+
+def provider_budget(value):
+    if value is None:
+        return None
+    if type(value) not in (str, int) or not re.fullmatch(r"[0-9]{1,18}", str(value)):
+        raise WriteBlocked("Meta returnerade en budget i oväntat format.")
+    return int(value) or None
+
+
+def entity(conn, level, entity_id):
+    data = meta_images.graph(
+        conn, "GET", object_id=entity_id, params={"fields": FIELDS[level]}
+    )
+    if (
+        str(data.get("id")) != entity_id
+        or str(data.get("account_id")) != conn.account_id
+    ):
+        raise WriteBlocked(
+            "Meta bekräftade inte att objektet tillhör det valda annonskontot."
+        )
+    identity_field = {
+        "campaign": "objective",
+        "adset": "campaign_id",
+        "ad": "adset_id",
+    }[level]
+    if not data.get(identity_field):
+        raise WriteBlocked("Meta bekräftade inte den valda objektnivån.")
+    return {key: data[key] for key in FIELDS[level].split(",") if key in data}
+
+
+def page(body, account_id, limit):
+    rows = body.get("data")
+    if (
+        not isinstance(rows, list)
+        or len(rows) > limit
+        or any(
+            not isinstance(row, dict) or str(row.get("account_id")) != account_id
+            for row in rows
+        )
+    ):
+        raise WriteBlocked("Meta returnerade ingen kontobunden resultatsida.")
+    paging = body.get("paging")
+    if not isinstance(paging, dict) or not paging.get("next"):
+        return rows, None
+    cursors = paging.get("cursors")
+    after = cursors.get("after") if isinstance(cursors, dict) else None
+    if not isinstance(after, str) or not 1 <= len(after) <= 4096:
+        raise WriteBlocked("Meta angav en nästa sida utan giltig sidmarkör.")
+    # Never follow Meta's paging URL, which may contain a token.
+    return rows, after
+
+
+def paging_params(limit, cursor):
+    return {"limit": limit, **({"after": cursor} if cursor else {})}
+
+
+def list_entities(
+    owner, account_id, level, limit, cursor, *, parent_level=None, parent_id=None
+):
+    conn = personal(owner, account_id)
+    info = account(conn)
+    if parent_id:
+        entity(conn, parent_level, parent_id)
+    data = meta_images.graph(
+        conn,
+        "GET",
+        EDGES[level],
+        object_id=parent_id,
+        params={"fields": FIELDS[level], **paging_params(limit, cursor)},
+    )
+    rows, after = page(data, account_id, limit)
+    output = []
+    for row in rows:
+        if parent_id and str(row.get(f"{parent_level}_id")) != parent_id:
+            raise WriteBlocked(
+                "Meta returnerade ett objekt från en annan överordnad annonsgrupp."
+            )
+        entry = {key: row[key] for key in FIELDS[level].split(",") if key in row}
+        for field in ("daily_budget", "lifetime_budget"):
+            if field in entry:
+                entry[field] = budget_amount(
+                    provider_budget(entry[field]), info["currency"]
+                )
+        output.append(entry)
+    return {"account": info, "level": level, "items": output, "next_cursor": after}
+
+
+def insights(
+    owner, account_id, level, since: date, until: date, entity_id, limit, cursor
+):
+    if since > until:
+        raise WriteBlocked("Startdatum måste vara före eller lika med slutdatum.")
+    if entity_id and level == "account":
+        raise WriteBlocked("Ett objekt-ID kräver nivån campaign, adset eller ad.")
+    conn = personal(owner, account_id)
+    info = account(conn)
+    if entity_id:
+        entity(conn, level, entity_id)
+    params = {
+        "fields": INSIGHT_FIELDS + INSIGHT_LEVEL_FIELDS[level],
+        "level": level,
+        "time_range": json.dumps(
+            {"since": since.isoformat(), "until": until.isoformat()}
+        ),
+        "action_report_time": "impression",
+        "use_unified_attribution_setting": "true",
+        **paging_params(limit, cursor),
+    }
+    try:
+        data = meta_images.graph(
+            conn, "GET", "/insights", object_id=entity_id, params=params
+        )
+    except meta_images.MetaRejected as exc:
+        raise WriteBlocked(
+            f"{exc} Vid behörighetsfel för Insights, kontrollera ads_read i Metas app och anslut igen."
+        ) from None
+    rows, after = page(data, account_id, limit)
+    if entity_id and any(str(row.get(f"{level}_id")) != entity_id for row in rows):
+        raise WriteBlocked("Meta returnerade resultat för ett annat objekt.")
+    fields = params["fields"].split(",")
+    return {
+        "account": info,
+        "level": level,
+        "since": since.isoformat(),
+        "until": until.isoformat(),
+        "action_report_time": "impression",
+        "uses_ad_set_attribution": True,
+        "rows": [{key: row[key] for key in fields if key in row} for row in rows],
+        "next_cursor": after,
+    }

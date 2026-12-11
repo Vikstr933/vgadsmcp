@@ -159,7 +159,7 @@ async def google_start(request, *, sheet_ticket=None):
             MEMBERS,
             MERCHANT_CHECK,
         ) and not re.fullmatch(
-            r"/(?:(?:(?:linkedin|gtm|merchant)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
+            r"/(?:(?:(?:linkedin|gtm|merchant|meta)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
             target,
         ):
             target = HOME
