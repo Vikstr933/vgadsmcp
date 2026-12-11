@@ -35,6 +35,38 @@ personliga Meta-anslutningen.
   körning. Återläsning skriver aldrig till Meta. Om värdet fortfarande avviker
   behöver körningen utredas innan nästa ändring på kontot.
 
+## Skapa pausade annonser och redigera befintliga
+
+- Använd `meta_ads_preview_create_campaign`, sedan
+  `meta_ads_preview_create_ad_set` och `meta_ads_preview_create_ad` med ID:t
+  som Meta bekräftat i föregående steg. Granska och godkänn varje förslag i Viks
+  före körning. Kampanjen, annonsuppsättningen och annonsen skapas pausade.
+- Kampanjmålen för skapande är trafik, försäljning, webbplatsleads och
+  räckvidd eller visningar. Bestäm om budgeten ska ligga på kampanjen eller
+  annonsuppsättningen. En livstidsbudget på annonsuppsättningen kräver sluttid.
+  För webbkonverteringar anges pixel och händelse. Ange betalare och
+  förmånstagare när Metas regler för målmarknaden kräver uppgifterna.
+- Hämta sidor, bilder, pixlar, målgrupper och kreativmaterial med
+  `meta_ads_list_assets`. Skapa en webbplatsannons med en bild eller
+  karusellbilder från kontots bildbibliotek. Det går också att välja ett
+  befintligt kreativ-ID från samma annonskonto. Godkännandesidan visar
+  bildförhandsvisningar när Meta tillhandahåller bildens URL.
+- Läs annonsuppsättningen med `meta_ads_get_ad_set_targeting` innan du kör
+  `meta_ads_preview_edit_ad_set_targeting`. Förslaget kan ändra länder,
+  åldrar, kön, egna målgrupper, intressen och automatiska eller manuella
+  placeringar. Andra målgruppsinställningar följer med från originalet.
+- Läs kreativmaterialet med `meta_ads_get_ad_creative` innan du kör
+  `meta_ads_preview_edit_ad_creative`. Byt text eller bild i vanliga
+  länkannonser, på karusellkort eller i befintliga numrerade tillgångsvarianter.
+  För videoannonser kan verktyget ändra text och miniatyrbild. Viks kopplar
+  det nya materialet till samma annons med aktuell status. Katalogmaterial,
+  partnerannonser och vissa avancerade placeringstillgångar behöver ett
+  separat flöde. Metas annonsgranskning och befintliga inläggsreaktioner kan
+  påverkas av ett materialbyte.
+- Om Meta inte svarar säkert på skapandet, kontrollera först Ads Manager.
+  `meta_ads_reconcile_plan` kan verifiera ett objekts ID mot det godkända
+  förslaget. En avstämning skickar ingen ny ändring till Meta.
+
 Driften använder Viks befintliga godkännandesignering och Firestore.
 `META_MCP_WRITE_MODE=dry_run` stänger av förslag och ändringar. Auktorisering
 för ändringar använder `ads_management` och den inloggade personens
@@ -50,6 +82,11 @@ direkt med sin egen personliga OAuth-anslutning och sitt eget godkännandeflöde
 Se [Ads Insights](https://developers.facebook.com/docs/marketing-api/insights/),
 [Meta-kontoroller](https://developers.facebook.com/docs/business-management-apis/business-asset-management/overview/)
 och [Metas valutaenheter](https://github.com/facebookincubator/catalogue-of-api-solutions/blob/main/CONVENTIONS.md).
+Se även Metas referenser för [kampanjer](https://developers.facebook.com/docs/marketing-api/reference/ad-campaign-group/),
+[annonsuppsättningar](https://developers.facebook.com/docs/marketing-api/reference/ad-campaign/),
+[annonser](https://developers.facebook.com/docs/marketing-api/reference/adgroup/),
+[placeringar](https://developers.facebook.com/docs/marketing-api/audiences/reference/placement-targeting/)
+och [kreativmaterial](https://developers.facebook.com/docs/marketing-api/reference/adcreative/).
 
 [GoMarbles publika MCP](https://github.com/gomarble-ai/facebook-ads-mcp-server)
 med [MIT-licens](https://github.com/gomarble-ai/facebook-ads-mcp-server/blob/main/LICENSE)

@@ -46,6 +46,8 @@ DRIVE_INSTRUCTIONS = (
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     " For Meta reporting, use meta_images_list_accounts to select the exact account, then meta_ads_list_campaigns, meta_ads_list_ad_sets, meta_ads_list_ads or meta_ads_insights. "
     "For Meta budget changes or pauses, show the exact before/after values and Viks approval link from meta_ads_preview_budget or meta_ads_preview_pause. Execute only after the owner approves in Viks. "
+    "For Meta campaign creation, preview and approve the paused campaign, then the paused ad set using its verified campaign ID, then the paused ad using its verified ad set ID. "
+    "Use meta_ads_list_assets for account assets, and read the current ad creative or ad set targeting before using its preview edit tool. Show the Viks approval link for each change. "
     "Use meta_ads_reconcile_plan after an uncertain result and never replay an uncertain write. "
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
     "To replace text in an existing Performance Max asset group, including one using a product feed, use writes_preview_pmax_text_replacements. "

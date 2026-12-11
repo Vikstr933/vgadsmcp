@@ -1,4 +1,5 @@
 import re
+import json
 from copy import deepcopy
 from datetime import date
 from types import SimpleNamespace
@@ -9,12 +10,22 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from ads_mcp import meta_approval, meta_images, meta_reporting, meta_workflow
+from ads_mcp import (
+    meta_ad_creatives,
+    meta_ad_editor,
+    meta_ad_specs,
+    meta_approval,
+    meta_images,
+    meta_reporting,
+    meta_targeting,
+    meta_workflow,
+)
 from ads_mcp.server import mcp
 from ads_mcp.write_policy import WriteBlocked
 
 OWNER, ACCOUNT, CAMPAIGN, SET, AD = "member", "123", "456", "789", "944"
 BASE_URL = "https://viks.test"
+OLD_IMAGE, NEW_IMAGE = "a" * 32, "b" * 32
 
 
 @pytest.fixture
@@ -155,6 +166,19 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
         "reconcile_plan",
     ):
         assert not tools["meta_ads_" + tool].annotations.read_only_hint
+    for tool in ("list_assets", "get_ad_set_targeting", "get_ad_creative"):
+        assert tools["meta_ads_" + tool].annotations.read_only_hint
+    for tool in (
+        "preview_create_campaign",
+        "preview_create_ad_set",
+        "preview_create_ad",
+        "preview_edit_ad_set_targeting",
+        "preview_edit_ad_creative",
+    ):
+        assert not tools["meta_ads_" + tool].annotations.read_only_hint
+    assert "status" not in meta_ad_specs.Campaign.model_fields
+    assert "status" not in meta_ad_specs.AdSet.model_fields
+    assert "status" not in meta_ad_specs.Ad.model_fields
 
 
 def test_reports_are_scoped_and_never_expose_provider_paging_url(meta):
@@ -328,3 +352,361 @@ def test_ambiguous_pause_requires_readback_and_cannot_replay(meta):
     assert recovered["reconciled"] and recovered["status"] == "verified"
     assert len([call for call in meta.calls if call[0] == "POST"]) == 1
     assert meta.store.locked is None
+
+
+@pytest.fixture
+def editor_meta(meta, monkeypatch):
+    base = meta_images.graph
+    meta.objects[SET]["targeting"] = {
+        "geo_locations": {"countries": ["SE"], "location_types": ["home"]},
+        "age_min": 25,
+        "age_max": 65,
+        "publisher_platforms": ["facebook"],
+        "facebook_positions": ["feed"],
+        "effective_facebook_positions": ["feed"],
+        "excluded_custom_audiences": [{"id": "321", "name": "Köpt tidigare"}],
+    }
+    meta.objects[AD]["creative"] = {"id": "555"}
+    meta.objects["555"] = {
+        "id": "555",
+        "account_id": ACCOUNT,
+        "name": "Ursprung",
+        "url_tags": "utm_source=meta",
+        "object_story_spec": {
+            "page_id": "222",
+            "link_data": {
+                "link": "https://example.test/produkt",
+                "message": "Tidigare text",
+                "image_hash": OLD_IMAGE,
+                "name": "Tidigare rubrik",
+                "description": "Original",
+            },
+        },
+    }
+    meta.active_images = {OLD_IMAGE, NEW_IMAGE}
+    meta.fail_step = None
+
+    def graph(conn, method, edge="", *, params=None, object_id=None, data=None):
+        if method == "GET" and edge == "/adimages":
+            meta.calls.append((method, edge, object_id, params, data))
+            return {
+                "data": [
+                    {
+                        "hash": value,
+                        "name": value[:3] + ".png",
+                        "height": 1080,
+                        "width": 1080,
+                        "status": "ACTIVE",
+                        "url": "https://scontent.example.fbcdn.net/example.jpg",
+                    }
+                    for value in json.loads(params["hashes"])
+                    if value in meta.active_images
+                ]
+            }
+        if method == "GET":
+            return base(
+                conn, method, edge, params=params, object_id=object_id, data=data
+            )
+        meta.calls.append((method, edge, object_id, params, data))
+        current = meta.store.records[meta.store.locked]["progress"]
+        assert current["mutation_attempted"]
+        if current["last_step"] == meta.fail_step:
+            raise WriteBlocked("Osäkert skrivresultat.")
+        values = {
+            key: (
+                json.loads(value)
+                if value[0] in "[{" or value in {"true", "false"}
+                else value
+            )
+            for key, value in data.items()
+        }
+        if edge:
+            entity_id = str(1000 + len(meta.objects))
+            if edge == "/ads" and not values["creative"].get("creative_id"):
+                new_creative_id = str(10000 + len(meta.objects))
+                meta.objects[new_creative_id] = {
+                    **values["creative"],
+                    "id": new_creative_id,
+                    "account_id": ACCOUNT,
+                }
+                values["creative"] = {"id": new_creative_id}
+            elif edge == "/ads":
+                values["creative"] = {"id": values["creative"]["creative_id"]}
+            meta.objects[entity_id] = {
+                **values,
+                "id": entity_id,
+                "account_id": ACCOUNT,
+                "configured_status": values.get("status"),
+                "effective_status": values.get("status"),
+            }
+            if edge == "/ads":
+                meta.objects[entity_id]["campaign_id"] = meta.objects[
+                    values["adset_id"]
+                ]["campaign_id"]
+            return {"id": entity_id}
+        if "creative" in values:
+            assert current["created_creative_id"] == values["creative"]["creative_id"]
+            values["creative"] = {"id": values["creative"]["creative_id"]}
+        meta.objects[object_id].update(values)
+        return {"success": True}
+
+    monkeypatch.setattr(meta_images, "graph", graph)
+    return meta
+
+
+def approve(editor_meta, proposal):
+    editor_meta.store.transition(
+        proposal["plan_id"], "pending_approval", "approved", owner=OWNER
+    )
+
+
+def test_creates_full_hierarchy_paused_only_after_each_approval(editor_meta):
+    campaign = meta_ad_editor.preview_create(
+        OWNER,
+        ACCOUNT,
+        "campaign",
+        meta_ad_specs.Campaign(
+            name="Webbförsäljning",
+            objective="OUTCOME_SALES",
+            special_ad_categories=[],
+        ),
+    )
+    assert campaign["after"]["status"] == "PAUSED"
+    assert all(call[0] == "GET" for call in editor_meta.calls)
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, campaign["plan_id"])
+    approve(editor_meta, campaign)
+    created = meta_workflow.execute(OWNER, campaign["plan_id"])
+    assert created["status"] == "verified"
+    ad_set = meta_ad_editor.preview_create(
+        OWNER,
+        ACCOUNT,
+        "adset",
+        meta_ad_specs.AdSet(
+            name="Sverige",
+            campaign_id=created["entity_id"],
+            optimization_goal="OFFSITE_CONVERSIONS",
+            pixel_id="889",
+            conversion_event="PURCHASE",
+            budget={"amount": "250", "currency": "SEK"},
+            targeting={"countries": ["SE"]},
+            placements={"mode": "manual", "instagram": ["stream", "reels"]},
+        ),
+    )
+    assert ad_set["after"]["daily_budget"]["amount"] == "250.00"
+    approve(editor_meta, ad_set)
+    created_set = meta_workflow.execute(OWNER, ad_set["plan_id"])
+    assert created_set["status"] == "verified"
+    ad = meta_ad_editor.preview_create(
+        OWNER,
+        ACCOUNT,
+        "ad",
+        meta_ad_specs.Ad(
+            name="Ny bildannons",
+            ad_set_id=created_set["entity_id"],
+            website_creative={
+                "page_id": "222",
+                "url": "https://example.test/product",
+                "primary_text": "Ny text",
+                "headline": "Rubrik",
+                "call_to_action": "SHOP_NOW",
+                "image_hash": NEW_IMAGE,
+            },
+        ),
+    )
+    assert ad["images"][0]["hash"] == NEW_IMAGE
+    approve(editor_meta, ad)
+    result = meta_workflow.execute(OWNER, ad["plan_id"])
+    assert result["status"] == "verified"
+    posts = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert [call[1] for call in posts] == ["/campaigns", "/adsets", "/ads"]
+    assert all(call[4]["status"] == "PAUSED" for call in posts)
+    assert (
+        meta_workflow.execute(OWNER, ad["plan_id"])["entity_id"] == result["entity_id"]
+    )
+    assert editor_meta.calls[-1][0] == "GET"
+
+
+def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(editor_meta):
+    proposal = meta_ad_editor.preview_targeting(
+        OWNER,
+        ACCOUNT,
+        SET,
+        meta_ad_specs.Targeting(countries=["NO"]),
+        meta_ad_specs.Placements(mode="manual", instagram=["reels", "story"]),
+    )
+    assert proposal["after"]["geo_locations"] == {
+        "countries": ["NO"],
+        "location_types": ["home"],
+    }
+    assert proposal["after"]["excluded_custom_audiences"] == [
+        {"id": "321", "name": "Köpt tidigare"}
+    ]
+    assert "effective_facebook_positions" not in proposal["after"]
+    assert "facebook_positions" not in proposal["after"]
+    assert proposal["after"]["age_min"] == 25
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified" and result["configured_status"] == "ACTIVE"
+    assert editor_meta.objects[SET]["targeting"]["publisher_platforms"] == ["instagram"]
+    second = meta_ad_editor.preview_targeting(
+        OWNER, ACCOUNT, SET, meta_ad_specs.Targeting(age_min=30), None
+    )
+    editor_meta.objects[SET]["targeting"]["age_min"] = 28
+    approve(editor_meta, second)
+    assert meta_workflow.execute(OWNER, second["plan_id"])["status"] == "failed"
+    assert len([item for item in editor_meta.calls if item[0] == "POST"]) == 1
+
+
+def test_edit_creative_replaces_material_in_same_ad_and_leaves_other_ads_untouched(
+    editor_meta,
+):
+    original = deepcopy(editor_meta.objects["555"])
+    proposal = meta_ad_editor.preview_creative(
+        OWNER,
+        ACCOUNT,
+        AD,
+        meta_ad_specs.CreativeEdit(primary_text="Ny text", image_hash=NEW_IMAGE),
+    )
+    assert (
+        proposal["before"]["object_story_spec"]["link_data"]["message"]
+        == "Tidigare text"
+    )
+    assert len(proposal["images"]) == 2
+    assert all(call[0] == "GET" for call in editor_meta.calls)
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified" and result["entity_id"] == AD
+    assert result["configured_status"] == "ACTIVE"
+    assert editor_meta.objects["555"] == original
+    assert editor_meta.objects[AD]["creative"]["id"] == result["created_creative_id"]
+    assert (
+        editor_meta.objects[result["created_creative_id"]]["url_tags"]
+        == "utm_source=meta"
+    )
+    assert [call[2] for call in editor_meta.calls if call[0] == "POST"] == [None, AD]
+
+
+def test_creative_partial_failure_retains_receipt_and_never_replays(editor_meta):
+    proposal = meta_ad_editor.preview_creative(
+        OWNER,
+        ACCOUNT,
+        AD,
+        meta_ad_specs.CreativeEdit(headline="Ny rubrik"),
+    )
+    approve(editor_meta, proposal)
+    editor_meta.fail_step = "attach_creative"
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "unknown" and result["created_creative_id"]
+    assert meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "unknown"
+    assert editor_meta.objects[AD]["creative"]["id"] == "555"
+    editor_meta.objects[AD]["creative"]["id"] = result["created_creative_id"]
+    assert meta_workflow.reconcile(OWNER, proposal["plan_id"])["status"] == "verified"
+    assert len([call for call in editor_meta.calls if call[0] == "POST"]) == 2
+
+
+def test_variant_and_carousel_edits_keep_labels_and_other_cards():
+    original = {
+        "object_story_spec": {
+            "page_id": "222",
+            "link_data": {
+                "child_attachments": [
+                    {"name": "Första", "image_hash": OLD_IMAGE},
+                    {"name": "Andra", "image_hash": NEW_IMAGE},
+                ]
+            },
+        }
+    }
+    before, after = meta_ad_creatives.change_assets(
+        original,
+        meta_ad_specs.CreativeEdit(
+            carousel_cards=[{"position": 2, "headline": "Ändrad"}]
+        ),
+    )
+    assert before == original
+    assert (
+        after["object_story_spec"]["link_data"]["child_attachments"][0]["name"]
+        == "Första"
+    )
+    assert (
+        after["object_story_spec"]["link_data"]["child_attachments"][1]["name"]
+        == "Ändrad"
+    )
+    feed = {
+        "object_story_spec": {
+            "page_id": "222",
+            "link_data": {"link": "https://example.test"},
+        },
+        "asset_feed_spec": {
+            "images": [{"hash": OLD_IMAGE, "adlabels": [{"name": "story"}]}],
+            "asset_customization_rules": [{"image_label": {"name": "story"}}],
+        },
+    }
+    _, changed = meta_ad_creatives.change_assets(
+        feed,
+        meta_ad_specs.CreativeEdit(
+            variants=[{"position": 1, "asset_type": "image", "value": NEW_IMAGE}]
+        ),
+    )
+    assert changed["asset_feed_spec"]["images"] == [
+        {"hash": NEW_IMAGE, "adlabels": [{"name": "story"}]}
+    ]
+    assert (
+        changed["asset_feed_spec"]["asset_customization_rules"]
+        == feed["asset_feed_spec"]["asset_customization_rules"]
+    )
+
+
+def test_automatic_placements_checks_old_positions_after_write():
+    before = {
+        "publisher_platforms": ["instagram"],
+        "instagram_positions": ["story"],
+        "device_platforms": ["mobile"],
+    }
+    after = meta_targeting.merge(
+        before, placements=meta_ad_specs.Placements(mode="automatic")
+    )
+    assert after == {"device_platforms": ["mobile"]}
+    assert not meta_targeting.matches(before, after, before)
+    assert meta_targeting.matches(
+        {**after, "effective_instagram_positions": ["story"]}, after, before
+    )
+
+
+def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):
+    async def identity(request):
+        return request.headers.get("x-test-owner", OWNER), None
+
+    monkeypatch.setattr(meta_approval, "browser_identity", identity)
+    proposal = meta_ad_editor.preview_creative(
+        OWNER,
+        ACCOUNT,
+        AD,
+        meta_ad_specs.CreativeEdit(image_hash=NEW_IMAGE),
+    )
+    routes = [
+        Route(
+            "/meta/approvals/{plan_id}", meta_approval.approval_page, methods=["GET"]
+        ),
+        Route(
+            "/meta/approvals/{plan_id}/images/{image_hash}",
+            meta_approval.review_image,
+            methods=["GET"],
+        ),
+    ]
+    path = "/meta/approvals/" + proposal["plan_id"]
+    with TestClient(
+        Starlette(routes=routes), base_url=BASE_URL, follow_redirects=False
+    ) as client:
+        review = client.get(path)
+        assert "https://*.fbcdn.net" in review.headers["Content-Security-Policy"]
+        assert NEW_IMAGE in review.text and OLD_IMAGE in review.text
+        image = client.get(path + "/images/" + NEW_IMAGE)
+        assert image.status_code == 302 and "fbcdn.net" in image.headers["Location"]
+        assert client.get(path + "/images/" + "f" * 32).status_code == 404
+        assert (
+            client.get(
+                path + "/images/" + NEW_IMAGE, headers={"x-test-owner": "other"}
+            ).status_code
+            == 404
+        )

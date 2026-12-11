@@ -84,9 +84,10 @@ def provider_budget(value):
     return int(value) or None
 
 
-def entity(conn, level, entity_id):
+def entity(conn, level, entity_id, *, extra_fields=""):
+    fields = FIELDS[level] + (f",{extra_fields}" if extra_fields else "")
     data = meta_images.graph(
-        conn, "GET", object_id=entity_id, params={"fields": FIELDS[level]}
+        conn, "GET", object_id=entity_id, params={"fields": fields}
     )
     if (
         str(data.get("id")) != entity_id
@@ -102,7 +103,7 @@ def entity(conn, level, entity_id):
     }[level]
     if not data.get(identity_field):
         raise WriteBlocked("Meta bekräftade inte den valda objektnivån.")
-    return {key: data[key] for key in FIELDS[level].split(",") if key in data}
+    return {key: data[key] for key in fields.split(",") if key in data}
 
 
 def page(body, account_id, limit):

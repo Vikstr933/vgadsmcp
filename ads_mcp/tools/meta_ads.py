@@ -8,7 +8,13 @@ from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ads_mcp import meta_images, meta_reporting as reporting, meta_workflow as workflow
+from ads_mcp import (
+    meta_ad_editor as editor,
+    meta_ad_specs as specs,
+    meta_images,
+    meta_reporting as reporting,
+    meta_workflow as workflow,
+)
 from ads_mcp.write_policy import WriteBlocked, principal
 
 meta_ads_mcp = FastMCP("meta_ads")
@@ -124,9 +130,77 @@ def preview_pause(
     return call(workflow.preview, account_id, level, entity_id, "status")
 
 
+@meta_ads_mcp.tool(annotations=READ)
+def list_assets(
+    account_id: MetaId,
+    asset_type: specs.AssetKind,
+    limit: Limit = 25,
+    cursor: Cursor | None = None,
+) -> dict:
+    """Find pages, images, pixels, audiences or existing creatives available to the selected Meta account. Follow next_cursor. Use image hashes for paused ad creation or creative edits."""
+    return call(editor.list_assets, account_id, asset_type, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def get_ad_creative(account_id: MetaId, ad_id: MetaId) -> dict:
+    """Inspect one Meta ad's current creative, including copy, carousel cards, image hashes and variant positions, before proposing an edit."""
+    return call(editor.ad_material, account_id, ad_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def get_ad_set_targeting(account_id: MetaId, ad_set_id: MetaId) -> dict:
+    """Read the selected Meta ad set's audience and configured placements before preparing a targeted edit."""
+    return call(editor.ad_targeting, account_id, ad_set_id)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_create_campaign(account_id: MetaId, campaign: specs.Campaign) -> dict:
+    """Preview a new paused Meta auction campaign. Confirm the user's objective and Special Ad Category selection, including an explicit empty list when appropriate. An optional daily budget is at campaign level. Share the Viks approval link before any creation."""
+    return call(editor.preview_create, account_id, "campaign", campaign)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
+    """Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Share the Viks approval link."""
+    return call(editor.preview_create, account_id, "adset", ad_set)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
+    """Preview a new paused Meta ad in an existing ad set, with either an account-owned creative ID or a new website single-image or carousel creative. Use confirmed image hashes. Share the Viks approval link."""
+    return call(editor.preview_create, account_id, "ad", ad)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_edit_ad_set_targeting(
+    account_id: MetaId,
+    ad_set_id: MetaId,
+    audience: specs.Targeting | None = None,
+    placements: specs.Placements | None = None,
+    disclosure: specs.Disclosure | None = None,
+) -> dict:
+    """Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first, preserve other settings, then show the exact changes and Viks approval link."""
+    return call(
+        editor.preview_targeting,
+        account_id,
+        ad_set_id,
+        audience,
+        placements,
+        disclosure,
+    )
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_edit_ad_creative(
+    account_id: MetaId, ad_id: MetaId, edits: specs.CreativeEdit
+) -> dict:
+    """Preview edits to copy or images of the same Meta ad. For carousel cards and asset-feed variants, use one-based positions from get_ad_creative. Approval covers creating replacement creative and attaching it to this ad at its current status."""
+    return call(editor.preview_creative, account_id, ad_id, edits)
+
+
 @meta_ads_mcp.tool(annotations=WRITE)
 def execute_approved_plan(plan_id: PlanId) -> dict:
-    """Apply one Meta budget or pause plan after the owner has approved the exact proposal in Viks. The plan is single-use. Report verified only after Meta read-back; reconcile unknown results instead of repeating them."""
+    """Apply one Meta Ads plan after its owner approves it in Viks. New campaigns, ad sets and ads are created paused. The plan is single-use. Report verified only after Meta read-back; reconcile unknown results instead of repeating them."""
     return call(workflow.execute, plan_id)
 
 
@@ -137,6 +211,6 @@ def plan_status(plan_id: PlanId) -> dict:
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
-def reconcile_plan(plan_id: PlanId) -> dict:
-    """Read back Meta after an uncertain change and update the proposal's verification state. Never submits a new change to Meta."""
-    return call(workflow.reconcile, plan_id)
+def reconcile_plan(plan_id: PlanId, created_object_id: MetaId | None = None) -> dict:
+    """Read back Meta after an uncertain change and update the proposal's verification state. If Meta did not return the ID of a newly created object, provide its ID only after finding it in Ads Manager. Never submits a change to Meta."""
+    return call(workflow.reconcile, plan_id, created_object_id)

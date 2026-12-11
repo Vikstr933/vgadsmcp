@@ -7,7 +7,7 @@ import uuid
 from dataclasses import replace
 from decimal import Decimal
 
-from ads_mcp import meta_images, meta_reporting as reporting
+from ads_mcp import meta_ad_editor as editor, meta_images, meta_reporting as reporting
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
@@ -128,6 +128,10 @@ def preview(owner, account_id, level, entity_id, field, amount=None, currency=No
         "before": before,
         "after": after,
     }
+    return save_plan(settings, owner, change)
+
+
+def save_plan(settings, owner, change):
     plan = {
         "id": uuid.uuid4().hex,
         "owner": owner,
@@ -141,6 +145,8 @@ def preview(owner, account_id, level, entity_id, field, amount=None, currency=No
 
 
 def review(change):
+    if "operation" in change:
+        return editor.review(change)
     currency = change["account"]["currency"]
     before, after = change["before"], change["after"]
     if change["field"] != "status":
@@ -174,6 +180,11 @@ def summary(plan, settings):
             if state == "pending_approval"
             else None
         ),
+        **{
+            key: value
+            for key, value in plan.get("progress", {}).items()
+            if key in {"created_object_id", "created_creative_id", "last_step"}
+        },
         **plan.get("result", {}),
     }
 
@@ -207,56 +218,90 @@ def execute(owner, plan_id):
             "Meta-anslutningen har ändrats. Skapa och godkänn ett nytt förslag."
         )
     store.transition(plan_id, "approved", "executing", owner=owner)
-    attempted = False
+    progress = {}
+    post_returned = False
+
+    def record(**values):
+        updated = {**progress, **values}
+        store.record_progress(plan_id, owner, updated)
+        progress.update(updated)
+
+    def send(step, *, edge="", object_id=None, data):
+        nonlocal post_returned
+        check_plan(plan, owner)
+        if step == "single_field":
+            # Preserve the progress shape used by pending v1 proposals.
+            record(mutation_attempted=True)
+        else:
+            record(mutation_attempted=True, last_step=step)
+        post_returned = False
+        response = (
+            meta_images.graph(conn, "POST", edge, data=data)
+            if edge
+            else meta_images.graph(conn, "POST", object_id=object_id, data=data)
+        )
+        post_returned = True
+        return response
+
     try:
         account = reporting.account(conn, require_write=True)
-        state = snapshot(conn, change["level"], change["object"]["id"], change["field"])
-        if account != change["account"] or state != change["object"]:
+        if account != change["account"]:
             raise WriteBlocked(
                 "Kontot eller annonsenheten har ändrats. Skapa ett nytt förslag."
             )
-        check_plan(plan, owner)
-        store.record_progress(plan_id, owner, {"mutation_attempted": True})
-        attempted = True
-        response = meta_images.graph(
-            conn,
-            "POST",
-            object_id=state["id"],
-            data={change["field"]: str(change["after"])},
-        )
+        if "operation" in change:
+            editor.recheck(conn, change)
+            editor.apply(conn, change, send, record)
+            result = editor.verify(conn, change, progress)
+        else:
+            state = snapshot(
+                conn, change["level"], change["object"]["id"], change["field"]
+            )
+            if state != change["object"]:
+                raise WriteBlocked("Annonsenheten har ändrats. Skapa ett nytt förslag.")
+            response = send(
+                "single_field",
+                object_id=state["id"],
+                data={change["field"]: str(change["after"])},
+            )
+            editor.response_success(response)
+            actual, delivery = current_value(conn, change)
+            result = (
+                {"matches_approved_value": True, "effective_status": delivery}
+                if actual == change["after"]
+                else None
+            )
+        if result is None:
+            raise WriteBlocked(
+                "Meta visar ännu inte hela det godkända resultatet. Kontrollera status före nytt försök."
+            )
     except WriteBlocked as exc:
+        # A known creative ID with no attachment attempted cannot have changed the ad.
+        unattached = (
+            progress.get("created_creative_id")
+            and progress.get("last_step") == "create_creative"
+        )
+        attempted = progress.get("mutation_attempted")
         rejected = (
-            isinstance(exc, meta_images.MetaRejected)
+            not post_returned
+            and isinstance(exc, meta_images.MetaRejected)
             and exc.code in DEFINITIVE_REJECTION_CODES
         )
-        final = "failed" if not attempted or rejected else "unknown"
+        final = (
+            "failed"
+            if not attempted
+            or unattached
+            or (rejected and not progress.get("created_object_id"))
+            else "unknown"
+        )
         result = {"message": str(exc)}
     except Exception:
-        final = "unknown" if attempted else "failed"
+        final = "unknown" if progress.get("mutation_attempted") else "failed"
         result = {
             "message": "Meta-körningen kunde inte bekräftas. Kontrollera förslagets status."
         }
     else:
-        try:
-            if response.get("success") is not True:
-                raise WriteBlocked("Meta bekräftade inte att ändringen togs emot.")
-            actual, delivery = current_value(conn, change)
-            if actual != change["after"]:
-                raise WriteBlocked(
-                    "Meta visar ännu inte det godkända värdet. Kontrollera status före nytt försök."
-                )
-        except Exception as exc:
-            final = "unknown"
-            result = {
-                "message": (
-                    str(exc)
-                    if isinstance(exc, WriteBlocked)
-                    else "Det nya värdet kunde inte verifieras. Kontrollera status före nytt försök."
-                )
-            }
-        else:
-            final = "verified"
-            result = {"matches_approved_value": True, "effective_status": delivery}
+        final = "verified"
     updated = store.transition(plan_id, "executing", final, owner=owner, result=result)
     return summary(updated, settings)
 
@@ -266,7 +311,7 @@ def status(owner, plan_id):
     return summary(load_plan(MetaPlanStore(settings), owner, plan_id), settings)
 
 
-def reconcile(owner, plan_id):
+def reconcile(owner, plan_id, created_object_id=None):
     settings = policy()
     store = MetaPlanStore(settings)
     plan = load_plan(store, owner, plan_id)
@@ -287,6 +332,27 @@ def reconcile(owner, plan_id):
     conn = reporting.personal(owner, change["customer_id"])
     if reporting.account(conn)["currency"] != change["account"]["currency"]:
         raise WriteBlocked("Kontots valuta stämmer inte med det godkända förslaget.")
+    if "operation" in change:
+        progress = dict(plan.get("progress", {}))
+        if created_object_id is not None:
+            if change["operation"] != "create" or progress.get(
+                "created_object_id"
+            ) not in (None, created_object_id):
+                raise WriteBlocked(
+                    "Det angivna ID:t stämmer inte med den sparade Meta-körningen."
+                )
+            progress["created_object_id"] = created_object_id
+        result = editor.verify(conn, change, progress)
+        if result is None:
+            return {**summary(plan, settings), "matches_approved_value": False}
+        verified = store.transition(
+            plan_id,
+            "unknown",
+            "verified",
+            owner=owner,
+            result={**result, "reconciled": True},
+        )
+        return summary(verified, settings)
     actual, delivery = current_value(conn, change)
     if actual != change["after"]:
         field = change["field"]
