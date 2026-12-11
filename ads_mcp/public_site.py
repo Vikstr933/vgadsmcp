@@ -51,6 +51,12 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .channel-state--warning { background:#f9eee0; color:#754524; }
 .channel-accounts summary { margin-top:0; }
 .channel-accounts ul { padding-inline-start:1.15rem; overflow-wrap:anywhere; }
+.channel-accounts .google-account-list { list-style:none; margin:.45rem 0 0; padding:0; }
+.google-account-list[tabindex] { max-height:15.75rem; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-gutter:stable; }
+.google-account-list:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.google-account-list li { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .6rem; min-height:2.25rem; padding:.35rem .4rem; border-bottom:1px solid currentColor; border-bottom-color:color-mix(in srgb, currentColor 18%, transparent); }
+.google-account-name { font-weight:650; }
+.google-account-id { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .channel-card__primary { margin-top:auto; }
 .channel-card__primary :is(.btn,button) { display:block; width:100%; min-height:2.8rem; text-align:center; }
 .channel-card__secondary { min-height:1.4rem; font-size:.9rem; text-align:center; }

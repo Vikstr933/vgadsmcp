@@ -7,12 +7,17 @@ import json
 import os
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic
 from typing import NamedTuple
 from urllib.parse import urlencode
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
+from google.api_core.exceptions import GoogleAPICallError
 from google.ads.googleads.client import GoogleAdsClient
+from google.ads.googleads.errors import GoogleAdsException
+from google.auth.exceptions import GoogleAuthError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
@@ -250,10 +255,38 @@ def google_accounts(credentials):
     service = client.get_service(
         "CustomerService", interceptors=[MCPHeaderInterceptor()]
     )
-    return [
+    ids = [
         item.removeprefix("customers/")
         for item in service.list_accessible_customers(timeout=12).resource_names
     ]
+    if not ids:
+        return []
+
+    details = client.get_service(
+        "GoogleAdsService", interceptors=[MCPHeaderInterceptor()]
+    )
+    deadline = monotonic() + 4
+
+    def account_name(account_id):
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return ""
+        try:
+            rows = details.search(
+                customer_id=account_id,
+                query="SELECT customer.id, customer.descriptive_name FROM customer LIMIT 1",
+                retry=None,
+                timeout=remaining,
+            )
+            row = next(iter(rows), None)
+            if row is not None and str(row.customer.id) == account_id:
+                return row.customer.descriptive_name.strip()
+        except (GoogleAdsException, GoogleAPICallError, GoogleAuthError):
+            pass
+        return ""
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(zip(ids, pool.map(account_name, ids)))
 
 
 async def google_callback(request):
@@ -394,8 +427,13 @@ class ChannelDetails(NamedTuple):
     content: str = ""
 
 
-def accounts_disclosure(rows, *, following="", expanded=False):
-    listing = "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>"
+def accounts_disclosure(rows, *, following="", expanded=False, google=False):
+    attributes = ""
+    if google:
+        attributes = ' class="google-account-list" role="list"'
+        if len(rows) > 7:
+            attributes += ' tabindex="0" aria-label="Google Ads-konton"'
+    listing = f"<ul{attributes}>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>"
     return (
         f'<details class="channel-accounts"{" open" if expanded else ""}>'
         f"<summary>Visa konton</summary>{listing}{following}</details>"
@@ -533,7 +571,7 @@ async def google_details(user):
     except Exception:
         return ChannelDetails("Status kunde inte hämtas", "warning", False)
     try:
-        ids = await run_in_threadpool(google_accounts, credentials)
+        accounts = await run_in_threadpool(google_accounts, credentials)
     except Exception:
         return ChannelDetails(
             "Åtkomst sparad",
@@ -541,9 +579,14 @@ async def google_details(user):
             True,
             "<p>Kontolistan kunde inte hämtas.</p>",
         )
+    rows = [
+        (f'<span class="google-account-name">{html.escape(name)}</span>' if name else "")
+        + f'<span class="google-account-id">{html.escape(account_id)}</span>'
+        for account_id, name in accounts
+    ]
     listing = (
-        accounts_disclosure([html.escape(i) for i in ids])
-        if ids
+        accounts_disclosure(rows, google=True)
+        if rows
         else "<p>Inga direkt åtkomliga annonskonton hittades.</p>"
     )
     return ChannelDetails("Anslutet", "good", True, listing)

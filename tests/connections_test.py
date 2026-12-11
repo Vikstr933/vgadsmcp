@@ -1,8 +1,10 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from urllib.parse import parse_qs, urlsplit
 
+from google.api_core.exceptions import PermissionDenied
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.responses import PlainTextResponse
@@ -15,6 +17,48 @@ from ads_mcp.write_policy import digest
 
 async def original_callback(request):
     return PlainTextResponse("original callback")
+
+
+def test_google_accounts_keeps_ids_when_individual_names_are_unavailable():
+    ids = ["1234567890", "2345678901", "3456789012"]
+    with patch.object(hub, "GoogleAdsClient") as google_client:
+        accounts = MagicMock()
+        details = MagicMock()
+        google_client.return_value.get_service.side_effect = [accounts, details]
+        accounts.list_accessible_customers.return_value.resource_names = [
+            f"customers/{account_id}" for account_id in ids
+        ]
+
+        def find_name(customer_id, **kwargs):
+            if customer_id == ids[1]:
+                raise PermissionDenied("Name unavailable")
+            return [SimpleNamespace(customer=SimpleNamespace(
+                id=int(ids[0]), descriptive_name=" Kafé & Butik "
+            ))]
+
+        details.search.side_effect = find_name
+        assert hub.google_accounts(object()) == [
+            (ids[0], "Kafé & Butik"), (ids[1], ""), (ids[2], "")
+        ]
+
+
+@pytest.mark.parametrize("count", [7, 8])
+def test_google_accounts_show_names_and_make_long_lists_focusable(count):
+    async def render(request):
+        card = await hub.google_details({"owner": "preview"})
+        return hub.page(card.content)
+
+    accounts = [(str(i), "Kafé & Butik" if i == 0 else "") for i in range(count)]
+    with (
+        patch.object(hub.google_grant, "credentials"),
+        patch.object(hub, "google_accounts", return_value=accounts),
+        TestClient(Starlette(routes=[Route("/", render)])) as client,
+    ):
+        markup = client.get("/").text
+
+    assert 'class="google-account-name">Kafé &amp; Butik</span>' in markup
+    assert f'class="google-account-id">{count - 1}</span>' in markup
+    assert ('tabindex="0" aria-label="Google Ads-konton"' in markup) == (count > 7)
 
 
 def test_existing_callbacks_and_browser_binding():
@@ -56,7 +100,7 @@ def test_existing_callbacks_and_browser_binding():
         patch.object(hub.google_grant, "grant_ref") as grant_ref,
         patch.object(hub.google_grant, "credentials"),
         patch.object(hub.google_grant, "save") as save,
-        patch.object(hub, "google_accounts", return_value=["123"]),
+        patch.object(hub, "google_accounts", return_value=[("123", "Övningskonto")]),
         patch.object(
             hub,
             "linkedin_details",
