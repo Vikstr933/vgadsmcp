@@ -38,6 +38,7 @@ DRIVE_INSTRUCTIONS = (
     "a preview of those exact pixels in the conversation. If it only returns links or extracted "
     "text, explain that and invite the user to attach the image. Do not change sharing settings. "
     "Use Viks drive_* tools only when the user specifically wants the separate Viks Drive connection. "
+    "For Meta Ads, use meta_images_list_accounts to confirm the account. If the member needs to connect Meta, direct them to Min översikt at https://app.viksannonsverktyg.se/mitt-konto. "
     "For a Meta image upload, use meta_images_prepare_upload to show a file-selection and approval card in the current chat. "
     "After approval read meta_images_upload_status for confirmed image hashes. Share the fallback link only if the card is unavailable."
 )

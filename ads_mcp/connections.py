@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
-from ads_mcp import google_grant, google_media, merchant_sheets
+from ads_mcp import google_grant, google_media, merchant_sheets, meta_auth, meta_images
 from ads_mcp.membership import (
     ACCOUNT,
     ADMIN,
@@ -69,6 +69,7 @@ def page(
     user=None,
     landing=False,
     google_site_verification=None,
+    meta_login=False,
 ):
     navigation = (
         '<a href="/mitt-konto">Min översikt</a>'
@@ -86,6 +87,11 @@ def page(
         if google_site_verification
         else ""
     )
+    headers = HEAD
+    if meta_login:
+        headers = {**HEAD, "Content-Security-Policy": HEAD["Content-Security-Policy"].replace(
+            "form-action 'self'", "form-action 'self' https://www.facebook.com"
+        )}
     return HTMLResponse(
         '<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)} · Viks Annonsverktyg</title>"
@@ -99,7 +105,7 @@ def page(
         '<footer class="shell"><a href="/privacy.html">Integritet</a>'
         '<a href="/terms.html">Villkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></footer></body></html>',
         status,
-        headers=HEAD,
+        headers=headers,
     )
 
 
@@ -443,6 +449,37 @@ def linkedin_link(owner):
     return "/linkedin/connect/" + ticket
 
 
+def meta_card(user, cursor):
+    if not meta_auth.configured():
+        return channel_card("meta", ChannelDetails("Anslutning kommer snart", "neutral", False), "")
+    connect = f'<form method="post" action="{meta_auth.CONNECT}"><button>Anslut Meta</button></form>'
+    renew = f'<form method="post" action="{meta_auth.CONNECT}"><button class="subtle">Anslut Meta igen</button></form>'
+    try:
+        conn = meta_images.personal_connection(user["owner"])
+    except meta_auth.ReconnectMeta:
+        return channel_card("meta", ChannelDetails("Anslut igen", "warning", True), connect, renew)
+    except Exception:
+        return channel_card("meta", ChannelDetails("Status kunde inte hämtas", "warning", False), connect)
+    if conn is None:
+        return channel_card("meta", ChannelDetails("Ej anslutet", "neutral", False), connect)
+    try:
+        result = meta_images.accounts(conn, cursor if len(cursor) <= 4096 else None)
+    except Exception:
+        info = ChannelDetails("Åtkomst sparad", "warning", True, "<p>Kontolistan kunde inte hämtas.</p>")
+        return channel_card("meta", info, connect, renew)
+    rows = [f"{html.escape(account['name'])} · {account['id']}" for account in result["accounts"]]
+    after = result.get("next_cursor")
+    following = (
+        '<a href="?' + html.escape(urlencode({"meta_sida": after}), quote=True)
+        + '#meta-konton">Nästa sida</a>' if after else ""
+    )
+    listing = (
+        accounts_disclosure(rows, following=following, expanded=bool(cursor))
+        if rows or following else "<p>Inga annonskonton hittades.</p>"
+    )
+    return channel_card("meta", ChannelDetails("Anslutet", "good", True, listing), connect)
+
+
 async def dashboard(request):
     try:
         user = await run_in_threadpool(session, request)
@@ -471,6 +508,7 @@ async def dashboard(request):
             + await channel_cards(user, request),
             title="Anslutningar",
             user=user,
+            meta_login=meta_auth.configured(),
         )
     except Exception:
         return page(
@@ -526,7 +564,7 @@ def channel_card(key, info, primary, secondary=""):
 async def channel_cards(user, request):
     import asyncio
 
-    google, linkedin, gtm, ga4, merchant, gsc = await asyncio.gather(
+    google, linkedin, gtm, ga4, merchant, gsc, meta = await asyncio.gather(
         google_details(user),
         run_in_threadpool(
             linkedin_details,
@@ -537,6 +575,7 @@ async def channel_cards(user, request):
         run_in_threadpool(read_card, user["owner"], "ga4"),
         run_in_threadpool(read_card, user["owner"], "merchant"),
         run_in_threadpool(read_card, user["owner"], "gsc"),
+        run_in_threadpool(meta_card, user, request.query_params.get("meta_sida", "")),
     )
     return (
         '<div class="grid channels-grid">'
@@ -555,6 +594,7 @@ async def channel_cards(user, request):
         + ga4
         + merchant
         + gsc
+        + meta
         + '</div><small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
@@ -737,6 +777,7 @@ async def disconnect_channel(request):
         "gtm",
         "merchant",
         "merchant_sheets",
+        "meta",
     ):
         return page("Okänd produkt.", 404)
     try:
@@ -747,6 +788,8 @@ async def disconnect_channel(request):
             await run_in_threadpool(
                 connection_store().disconnect, user["owner"]
             )
+        elif channel == "meta":
+            await run_in_threadpool(meta_auth.store().disconnect, user["owner"])
         else:
             scopes = [
                 (

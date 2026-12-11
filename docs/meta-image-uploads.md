@@ -1,6 +1,9 @@
 # Bilduppladdning till Meta Ads
 
-Claude använder `meta_images_prepare_upload` med Meta-annonskontots numeriska ID.
+Anslut ditt eget Meta-konto under **Min översikt → Meta Ads → Anslut Meta** i Viks.
+Använd samma Viks-konto i webbläsaren och i Claude. Claude använder
+`meta_images_list_accounts` för att hitta rätt annonskonto och kör sedan
+`meta_images_prepare_upload` med kontots numeriska ID.
 Välj upp till tio JPG- eller PNG-bilder i kortet i Claude, från datorn eller en
 synkad mapp. Granska annonskontot, skriv Godkänn och skicka. Klienter som saknar
 stöd för kort kan öppna den personliga länken i webbläsaren. Högsta filstorlek
@@ -12,13 +15,38 @@ delvis lyckad uppladdning kan de bekräftade bilderna användas direkt. Kontroll
 bildbiblioteket om utfallet för någon bild är oklart före ett nytt försök. Samma
 godkännande kan användas en gång. Verktygen skapar inga annonser.
 
-## Serverinställningar
+## Facebook Login for Business
+
+1. Äg utvecklarappen i Viks business portfolio. Välj användningsfallet för
+   Marketing API och öppna **Facebook Login for Business** i appen.
+2. Skapa en konfiguration av typen **User access token** med behörigheten
+   `ads_management`. Lägg till `https://app.viksannonsverktyg.se/meta/callback`
+   under **Valid OAuth Redirect URIs** för produktion.
+3. Ange `META_MCP_APP_ID` och `META_MCP_LOGIN_CONFIG_ID` i Cloud Run. Anslut
+   `META_MCP_APP_SECRET` till apphemlighetens version från Secret Manager.
+   Ange `https://app.viksannonsverktyg.se/privacy.html` som integritetspolicy.
+   Fältet för instruktioner för dataradering kan peka på
+   `https://app.viksannonsverktyg.se/privacy.html#radering-meta`.
+4. För intern testning i Development-läge använder testaren en approll och ett
+   Meta-konto med annonsbehörighet på testkontot. För ordinarie åtkomst till
+   externa kundkonton kräver Meta App Review och Advanced Access för
+   `ads_management`. Approllen ersätter aldrig åtkomsten till annonskontot.
+
+Viks sparar behörigheten krypterad per Google-identitet. En ny Meta-anslutning
+gör äldre bilduppladdningsförslag för den personliga anslutningen ogiltiga.
+Välj **Koppla bort** i Viks för att ta bort den sparade behörigheten.
+Aktivera TTL på `viks_meta_grants.delete_after` för utgångna behörigheter.
+
+## Serverinställningar för befintligt pilotkonto
 
 - `META_IMAGE_UPLOAD_OWNER_EMAIL` är den verifierade Viks-användarens Google-adress.
 - `META_IMAGE_UPLOAD_ACCOUNT_ID` är det enda annonskonto som anslutningen får använda.
 - `META_IMAGE_UPLOAD_ACCESS_TOKEN` sätts via Secret Manager. Använd ett godkänt
   Meta Marketing API-token med `ads_management` och åtkomst till just detta konto.
   Be aldrig användaren klistra in en token i Claude.
+- Pilotanslutningen kan användas av den aktiverade Viks-användaren medan den
+  personliga anslutningen konfigureras. En personlig anslutning används för nya
+  förslag när den finns.
 - Den befintliga HTTPS- och Firestore-konfigurationen för Viks godkännanden krävs.
   Aktivera Firestore TTL på `viks_meta_image_plans.delete_after` för avslutade och
   utgångna förslag. Poster med oklart utfall behålls för uppföljning.

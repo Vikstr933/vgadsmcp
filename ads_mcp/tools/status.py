@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_access_token
 from google.ads.googleads.errors import GoogleAdsException
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import AuthorizedSession
@@ -13,9 +14,10 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import google_grant, google_media, gtm_drafts, merchant
+from ads_mcp import google_grant, google_media, gtm_drafts, merchant, meta_images
 from ads_mcp.linkedin_auth import connection_store
 from ads_mcp.linkedin_client import LinkedInAPI
+from ads_mcp.membership import verified_user
 from ads_mcp.utils import get_googleads_service, google_ads_error_codes
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, principal
 
@@ -25,6 +27,7 @@ GAdsId = Annotated[
 ]
 GtmId = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 LinkedInId = Annotated[str, Field(pattern=r"^[0-9]{1,20}$")]
+MetaId = Annotated[str, Field(pattern=f"^{meta_images.ACCOUNT_ID}$")]
 
 
 def safe_check(call):
@@ -188,6 +191,18 @@ def merchant_check(owner, account_id):
     }
 
 
+def meta_check(claims, account_id):
+    def read():
+        conn = meta_images.connection(verified_user(claims), account_id)
+        if account_id is not None:
+            account = meta_images.target(conn)
+            return {"result": "reachable", "target": account["id"], "name": account["name"]}
+        accounts = meta_images.accounts(conn)
+        return {"result": "reachable", "has_accounts": bool(accounts["accounts"])}
+
+    return {"read": safe_check(read)}
+
+
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 async def check_connections(
     product: Literal[
@@ -199,6 +214,7 @@ async def check_connections(
         "drive",
         "merchant",
         "gsc",
+        "meta",
     ] = "all",
     google_customer_id: GAdsId | None = None,
     google_manager_id: GAdsId | None = None,
@@ -206,6 +222,7 @@ async def check_connections(
     gtm_container_id: GtmId | None = None,
     linkedin_account_id: LinkedInId | None = None,
     merchant_account_id: merchant.MerchantId | None = None,
+    meta_account_id: MetaId | None = None,
 ) -> dict:
     """Test Viks connections and optional target accounts using read calls only. GTM also checks whether the separate edit grant can read the specified web container. A successful read check never verifies a write. Use known numeric IDs; omit them for a connection-level check."""
     try:
@@ -224,6 +241,7 @@ async def check_connections(
         raise ToolError(
             "Ange även annonskontots ID för kontroll via ett Google Ads-förvaltarkonto."
         )
+    token = get_access_token() if product in ("all", "meta") else None
     checks = {
         "google_ads": (google_check, google_customer_id, google_manager_id),
         "ga4": (google_product_check, owner, google_grant.GA4_READ),
@@ -232,6 +250,7 @@ async def check_connections(
         "drive": (google_product_check, owner, google_grant.DRIVE_READ),
         "gtm": (gtm_check, owner, gtm_account_id, gtm_container_id),
         "linkedin": (linkedin_check, owner, linkedin_account_id),
+        "meta": (meta_check, (token.claims or {}) if token else {}, meta_account_id),
     }
     selected = (
         {key: check for key, check in checks.items() if key != "drive"}

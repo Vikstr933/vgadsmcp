@@ -1,4 +1,4 @@
-"""Upload user-selected still images to one explicitly enabled Meta account."""
+"""Upload user-selected still images to a confirmed Meta ad account."""
 
 import hmac
 import os
@@ -12,6 +12,7 @@ from io import BytesIO
 import httpx
 from PIL import Image
 
+from ads_mcp import meta_auth
 from ads_mcp.linkedin_creatives import MAX_BYTES, validate_image
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
@@ -30,10 +31,11 @@ TTL = 1800
 class Connection:
     account_id: str
     token: str = field(repr=False)
-    version: str = "v26.0"
+    connection_id: str
+    secret_proof: str = field(default="", repr=False)
 
 
-def connection(email, account_id):
+def pilot_connection(email, account_id=None):
     allowed_email = os.getenv("META_IMAGE_UPLOAD_OWNER_EMAIL", "").strip().casefold()
     allowed_account = os.getenv("META_IMAGE_UPLOAD_ACCOUNT_ID", "")
     token = os.getenv("META_IMAGE_UPLOAD_ACCESS_TOKEN", "")
@@ -43,9 +45,49 @@ def connection(email, account_id):
         raise WriteBlocked(
             "Din Viks-användare har inte tillgång till Meta-uppladdningen."
         )
-    if account_id != allowed_account:
+    if account_id is not None and account_id != allowed_account:
         raise WriteBlocked("Annonskontot är inte aktiverat för uppladdning i Viks.")
-    return Connection(account_id, token)
+    return Connection(
+        allowed_account, token, "pilot:" + meta_auth.proof(allowed_account, token)
+    )
+
+
+def personal_connection(owner, account_id=""):
+    grant = meta_auth.grant(owner)
+    if grant is None:
+        return None
+    token = grant["access_token"]
+    return Connection(
+        account_id,
+        token,
+        "personal:" + grant["connection_id"],
+        meta_auth.proof(token, os.environ["META_MCP_APP_SECRET"]),
+    )
+
+
+def connection(user, account_id=None):
+    conn = personal_connection(user["owner"], account_id or "")
+    if conn is not None:
+        return conn
+    pilot_email = os.getenv("META_IMAGE_UPLOAD_OWNER_EMAIL", "").strip().casefold()
+    if meta_auth.configured() and user["email"] != pilot_email:
+        raise WriteBlocked("Anslut ditt Meta-konto under Min översikt i Viks först.")
+    return pilot_connection(user["email"], account_id)
+
+
+def plan_connection(user, plan):
+    change = plan["change"]
+    expected = change.get("connection_id", "")
+    account_id = change["customer_id"]
+    if expected.startswith("personal:"):
+        conn = personal_connection(user["owner"], account_id)
+    else:
+        conn = pilot_connection(user["email"], account_id)
+    if conn is None or (expected and conn.connection_id != expected):
+        raise WriteBlocked(
+            "Meta-anslutningen har ändrats. Skapa ett nytt uppladdningsförslag."
+        )
+    return conn
 
 
 def policy():
@@ -70,12 +112,17 @@ class MetaRejected(WriteBlocked):
     """A complete client error response from Meta."""
 
 
-def graph(conn, method, edge="", **kwargs):
+def graph(conn, method, edge="", *, params=None, **kwargs):
+    path = f"act_{conn.account_id}" if conn.account_id else "me"
+    params = dict(params or {})
+    if conn.secret_proof:
+        params["appsecret_proof"] = conn.secret_proof
     try:
         response = httpx.request(
             method,
-            f"https://graph.facebook.com/{conn.version}/act_{conn.account_id}{edge}",
+            f"https://graph.facebook.com/{meta_auth.VERSION}/{path}{edge}",
             headers={"Authorization": f"Bearer {conn.token}"},
+            params=params,
             timeout=httpx.Timeout(15, connect=5),
             follow_redirects=False,
             **kwargs,
@@ -102,15 +149,45 @@ def graph(conn, method, edge="", **kwargs):
 
 def target(conn):
     response = graph(conn, "GET", params={"fields": "id,account_id,name"})
+    return account_details(response, conn.account_id)
+
+
+def account_details(response, account_id):
     name = response.get("name")
     if (
-        response.get("id") != f"act_{conn.account_id}"
-        or str(response.get("account_id")) != conn.account_id
+        not re.fullmatch(ACCOUNT_ID, account_id)
+        or response.get("id") != f"act_{account_id}"
+        or str(response.get("account_id")) != account_id
         or not isinstance(name, str)
         or not name.strip()
     ):
         raise WriteBlocked("Meta bekräftade inte det valda annonskontot.")
-    return {"id": conn.account_id, "name": name}
+    return {"id": account_id, "name": name}
+
+
+def accounts(conn, cursor=None):
+    if conn.account_id:
+        return {"accounts": [target(conn)]}
+    query = {"fields": "id,account_id,name", "limit": 50}
+    if cursor:
+        query["after"] = cursor
+    result = graph(conn, "GET", "/adaccounts", params=query)
+    rows = result.get("data")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise WriteBlocked("Meta returnerade ingen giltig kontolista.")
+    items = [account_details(row, str(row.get("account_id", ""))) for row in rows]
+    page = result.get("paging")
+    cursors = (
+        page.get("cursors") if isinstance(page, dict) and page.get("next") else None
+    )
+    after = cursors.get("after") if isinstance(cursors, dict) else None
+    if not isinstance(after, str) or not 1 <= len(after) <= 4096:
+        after = None
+    return {"accounts": items, "next_cursor": after}
+
+
+def list_accounts(user, cursor=None):
+    return accounts(connection(user), cursor)
 
 
 def send_image(conn, filename, data, mime):
@@ -152,9 +229,13 @@ def prepare_image(filename, data):
 
 
 def new_plan(user, account_id):
-    conn = connection(user["email"], account_id)
+    conn = connection(user, account_id)
     settings = policy()
-    change = {"customer_id": account_id, "account": target(conn)}
+    change = {
+        "customer_id": account_id,
+        "account": target(conn),
+        "connection_id": conn.connection_id,
+    }
     plan = {
         "id": uuid.uuid4().hex,
         "owner": user["owner"],
@@ -216,8 +297,9 @@ def app_ticket(user, plan_id):
     check_plan(plan, user["owner"])
     if plan["status"] != "pending_approval":
         raise WriteBlocked("Uppladdningen har redan behandlats.")
-    connection(user["email"], plan["change"]["customer_id"])
-    return {"upload_token": app_proof(settings, plan, user["email"])}
+    conn = plan_connection(user, plan)
+    email = "" if conn.connection_id.startswith("personal:") else user["email"]
+    return {"upload_token": app_proof(settings, plan, email)}
 
 
 def app_user(settings, plan_id, token):
@@ -226,18 +308,26 @@ def app_user(settings, plan_id, token):
     if not re.fullmatch(r"[a-f0-9]{64}", token):
         raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
     plan = read_plan(ImageStore(settings), plan_id)
-    email = os.getenv("META_IMAGE_UPLOAD_OWNER_EMAIL", "").strip().casefold()
-    if not email or not hmac.compare_digest(token, app_proof(settings, plan, email)):
+    personal = plan["change"].get("connection_id", "").startswith("personal:")
+    email = (
+        ""
+        if personal
+        else os.getenv("META_IMAGE_UPLOAD_OWNER_EMAIL", "").strip().casefold()
+    )
+    if (not personal and not email) or not hmac.compare_digest(
+        token, app_proof(settings, plan, email)
+    ):
         raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
     check_plan(plan, plan["owner"])
     if plan["status"] != "pending_approval":
         raise WriteBlocked("Uppladdningen har redan behandlats.")
-    connection(email, plan["change"]["customer_id"])
     from ads_mcp.membership import active_owner
 
     if not active_owner(plan["owner"]):
         raise WriteBlocked("Uppladdningen kräver ett aktivt Viks-konto.")
-    return {"owner": plan["owner"], "email": email}
+    user = {"owner": plan["owner"], "email": email}
+    plan_connection(user, plan)
+    return user
 
 
 def summary(plan):
@@ -270,7 +360,7 @@ def submit(settings, user, plan_id, files):
     check_plan(plan, owner)
     if plan["status"] != "pending_approval":
         raise WriteBlocked("Uppladdningen har redan behandlats.")
-    conn = connection(user["email"], plan["change"]["customer_id"])
+    conn = plan_connection(user, plan)
     if (
         not 1 <= len(files) <= MAX_FILES
         or sum(len(data) for _, data in files) > MAX_TOTAL_BYTES
@@ -291,6 +381,7 @@ def submit(settings, user, plan_id, files):
     try:
         for image, (_, data) in zip(images, files):
             check_plan(plan, owner)
+            conn = plan_connection(user, plan)
             result["current_file"] = image["filename"]
             store.record_progress(plan_id, owner, result)
             attempted = True

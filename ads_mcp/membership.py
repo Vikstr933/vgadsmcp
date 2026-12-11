@@ -177,6 +177,7 @@ def application_list():
 
 
 async def membership_page(request):
+    from ads_mcp import meta_auth
     from ads_mcp.connections import (
         HEAD,
         channel_cards,
@@ -256,7 +257,7 @@ async def membership_page(request):
         if state == "active":
             overview += await channel_cards(user, request)
             overview += claude_setup()
-        return page(overview, title=title, user=user)
+        return page(overview, title=title, user=user, meta_login=state == "active" and meta_auth.configured())
     except WriteBlocked as exc:
         return page(html.escape(str(exc)), 403, title=title)
     except Exception:

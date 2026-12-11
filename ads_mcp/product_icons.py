@@ -13,6 +13,7 @@ PRODUCTS = {
     "google": ("Google Ads", "google-ads.webp", "image/webp"),
     # https://brand.linkedin.com/downloads — in-logo.zip, LI-In-Bug.png
     "linkedin": ("LinkedIn Ads", "linkedin-in.png", "image/png"),
+    "meta": ("Meta Ads", None, None),
     # https://www.gstatic.com/analytics-suite/header/suite/v2/ic_tag_manager.svg
     "gtm": ("Google Tag Manager", "google-tag-manager.svg", "image/svg+xml"),
 }
@@ -20,6 +21,8 @@ PRODUCTS = {
 
 def product_icon(key):
     _, filename, _ = PRODUCTS[key]
+    if not filename:
+        return ""
     return (
         f'<span class="product-icon"><img src="/icons/{filename}" '
         'width="32" height="32" alt=""></span>'
@@ -34,4 +37,5 @@ def product_icon_assets():
             media_type,
         )
         for _, filename, media_type in PRODUCTS.values()
+        if filename
     }

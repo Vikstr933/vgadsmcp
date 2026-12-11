@@ -160,7 +160,7 @@ den behandlingen i ett biträdesavtal.</p>
   <li><strong>Medlemskap och inloggning.</strong> Viks använder din verifierade Google-identitet,
     e-postadress och åtkomststatus för att hantera medlemskap, granska åtkomstansökningar och
     skydda ditt konto. Viks lagrar uppgifter för sessioner och de behörigheter du ger appen.
-    Du anger ditt Google- eller LinkedIn-lösenord hos respektive leverantör.</li>
+    Du anger ditt Google-, LinkedIn- eller Meta-lösenord hos respektive leverantör.</li>
   <li><strong>Ändringsförslag.</strong> Viks sparar de konton, objekt, inställningar och värden som
     behövs för att visa ett förslag, knyta godkännandet till rätt användare, verkställa ändringen
     och kontrollera utfallet. Underlaget kan innehålla värden före och efter ändringen.</li>
@@ -175,7 +175,7 @@ avtalade tjänsten. För åtkomsthantering åt en kundorganisation, säkerhet, f
 användningsstatistik har Viks ett berättigat intresse av att hålla tjänsten säker och fungerande
 och förstå hur den används. Du kan invända mot behandling som bygger på berättigat intresse.
 Uppgifter som krävs för en rättslig skyldighet behandlas när en sådan skyldighet gäller.
-Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den anslutna tjänsten.</p>
+Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får till den anslutna tjänsten.</p>
 
 <h2>3. Vad läser och ändrar Viks i anslutna tjänster?</h2>
 <ul>
@@ -207,7 +207,10 @@ Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den 
     Viks och deras undermappar. Mappnamn och identifierare sparas. Begärda filuppgifter och
     bildförhandsvisningar kan skickas till AI-klienten. Om du ansluter Google Drive direkt i
     Claude hanteras den anslutningen separat.</li>
-  <li><strong>Meta Ads.</strong> För aktiverade annonskonton kan du välja och godkänna
+  <li><strong>Meta Ads.</strong> När du ansluter Meta sparas en krypterad användartoken kopplad
+    till ditt Viks-konto. Viks använder den för att läsa namn och ID på dina tillgängliga
+    annonskonton och verifiera målkontot för uppladdningar. Kontolistan kan visas i din
+    översikt och i den AI-klient du använder. För tillgängliga annonskonton kan du välja och godkänna
     bildfiler i Viks uppladdningskort i Claude eller i webbläsaren. Filerna skickas till
     det valda annonskontots bildbibliotek. Viks behandlar filerna tillfälligt under
     uppladdningen och sparar filnamn, mått, målkonto,
@@ -236,7 +239,7 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
 <ul>
   <li><strong>Medlemskap och anslutningar.</strong> Medlemsuppgifter används så länge kontot
     behöver hanteras. När du kopplar bort en produkt tas den sparade åtkomsten för den
-    anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google eller LinkedIn.</li>
+    anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google, LinkedIn eller Meta.</li>
   <li><strong>Ändringsunderlag och användningsstatistik.</strong> Statistiken visas för de
     senaste 30 dagarna. Statistikposter och normala ändringsunderlag markeras för radering
     efter 30 dagar. Fysisk radering av markerade poster sker via Firestores tidsstyrda
@@ -251,6 +254,14 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
 Google-åtkomst i <a href="https://myaccount.google.com/connections">ditt Google-konto</a>.
 För att avsluta medlemskapet eller begära radering av uppgifter hos Viks kontaktar du
 operatören.</p>
+
+<h3 id="radering-meta">Så tar du bort dina Meta-uppgifter hos Viks</h3>
+<p>Välj <strong>Koppla bort</strong> under Meta Ads i <a href="/mitt-konto#meta-konton">Min översikt</a>
+för att ta bort din sparade Meta-anslutning i Viks. Du kan återkalla tillståndet i
+<a href="https://www.facebook.com/settings?tab=business_tools">Metas företagsintegrationer</a>.
+Om du också vill begära radering av sparade uppladdningsunderlag hos Viks, mejla
+<a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a> från adressen du använder i Viks.
+Bilder i Metas bildbibliotek hanteras i respektive annonskonto.</p>
 
 <h2>6. Vilka rättigheter har du?</h2>
 <p>Du kan begära tillgång, rättelse, radering, begränsning eller, när villkoren är uppfyllda,

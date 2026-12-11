@@ -261,3 +261,59 @@ def test_claude_app_upload_requires_exact_origin_ticket_and_explicit_confirmatio
         == 409
     )
     assert sum(call[0] == "POST" for call in calls) == 8
+
+
+def test_personal_card_uses_only_the_owners_meta_grant(monkeypatch, flow):
+    client, _, calls = flow
+    grants = {
+        USER["owner"]: {"connection_id": "original", "access_token": "personal-token"}
+    }
+    monkeypatch.setattr(uploads.meta_auth, "grant", grants.get)
+    monkeypatch.setenv("META_MCP_APP_SECRET", "meta-app-secret")
+
+    plan = uploads.new_plan(USER, ACCOUNT)
+    ticket = uploads.app_ticket(USER, plan["plan_id"])["upload_token"]
+    headers = {
+        "origin": f"https://{uploads.claude_domain(ORIGIN)}",
+        "authorization": f"Bearer {ticket}",
+    }
+    url = uploads.APP_PATH + "/" + plan["plan_id"]
+    grants[USER["owner"]]["connection_id"] = "replacement"
+    denied = client.post(
+        url, files=files(1), data={"confirm": "Godkänn"}, headers=headers
+    )
+    assert denied.status_code == 409 and all(call[0] == "GET" for call in calls)
+
+    new_plan = uploads.new_plan(USER, ACCOUNT)
+    ticket = uploads.app_ticket(USER, new_plan["plan_id"])["upload_token"]
+    sent = client.post(
+        uploads.APP_PATH + "/" + new_plan["plan_id"],
+        files=files(1),
+        data={"confirm": "Godkänn"},
+        headers={**headers, "authorization": f"Bearer {ticket}"},
+    )
+    assert sent.status_code == 200 and sent.json()["status"] == "verified"
+    assert calls[-1][2]["headers"]["Authorization"] == "Bearer personal-token"
+    assert calls[-1][2]["params"]["appsecret_proof"] == uploads.meta_auth.proof(
+        "personal-token", "meta-app-secret"
+    )
+
+
+def test_account_list_uses_personal_meta_session_and_opaque_cursor(monkeypatch):
+    conn = uploads.Connection("", "member-token", "personal:test")
+    calls = []
+
+    def graph(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {
+            "data": [{"id": "act_23456", "account_id": "23456", "name": "Folkness"}],
+            "paging": {"next": "https://ignore.example", "cursors": {"after": "next"}},
+        }
+
+    monkeypatch.setattr(uploads, "graph", graph)
+    assert uploads.accounts(conn, "prior") == {
+        "accounts": [{"id": "23456", "name": "Folkness"}],
+        "next_cursor": "next",
+    }
+    assert calls[0][0] == (conn, "GET", "/adaccounts")
+    assert calls[0][1]["params"]["after"] == "prior"

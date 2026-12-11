@@ -16,6 +16,19 @@ from ads_mcp.write_policy import WriteBlocked, principal
 meta_images_mcp = FastMCP("meta_images")
 AccountId = Annotated[str, Field(pattern=f"^{uploads.ACCOUNT_ID}$")]
 PlanId = Annotated[str, Field(pattern=f"^{uploads.PLAN_ID}$")]
+Cursor = Annotated[str, Field(min_length=1, max_length=4096)]
+
+
+@meta_images_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def list_accounts(cursor: Cursor | None = None) -> dict:
+    """List Meta ad accounts available to the signed-in Viks member. Use the exact returned ID when preparing a Meta image upload. Follow next_cursor for more accounts. An active personal connection can be set up from https://app.viksannonsverktyg.se/mitt-konto."""
+    try:
+        token = get_access_token()
+        return uploads.list_accounts(
+            verified_user((token.claims or {}) if token else {}), cursor
+        )
+    except WriteBlocked as exc:
+        raise ToolError(str(exc)) from None
 
 
 @meta_images_mcp.tool(

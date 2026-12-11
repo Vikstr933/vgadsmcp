@@ -94,7 +94,7 @@ async def upload_page(request):
             return page(result_html(uploads.summary(plan)), title=TITLE, user=user)
         check_plan(plan, user["owner"])
         account = plan["change"]["account"]
-        uploads.connection(user["email"], account["id"])
+        await run_in_threadpool(uploads.plan_connection, user, plan)
         csrf = csrf_token(plan, settings.approval_secret)
         if request.method == "POST":
             if (
