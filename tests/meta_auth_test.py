@@ -171,3 +171,21 @@ def test_graph_failure_identifies_the_step_and_omits_raw_error(monkeypatch, sett
         meta_auth.finish_login("owner", "login-code", settings)
     assert "HTTP 400, kod 190, underkod 36007" in str(error.value)
     assert "app-secret" not in str(error.value) and "login-code" not in str(error.value)
+
+
+def test_invalid_app_secret_shows_safe_diagnostic(monkeypatch, settings):
+    def reject(*args, **kwargs):
+        raise meta_auth.MetaOAuthResponseError(
+            400,
+            {
+                "code": 1,
+                "message": "Error validating client secret.",
+                "fbtrace_id": "AXf_123456",
+            },
+        )
+
+    monkeypatch.setattr(meta_auth, "oauth_get", reject)
+    with pytest.raises(WriteBlocked, match="Meta avvisade Viks apphemlighet") as error:
+        meta_auth.finish_login("owner", "login-code", settings)
+    assert "Meta-referens AXf_123456" in str(error.value)
+    assert settings["secret"] not in str(error.value)

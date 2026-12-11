@@ -38,13 +38,23 @@ class MetaConnectionError(WriteBlocked):
 class MetaOAuthResponseError(Exception):
     def __init__(self, status=None, error=None):
         parts = []
+        self.invalid_client_secret = False
         if type(status) is int:
             parts.append(f"HTTP {status}")
         if isinstance(error, dict):
+            message = error.get("message")
+            self.invalid_client_secret = (
+                isinstance(message, str)
+                and message.strip().rstrip(".").casefold()
+                == "error validating client secret"
+            )
             for key, label in (("code", "kod"), ("error_subcode", "underkod")):
                 value = error.get(key)
                 if type(value) is int and 0 <= value <= 9_999_999_999:
                     parts.append(f"{label} {value}")
+            trace = error.get("fbtrace_id")
+            if isinstance(trace, str) and re.fullmatch(r"[a-zA-Z0-9_-]{6,64}", trace):
+                parts.append(f"Meta-referens {trace}")
         super().__init__(f" ({', '.join(parts)})" if parts else "")
 
 
@@ -154,6 +164,11 @@ def request_login_data(edge, params, error_message):
     try:
         return oauth_get(edge, params)
     except MetaOAuthResponseError as exc:
+        if exc.invalid_client_secret:
+            raise MetaConnectionError(
+                f"Meta avvisade Viks apphemlighet{exc}. "
+                "Viks administratör behöver kontrollera apphemligheten i Google Cloud."
+            ) from None
         raise MetaConnectionError(f"{error_message}{exc}.") from None
 
 
