@@ -224,6 +224,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
             "Skapa konto" in landing.text and "Logga in" in landing.text
         )
         assert landing.headers["cache-control"] == "no-store"
+        assert "/produktmapp.js" not in landing.text
         head = landing.text.split("<head>", 1)[1].split("</head>", 1)[0]
         assert (
             '<meta name="google-site-verification" '
@@ -236,6 +237,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         assert (
             "väntar på granskning" in pending and "mcp-address" not in pending
         )
+        assert "data-product-folder" not in pending
         assert client.get(m.MEMBERS).status_code == 403
         members.assert_not_called()
         state.return_value = "active"
@@ -251,6 +253,19 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
             )
         )
         assert "Anslut GTM" in active
+        assert all(
+            part in active
+            for part in (
+                'href="/produktmapp.css"',
+                'src="/produktmapp.js" defer',
+                'data-product-folder role="region"',
+                'class="product-folder__stage" hidden',
+                'aria-controls="viks-product-folder-choices"',
+                'id="google-konton"',
+                'action="/anslutningar/google/koppla-bort"',
+                'id="meta-konton"',
+            )
+        )
         assert 'href="/admin"' not in active
         admin.return_value = nav_admin.return_value = True
         listing = client.get(m.MEMBERS)

@@ -70,6 +70,7 @@ def page(
     landing=False,
     google_site_verification=None,
     meta_login=False,
+    product_folder=False,
 ):
     navigation = (
         '<a href="/mitt-konto">Min översikt</a>'
@@ -92,10 +93,15 @@ def page(
         headers = {**HEAD, "Content-Security-Policy": HEAD["Content-Security-Policy"].replace(
             "form-action 'self'", "form-action 'self' https://www.facebook.com"
         )}
+    folder_assets = (
+        '<link rel="stylesheet" href="/produktmapp.css"><script src="/produktmapp.js" defer></script>'
+        if product_folder else ""
+    )
     return HTMLResponse(
         '<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)} · Viks Annonsverktyg</title>"
         '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal.css"><script src="/portal.js" defer></script>'
+        + folder_assets
         + verification
         + '</head><body><a class="skip" href="#main">Hoppa till innehåll</a>'
         '<header><div class="shell top"><a class="brand" href="/">'
@@ -561,7 +567,7 @@ def channel_card(key, info, primary, secondary=""):
     )
 
 
-async def channel_cards(user, request):
+async def channel_cards(user, request, *, product_folder=False):
     import asyncio
 
     google, linkedin, gtm, ga4, merchant, gsc, meta = await asyncio.gather(
@@ -577,9 +583,8 @@ async def channel_cards(user, request):
         run_in_threadpool(read_card, user["owner"], "gsc"),
         run_in_threadpool(meta_card, user, request.query_params.get("meta_sida", "")),
     )
-    return (
-        '<div class="grid channels-grid">'
-        + channel_card(
+    cards = (
+        channel_card(
             "google",
             google,
             '<a class="btn" href="/anslutningar/google?kanal=google&amp;till=/mitt-konto">Anslut Google Ads</a>',
@@ -595,7 +600,27 @@ async def channel_cards(user, request):
         + merchant
         + gsc
         + meta
-        + '</div><small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
+    )
+    if product_folder:
+        cards = (
+            '<div class="product-folder" data-product-folder role="region" aria-label="Plattformar">'
+            '<div class="product-folder__stage" hidden>'
+            '<div class="product-folder__back" aria-hidden="true"></div>'
+            '<button type="button" class="product-folder__front" aria-expanded="false" '
+            'aria-controls="viks-product-folder-choices">'
+            '<span class="product-folder__title">Plattformar</span>'
+            '<span class="product-folder__count"></span></button>'
+            '<div id="viks-product-folder-choices" class="product-folder__choices" inert '
+            'role="group" aria-label="Välj plattform"></div></div>'
+            '<div class="grid channels-grid product-folder__panels">'
+            '<p class="product-folder__hint" hidden>Välj en plattform i mappen.</p>'
+            + cards + '</div></div>'
+        )
+    else:
+        cards = '<div class="grid channels-grid">' + cards + '</div>'
+    return (
+        cards
+        + '<small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
 

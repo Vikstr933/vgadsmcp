@@ -1,6 +1,7 @@
 """Public, static app information. Does not read credentials or account data."""
 
 from base64 import b64decode
+from importlib.resources import files
 
 from starlette.responses import Response
 
@@ -330,6 +331,7 @@ medlemskapet, kontakta <a href="mailto:viktorstrindin93@gmail.com">viktorstrindi
 """
 
 
+PORTAL_ASSETS = files("ads_mcp").joinpath("portal_assets")
 ASSETS = {
     **product_icon_assets(),
     "/favicon.ico": (
@@ -340,6 +342,8 @@ ASSETS = {
     ),
     "/portal.css": (PORTAL_CSS, "text/css"),
     "/portal.js": (PORTAL_JS, "text/javascript"),
+    "/produktmapp.css": (PORTAL_ASSETS.joinpath("produktmapp.css").read_bytes(), "text/css"),
+    "/produktmapp.js": (PORTAL_ASSETS.joinpath("produktmapp.js").read_bytes(), "text/javascript"),
     "/privacy.html": (
         policy_page(
             "Integritetspolicy",

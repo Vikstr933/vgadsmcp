@@ -255,9 +255,15 @@ async def membership_page(request):
             f'<span class="badge">{STATUS_LABELS[state]}</span></div>' + content
         )
         if state == "active":
-            overview += await channel_cards(user, request)
+            overview += await channel_cards(user, request, product_folder=True)
             overview += claude_setup()
-        return page(overview, title=title, user=user, meta_login=state == "active" and meta_auth.configured())
+        return page(
+            overview,
+            title=title,
+            user=user,
+            meta_login=state == "active" and meta_auth.configured(),
+            product_folder=state == "active",
+        )
     except WriteBlocked as exc:
         return page(html.escape(str(exc)), 403, title=title)
     except Exception:
