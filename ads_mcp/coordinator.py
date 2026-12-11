@@ -37,7 +37,9 @@ DRIVE_INSTRUCTIONS = (
     "If it provides the actual image or a file download, use Claude's native file tools to present "
     "a preview of those exact pixels in the conversation. If it only returns links or extracted "
     "text, explain that and invite the user to attach the image. Do not change sharing settings. "
-    "Use Viks drive_* tools only when the user specifically wants the separate Viks Drive connection."
+    "Use Viks drive_* tools only when the user specifically wants the separate Viks Drive connection. "
+    "For a Meta image upload, use meta_images_prepare_upload so the user can choose files and approve in the browser. "
+    "After approval read meta_images_upload_status for confirmed image hashes."
 )
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (

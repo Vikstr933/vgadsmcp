@@ -17,4 +17,5 @@ namespaces:
   ga4: true
   gsc: true
   merchant: true
+  meta_images: true
   status: true

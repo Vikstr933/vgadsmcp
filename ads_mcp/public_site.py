@@ -128,7 +128,7 @@ def policy_page(title, eyebrow, summary, sections):
       <p class="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       <p class="lead">{summary}</p>
-      <p class="date">Uppdaterad <time datetime="2026-12-09">9 december 2026</time></p>
+      <p class="date">Uppdaterad <time datetime="2026-12-11">11 december 2026</time></p>
       {sections}
     </article>
   </main>
@@ -207,12 +207,17 @@ Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den 
     Viks och deras undermappar. Mappnamn och identifierare sparas. Begärda filuppgifter och
     bildförhandsvisningar kan skickas till AI-klienten. Om du ansluter Google Drive direkt i
     Claude hanteras den anslutningen separat.</li>
+  <li><strong>Meta Ads.</strong> För aktiverade annonskonton kan du välja bildfiler i Viks
+    uppladdningsformulär och godkänna att de skickas till kontots bildbibliotek. Filerna
+    behandlas tillfälligt under uppladdningen. Viks sparar filnamn, mått, målkonto,
+    status och returnerade bildidentifierare i uppladdningsunderlaget. Din AI-klient kan
+    hämta status och bildidentifierare för uppladdningar som tillhör din användare.</li>
 </ul>
 
 <h2>4. Vilka tar emot uppgifter?</h2>
 <p>Servern körs i Google Cloud. Firestore används för att spara bland annat anslutningar,
 ändringsunderlag och användningsstatistik. Separata produktbehörigheter lagras krypterat.
-Viks skickar de uppgifter som behövs för varje begäran till Googles eller LinkedIns API.</p>
+Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns eller Metas API.</p>
 <p>Verktygsresultat och de uppgifter som behövs för att utföra anrop behandlas av den AI-klient
 du ansluter. Om du använder Claude kan uppgifterna behandlas av Anthropic och finnas kvar i
 chatten enligt avtalet och inställningarna för ditt Claude-konto. Viks säljer inte Google-data,
@@ -263,7 +268,8 @@ TERMS_SECTIONS = """
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
 LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
-Google Sheets och Google Drive. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
+Google Sheets och Google Drive. Aktiverade konton kan även använda Viks för bilduppladdning
+till Meta Ads. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
 hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
 <p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
 ändamål. Följ villkoren för de anslutna plattformarna och AI-klienten. Dela enbart material och
@@ -283,6 +289,8 @@ Godkännandet är knutet till den användare som tog fram förslaget.</p>
     pausade och annonser från befintliga företagsvideor skapas som utkast. Du aktiverar
     leverans i LinkedIn Campaign Manager. Om du använder en separat bilduppladdningslänk
     skickas den valda bilden till LinkedIn när du skickar formuläret.</li>
+  <li><strong>Meta Ads.</strong> När du godkänner och skickar ett uppladdningsformulär läggs
+    de valda bilderna i det visade kontots bildbibliotek. Uppladdningen skapar ingen annons.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka

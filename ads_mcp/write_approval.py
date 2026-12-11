@@ -26,7 +26,7 @@ HEADERS = {
 }
 
 
-async def browser_identity(request):
+async def browser_user(request):
     # Imported lazily because the dashboard shares these browser headers.
     from ads_mcp.connections import session
 
@@ -38,7 +38,7 @@ async def browser_identity(request):
         from ads_mcp.membership import active_owner
         try:
             if await run_in_threadpool(active_owner,user["owner"]):
-                return user["owner"], None
+                return user, None
         except Exception:
             return None, PlainTextResponse("Medlemskapet kunde inte kontrolleras.",503,headers=HEADERS)
         return None, HTMLResponse('<a href="/mitt-konto">Öppna ditt Viks-konto för att få åtkomst</a>',403,headers=HEADERS)
@@ -48,6 +48,11 @@ async def browser_identity(request):
         '<p>Välj samma konto som du använder i vAds.</p>'
         f'<a href="/anslutningar/google?{html.escape(query, quote=True)}">Fortsätt med Google</a></html>',
         401, headers=HEADERS)
+
+
+async def browser_identity(request):
+    user, login = await browser_user(request)
+    return (user["owner"] if user else None), login
 
 
 def confirmed(fields):

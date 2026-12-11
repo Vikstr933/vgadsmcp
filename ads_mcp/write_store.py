@@ -42,6 +42,9 @@ class FirestorePlanStore:
         lock = self.locks.document(customer_id).get().to_dict()
         return lock.get("plan_id") if lock else None
 
+    def lock_for(self, plan):
+        return self.locks.document(plan["change"]["customer_id"])
+
     def record_progress(self, plan_id, owner, receipt):
         """Retain created resource IDs before the next mutation, with lock ownership."""
         from google.cloud import firestore
@@ -60,7 +63,7 @@ class FirestorePlanStore:
                     "Execution ownership changed; reconcile manually."
                 )
             lock = (
-                self.locks.document(plan["change"]["customer_id"])
+                self.lock_for(plan)
                 .get(transaction=transaction)
                 .to_dict()
             )
@@ -104,7 +107,7 @@ class FirestorePlanStore:
                 raise WriteBlocked("Plan is no longer in the required state.")
             if stale_before is not None and plan["updated_at"] >= stale_before:
                 raise WriteBlocked("The current execution is still active.")
-            lock_ref = self.locks.document(plan["change"]["customer_id"])
+            lock_ref = self.lock_for(plan)
             lock = lock_ref.get(transaction=transaction).to_dict()
             if target == "executing" and lock:
                 raise WriteBlocked(

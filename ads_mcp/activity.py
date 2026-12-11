@@ -34,6 +34,7 @@ PRODUCT_NAMES = {
     "google_ads": "Google Ads",
     "gtm": "Google Tag Manager",
     "linkedin": "LinkedIn Ads",
+    "meta": "Meta Ads",
     "connection_check": "Anslutningstest (Testa vADS)",
     "other": "Äldre ospecificerade anrop",
     "unclassified": "Oklassificerade anrop",
@@ -50,6 +51,7 @@ PRODUCT_BY_CATEGORY = {
     "writes": "google_ads",
     "gtm": "gtm",
     "linkedin": "linkedin",
+    "meta_images": "meta",
     "status": "connection_check",
 }
 
