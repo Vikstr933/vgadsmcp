@@ -207,9 +207,10 @@ Godkännandet hos Google eller LinkedIn styr vilken åtkomst Viks får till den 
     Viks och deras undermappar. Mappnamn och identifierare sparas. Begärda filuppgifter och
     bildförhandsvisningar kan skickas till AI-klienten. Om du ansluter Google Drive direkt i
     Claude hanteras den anslutningen separat.</li>
-  <li><strong>Meta Ads.</strong> För aktiverade annonskonton kan du välja bildfiler i Viks
-    uppladdningsformulär och godkänna att de skickas till kontots bildbibliotek. Filerna
-    behandlas tillfälligt under uppladdningen. Viks sparar filnamn, mått, målkonto,
+  <li><strong>Meta Ads.</strong> För aktiverade annonskonton kan du välja och godkänna
+    bildfiler i Viks uppladdningskort i Claude eller i webbläsaren. Filerna skickas till
+    det valda annonskontots bildbibliotek. Viks behandlar filerna tillfälligt under
+    uppladdningen och sparar filnamn, mått, målkonto,
     status och returnerade bildidentifierare i uppladdningsunderlaget. Din AI-klient kan
     hämta status och bildidentifierare för uppladdningar som tillhör din användare.</li>
 </ul>

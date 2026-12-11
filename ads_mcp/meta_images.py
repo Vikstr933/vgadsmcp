@@ -6,6 +6,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from io import BytesIO
 
 import httpx
@@ -16,6 +17,7 @@ from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
 PATH = "/meta/images/upload"
+APP_PATH = "/meta/images/app-upload"
 ACCOUNT_ID = r"[1-9][0-9]{0,24}"
 PLAN_ID = r"[a-f0-9]{32}"
 HASH = r"[a-f0-9]{32}"
@@ -170,16 +172,72 @@ def new_plan(user, account_id):
 
 
 def load_plan(store, owner, plan_id):
+    plan = read_plan(store, plan_id)
+    if plan["owner"] != owner:
+        raise WriteBlocked("Uppladdningen finns inte för din användare.")
+    return plan
+
+
+def read_plan(store, plan_id):
     if not re.fullmatch(PLAN_ID, plan_id):
         raise WriteBlocked("Ogiltigt uppladdnings-ID.")
     plan = store.get(plan_id)
-    if not plan or plan["owner"] != owner:
-        raise WriteBlocked("Uppladdningen finns inte för din användare.")
+    if not plan:
+        raise WriteBlocked("Uppladdningen finns inte.")
     if plan["review_digest"] != digest(plan["change"]):
         raise WriteBlocked(
             "Uppladdningens målkonto har ändrats. Skapa ett nytt förslag."
         )
     return plan
+
+
+def claude_domain(base_url):
+    server_url = base_url.rstrip("/") + "/mcp"
+    return f"{sha256(server_url.encode()).hexdigest()[:32]}.claudemcpcontent.com"
+
+
+def app_proof(settings, plan, email):
+    claim = {
+        "purpose": "viks-meta-image-app-upload-v1",
+        "plan_id": plan["id"],
+        "owner": plan["owner"],
+        "email": email,
+        "target": plan["review_digest"],
+        "expires": plan["expires_at"],
+    }
+    return hmac.new(
+        settings.approval_secret.encode(), digest(claim).encode(), sha256
+    ).hexdigest()
+
+
+def app_ticket(user, plan_id):
+    settings = policy()
+    plan = load_plan(ImageStore(settings), user["owner"], plan_id)
+    check_plan(plan, user["owner"])
+    if plan["status"] != "pending_approval":
+        raise WriteBlocked("Uppladdningen har redan behandlats.")
+    connection(user["email"], plan["change"]["customer_id"])
+    return {"upload_token": app_proof(settings, plan, user["email"])}
+
+
+def app_user(settings, plan_id, token):
+    # CORS restricts which app origins can submit, but is not authorization.
+    # Require the owner-bound one-use proof before reading any image bytes.
+    if not re.fullmatch(r"[a-f0-9]{64}", token):
+        raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
+    plan = read_plan(ImageStore(settings), plan_id)
+    email = os.getenv("META_IMAGE_UPLOAD_OWNER_EMAIL", "").strip().casefold()
+    if not email or not hmac.compare_digest(token, app_proof(settings, plan, email)):
+        raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
+    check_plan(plan, plan["owner"])
+    if plan["status"] != "pending_approval":
+        raise WriteBlocked("Uppladdningen har redan behandlats.")
+    connection(email, plan["change"]["customer_id"])
+    from ads_mcp.membership import active_owner
+
+    if not active_owner(plan["owner"]):
+        raise WriteBlocked("Uppladdningen kräver ett aktivt Viks-konto.")
+    return {"owner": plan["owner"], "email": email}
 
 
 def summary(plan):

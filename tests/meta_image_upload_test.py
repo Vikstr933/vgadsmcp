@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 
 from ads_mcp import meta_images as uploads
 from ads_mcp import meta_image_page as browser
+from ads_mcp import membership
 from ads_mcp.write_policy import WriteBlocked, WritePolicy
 
 ACCOUNT = "23456"
@@ -80,13 +81,21 @@ def flow(monkeypatch):
         return USER, None
 
     monkeypatch.setattr(browser, "browser_user", current_user)
+    monkeypatch.setattr(
+        membership, "active_owner", lambda owner: owner == USER["owner"]
+    )
     app = Starlette(
         routes=[
             Route(
                 uploads.PATH + "/{plan_id}",
                 browser.upload_page,
                 methods=["GET", "POST"],
-            )
+            ),
+            Route(
+                uploads.APP_PATH + "/{plan_id}",
+                browser.app_upload,
+                methods=["OPTIONS", "POST"],
+            ),
         ]
     )
     return TestClient(app, base_url=ORIGIN), store, calls
@@ -190,3 +199,65 @@ def test_all_files_are_validated_before_the_first_upload(flow):
     assert (
         uploads.status(USER["owner"], plan["plan_id"])["status"] == "pending_approval"
     )
+
+
+def test_claude_app_upload_requires_exact_origin_ticket_and_explicit_confirmation(flow):
+    client, _, calls = flow
+    plan = uploads.new_plan(USER, ACCOUNT)
+    other_plan = uploads.new_plan(USER, ACCOUNT)
+    assert "upload_token" not in plan
+    link = uploads.APP_PATH + "/" + plan["plan_id"]
+    origin = f"https://{uploads.claude_domain(ORIGIN)}"
+    preflight = client.options(link, headers={"origin": origin})
+    assert preflight.status_code == 204
+    assert preflight.headers["access-control-allow-origin"] == origin
+    assert "access-control-allow-credentials" not in preflight.headers
+
+    with pytest.raises(WriteBlocked, match="din användare"):
+        uploads.app_ticket({**USER, "owner": "other"}, plan["plan_id"])
+    ticket = uploads.app_ticket(USER, plan["plan_id"])["upload_token"]
+    headers = {"origin": origin, "authorization": f"Bearer {ticket}"}
+    assert (
+        client.post(
+            link,
+            files=files(),
+            data={"confirm": "Godkänn"},
+            headers={**headers, "origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            link, files=files(), data={"confirm": "Godkänn"}, headers={"origin": origin}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            uploads.APP_PATH + "/" + other_plan["plan_id"],
+            files=files(),
+            data={"confirm": "Godkänn"},
+            headers=headers,
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            link, files=files(), data={"confirm": "nej"}, headers=headers
+        ).status_code
+        == 409
+    )
+    assert all(call[0] == "GET" for call in calls)
+
+    result = client.post(
+        link, files=files(), data={"confirm": "Godkänn"}, headers=headers
+    )
+    assert result.status_code == 200 and result.json()["status"] == "verified"
+    assert len(result.json()["uploaded"]) == 8
+    assert (
+        client.post(
+            link, files=files(), data={"confirm": "Godkänn"}, headers=headers
+        ).status_code
+        == 409
+    )
+    assert sum(call[0] == "POST" for call in calls) == 8

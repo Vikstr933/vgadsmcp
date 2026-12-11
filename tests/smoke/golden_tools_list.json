@@ -3522,13 +3522,51 @@
       "_meta": {
         "fastmcp": {
           "tags": []
+        },
+        "ui": {
+          "visibility": [
+            "app"
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Authorize the app-origin upload for a verified Viks member's exact pending image plan.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_images_app_ticket",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Images App Ticket"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": {
+          "resourceUri": "ui://viks/meta-images.html"
         }
       },
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Prepare a personal Viks approval link to upload up to ten JPG or PNG files selected by the user on their device. Show the link and account to the user. After browser approval call meta_images_upload_status with the returned plan_id to get image hashes. Does not read Drive or create any ads.",
+      "description": "Open a Viks card in Claude for the user's selection and approval of up to ten JPG or PNG images to a specific Meta ad account. The card sends an in-chat request to check status after submission. Use meta_images_upload_status to read confirmed image hashes. The approval URL is a fallback for clients without app support. Does not read Drive or create ads.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3558,7 +3596,7 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "Read confirmed Meta image hashes, filenames and dimensions from the signed-in member's browser upload. Use only confirmed hashes from the intended ad account. Does not retry uploads or create ads.",
+      "description": "Read confirmed Meta image hashes, filenames and dimensions from this signed-in member's approved upload. Use only confirmed hashes from the intended ad account. Does not retry uploads or create ads.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

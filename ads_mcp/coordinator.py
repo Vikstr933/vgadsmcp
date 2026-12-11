@@ -38,8 +38,8 @@ DRIVE_INSTRUCTIONS = (
     "a preview of those exact pixels in the conversation. If it only returns links or extracted "
     "text, explain that and invite the user to attach the image. Do not change sharing settings. "
     "Use Viks drive_* tools only when the user specifically wants the separate Viks Drive connection. "
-    "For a Meta image upload, use meta_images_prepare_upload so the user can choose files and approve in the browser. "
-    "After approval read meta_images_upload_status for confirmed image hashes."
+    "For a Meta image upload, use meta_images_prepare_upload to show a file-selection and approval card in the current chat. "
+    "After approval read meta_images_upload_status for confirmed image hashes. Share the fallback link only if the card is unavailable."
 )
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (

@@ -6,6 +6,7 @@ from html import escape
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.responses import JSONResponse, Response
 
 from ads_mcp import meta_images as uploads
 from ads_mcp.connections import page
@@ -16,7 +17,7 @@ from ads_mcp.write_store import check_plan
 TITLE = "Ladda upp bilder till Meta"
 
 
-async def read_files(request, csrf):
+async def read_files(request, csrf=None):
     async def bounded_body():
         size = 0
         async for chunk in request.stream():
@@ -37,9 +38,14 @@ async def read_files(request, csrf):
         approval = form.getlist("confirm")
         files = form.getlist("images")
         if (
-            len(proofs) != 1
-            or not isinstance(proofs[0], str)
-            or not hmac.compare_digest(proofs[0].encode(), csrf.encode())
+            (
+                csrf is not None
+                and (
+                    len(proofs) != 1
+                    or not isinstance(proofs[0], str)
+                    or not hmac.compare_digest(proofs[0].encode(), csrf.encode())
+                )
+            )
             or len(approval) != 1
             or not isinstance(approval[0], str)
             or approval[0].strip().casefold() != "godkänn"
@@ -132,5 +138,59 @@ async def upload_page(request):
         )
 
 
+async def app_upload(request):
+    headers = {"Cache-Control": "no-store", "Vary": "Origin"}
+    try:
+        settings = uploads.policy()
+        origin = f"https://{uploads.claude_domain(settings.base_url)}"
+        if request.headers.get("origin") != origin:
+            return JSONResponse({"message": "Ogiltigt ursprung."}, 403, headers=headers)
+        headers["Access-Control-Allow-Origin"] = origin
+        if request.method == "OPTIONS":
+            return Response(
+                status_code=204,
+                headers={
+                    **headers,
+                    "Access-Control-Allow-Methods": "POST",
+                    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                },
+            )
+        if (
+            request.headers.get("content-type", "").split(";")[0]
+            != "multipart/form-data"
+        ):
+            raise WriteBlocked("Ogiltigt uppladdningsformulär.")
+        plan_id = request.path_params["plan_id"]
+        scheme, _, proof = request.headers.get("authorization", "").partition(" ")
+        user = await run_in_threadpool(
+            uploads.app_user,
+            settings,
+            plan_id,
+            proof if scheme.casefold() == "bearer" else "",
+        )
+        files = await read_files(request)
+        result = await run_in_threadpool(uploads.submit, settings, user, plan_id, files)
+        return JSONResponse(result, headers=headers)
+    except MultiPartException:
+        return JSONResponse(
+            {"message": "Ogiltigt formulär, för många eller för stora filer."},
+            400,
+            headers=headers,
+        )
+    except WriteBlocked as exc:
+        return JSONResponse({"message": str(exc)}, 409, headers=headers)
+    except Exception:
+        return JSONResponse(
+            {
+                "message": "Uppladdningen kunde inte bekräftas. Läs status i Claude innan du försöker igen."
+            },
+            503,
+            headers=headers,
+        )
+
+
 def register_meta_image_routes(mcp):
     mcp.custom_route(uploads.PATH + "/{plan_id}", methods=["GET", "POST"])(upload_page)
+    mcp.custom_route(uploads.APP_PATH + "/{plan_id}", methods=["OPTIONS", "POST"])(
+        app_upload
+    )

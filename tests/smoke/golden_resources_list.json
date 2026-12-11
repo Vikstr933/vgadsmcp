@@ -57,6 +57,25 @@
       "mimeType": "text/html;profile=mcp-app",
       "name": "tracking_review_card",
       "uri": "ui://viks/gtm-review.html"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": {
+          "csp": {
+            "connectDomains": [
+              "https://app.viksannonsverktyg.se"
+            ]
+          },
+          "domain": "e507a898c1bcfcf5b13e6fe0f35afe63.claudemcpcontent.com"
+        }
+      },
+      "description": "Render the in-chat Meta image upload and approval card.",
+      "mimeType": "text/html;profile=mcp-app",
+      "name": "meta_image_upload_card",
+      "uri": "ui://viks/meta-images.html"
     }
   ]
 }

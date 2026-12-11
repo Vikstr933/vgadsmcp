@@ -26,6 +26,7 @@ from ads_mcp.linkedin_approval import register_linkedin_approval_routes
 from ads_mcp.gtm_approval import register_gtm_approval_routes
 from ads_mcp.merchant_approval import register_merchant_approval_routes
 from ads_mcp.meta_image_page import register_meta_image_routes
+from ads_mcp.meta_image_card import register_meta_image_card
 from ads_mcp.gtm_review_card import register_gtm_review_card
 
 from ads_mcp.linkedin_upload import register_upload_route
@@ -41,6 +42,7 @@ register_gtm_approval_routes(mcp)
 register_gtm_review_card(mcp)
 register_merchant_approval_routes(mcp)
 register_meta_image_routes(mcp)
+register_meta_image_card(mcp)
 
 # The following imports are necessary to register the resources with the `mcp`
 # object, even though they are not directly used in this file.
