@@ -381,7 +381,7 @@ async def homepage(request):
     )
     return page(
         '<section class="hero"><div><h1>Annonser och spårning i Claude</h1>'
-        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Felsök spårningen i Google Tag Manager, analysera organisk sökdata i Search Console och rätta produktfel i Merchant Center.</p>"
+        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Skapa pausade Performance Max-kampanjer med produktflöden från Merchant Center efter godkännande. Felsök spårningen i Google Tag Manager, analysera organisk sökdata i Search Console och rätta produktfel i Merchant Center.</p>"
         + action
         + '</div><div class="hero-channels">'
         + "".join(

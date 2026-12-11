@@ -1,4 +1,4 @@
-"""Owner review for an exact standard Performance Max proposal."""
+"""Owner review for an exact Performance Max proposal."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -11,6 +11,7 @@ def render_pmax_review(plan):
     change, snapshot = plan["change"], plan["snapshot"]
     spec = change["pmax_campaign"]
     account = snapshot["account"]
+    feed = spec.get("merchant_feed")
 
     def table(rows):
         entries = "".join(
@@ -25,7 +26,14 @@ def render_pmax_review(plan):
     parts = [
         table(
             [
-                ("Åtgärd", "Skapa standard Performance Max i pausat läge"),
+                (
+                    "Åtgärd",
+                    (
+                        "Skapa Performance Max med produktflöde i pausat läge"
+                        if feed
+                        else "Skapa standard Performance Max i pausat läge"
+                    ),
+                ),
                 ("Konto", f"{change['customer_id']} · {account['name']}"),
                 (
                     "MCC för åtkomst",
@@ -70,7 +78,8 @@ def render_pmax_review(plan):
                     f"{geo['name']}, {geo['country']} ({geo['id']})",
                 )
                 for geo in snapshot["locations"]
-            ] + radius_review_rows(spec)
+            ]
+            + radius_review_rows(spec)
             + [
                 ("Språk", f"{lang['name']} ({lang['id']})")
                 for lang in snapshot["languages"]
@@ -91,6 +100,37 @@ def render_pmax_review(plan):
         "<p>Kampanjen använder enbart de listade åtgärderna i sitt anpassade mål. "
         "Även sekundära åtgärder i målet kan användas för budgivning.</p>",
     ]
+    if feed:
+        label = feed.get("custom_label")
+        evidence = snapshot["merchant_feed"]
+        selection = (
+            f"Anpassad etikett {label['index']} = {label['value']}. Övriga produkter utesluts."
+            if label
+            else "Alla produkter i den valda flödesetiketten."
+        )
+        parts.extend(
+            [
+                "<h2>Merchant Center och produkturval</h2>",
+                table(
+                    [
+                        ("Merchant Center", feed["merchant_id"]),
+                        ("Flödesetikett", feed["feed_label"]),
+                        ("Marknad", feed["target_country"]),
+                        ("Produktgrupp", selection),
+                        (
+                            "Aktiv Merchant-länk enligt Google Ads",
+                            ", ".join(evidence["product_links"]),
+                        ),
+                    ]
+                ),
+                (
+                    "<p>Google Ads hittade minst en kvalificerad eller begränsat kvalificerad produkt i urvalet.</p>"
+                    if evidence["eligible_ads_inventory_found"]
+                    else "<p>Google Ads hittade produkter i urvalet men ingen kvalificerad produkt. Utred produktproblemen innan du aktiverar kampanjen.</p>"
+                ),
+                "<p>Kontrollera källor och produktgodkännanden för marknaden i Merchant Center före aktivering.</p>",
+            ]
+        )
     existing = snapshot.get("existing_custom_goal")
     if existing:
         parts.append(

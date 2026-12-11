@@ -13,7 +13,7 @@ from ads_mcp.write_workflow import WriteWorkflow
 from ads_mcp.conversion_writes import ConversionSettings
 from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
-from ads_mcp.pmax_campaign_schema import PMaxCampaign
+from ads_mcp.pmax_campaign_schema import PMaxCampaign, RetailPMaxCampaign
 from ads_mcp.pmax_text_schema import PMaxTextEdit
 
 writes_mcp = FastMCP("writes")
@@ -63,7 +63,8 @@ def policy_status() -> dict:
             "include_or_exclude_google_search_partners": "writes_preview_search_partners",
             "individual_bid_when_already_on_manual_cpc": "writes_preview_cpc_bid",
         },
-        "pmax_campaign_builder_version": "4",
+        "pmax_campaign_builder_version": "5",
+        "retail_pmax_campaign_preview": "writes_preview_create_retail_pmax_campaign",
         "existing_pmax_text_preview": "writes_preview_pmax_text_replacements",
         "campaign_radius_targeting": "New complete Search and standard PMax campaigns accept radius_targets in kilometers around confirmed map pins.",
         "conversion_creation": "Native WEBPAGE, ENABLED and secondary; no tags installed. Separate primary/secondary approval. Shared MCC-owned conversions and GA4 imports excluded.",
@@ -218,7 +219,22 @@ def preview_create_pmax_campaign(
     eu_political_advertising: Literal["contains", "does_not_contain"],
     login_customer_id: str | None = None,
 ) -> dict:
-    """Validate a complete PAUSED standard Performance Max campaign for purchases, registrations or leads. For a radius, set radius_targets with label, confirmed latitude/longitude and one exact radius_km (minimum 1). Ask for a map pin if the center is ambiguous. Leave geo_target_ids empty for radius-only targeting; other included areas expand reach. Select client-owned conversion actions and existing Ads asset IDs for images, logo and any YouTube videos. Discover them with search_search on asset. Supply approved text, URL, dates, targeting and one budget (1 currency unit = 1,000,000 micros). Explicitly choose whether to accept possible Google-generated video; ask the owner if no video assets are available. Disables URL expansion, text customization and specified image/video enhancements. No Merchant Center feed. After independent browser approval, execute_approved_plan creates paused and verifies the campaign. For an uncertain write with saved IDs, use reconcile_pmax_plan."""
+    """Validate a complete PAUSED standard Performance Max campaign for purchases, registrations or leads. For a Merchant Center feed use writes_preview_create_retail_pmax_campaign. For a radius, set radius_targets with a label, confirmed latitude/longitude and one exact radius_km (minimum 1). Leave geo_target_ids empty for radius-only targeting. Select client-owned conversion actions and existing Ads asset IDs for images, logo and any YouTube videos. Supply approved text, URL, dates, targeting and one budget (1 currency unit = 1,000,000 micros). Ask the owner if no video assets exist before selecting possible Google-generated video. After independent browser approval, execute_approved_plan creates paused and verifies the campaign. For an uncertain write with saved IDs, use reconcile_pmax_plan."""
+    return pmax_preview(customer_id, campaign, eu_political_advertising, login_customer_id)
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_create_retail_pmax_campaign(
+    customer_id: str,
+    campaign: RetailPMaxCampaign,
+    eu_political_advertising: Literal["contains", "does_not_contain"],
+    login_customer_id: str | None = None,
+) -> dict:
+    """Preview a paused Performance Max Shopping campaign using a linked Merchant Center product feed. Provide merchant_feed with the exact merchant_id, feed_label, target_country and a confirmed product_selection: all_feed_products, or custom_label with an existing Merchant label index and value. Check Merchant sources and country-specific Shopping approval first. Confirm which products to include if multiple sources share the feed label. Set real geo target IDs in the selected country, approved local-language assets, a client-owned purchase conversion, budget and dates. Uses Google validate_only, then returns an independent browser approval link. Execute only after the owner approves. Creation, including the product group, is paused; activation requires separate approval. Use writes_reconcile_pmax_plan for uncertain writes."""
+    return pmax_preview(customer_id, campaign, eu_political_advertising, login_customer_id)
+
+
+def pmax_preview(customer_id, campaign, eu_political_advertising, login_customer_id):
     return preview(
         Change(
             action="create_pmax_campaign",

@@ -472,6 +472,7 @@ COLLECTIONS = {
     "asset": "assets",
     "asset_group": "assetGroups",
     "asset_group_asset": "assetGroupAssets",
+    "asset_group_listing_group_filter": "assetGroupListingGroupFilters",
     "campaign_asset": "campaignAssets",
     "custom_conversion_goal": "customConversionGoals",
 }
@@ -674,9 +675,13 @@ def verify_campaign_package(
             kind + "." + path.removesuffix("_") for path in sorted(fields)
         )
         names = ",".join("'" + name + "'" for _, name in items)
+        where = f"{kind}.resource_name IN ({names})"
+        if kind == "asset_group_listing_group_filter":
+            groups = sorted({receipt["mapping"][entry["fields"]["asset_group"]] for entry, _ in items})
+            where = f"{kind}.asset_group IN (" + ",".join(f"'{group}'" for group in groups) + ")"
         rows = gateway.rows(
             change.customer_id,
-            f"SELECT {selected} FROM {kind} WHERE {kind}.resource_name IN ({names})",
+            f"SELECT {selected} FROM {kind} WHERE {where}",
         )
         found = {getattr(r, kind).resource_name: getattr(r, kind) for r in rows}
         if set(found) != {name for _, name in items}:
@@ -770,7 +775,7 @@ def verify_campaign_package(
         verify_later_edits(
             gateway, change, before, receipt, reconcile_created_at, later_edits
         )
-    return dict(
+    result = dict(
         campaign_resource=campaign,
         campaign_id=campaign.split("/")[-1],
         status=campaign_status,
@@ -786,6 +791,10 @@ def verify_campaign_package(
             "Activation requires a new, separate approval; API validation is not ad-policy approval.",
         ],
     )
+    if change.pmax_campaign and change.pmax_campaign.merchant_feed:
+        result["merchant_feed"] = change.pmax_campaign.merchant_feed.model_dump()
+        result["listing_groups"] = [resource for resource in receipt["resources"] if resource["kind"] == "asset_group_listing_group_filter"]
+    return result
 
 
 def describe_search(change, before):

@@ -1,10 +1,33 @@
-# Bygg standard Performance Max
+# Bygg Performance Max
 
 `writes_preview_create_pmax_campaign` förhandsvisar en komplett standardkampanj
 med en tillgångsgrupp. Det passar till exempel biljettköp och besöksregistrering
 för en mässa.
 
 Även här kan du välja en [radie runt en kartnål](search-campaign-builder.md#radie-runt-en-plats).
+
+## Med produktflöde från Merchant Center
+
+Använd `writes_preview_create_retail_pmax_campaign` för en tillgångsgrupp med
+egna texter och befintligt annonsmaterial. Ange `merchant_feed` med Merchant
+Center-ID (`merchant_id`), flödesetikett (`feed_label`), land (`target_country`)
+och bekräftat produkturval (`product_selection`). Välj ett befintligt aktiverat
+köpmål som ägs av kundkontot och använd geografiska mål i det valda landet.
+
+- `all_feed_products` inkluderar alla produkter i den valda flödesetiketten.
+- `custom_label` inkluderar produkter med en befintlig anpassad etikett och
+  utesluter övriga produkter. Ange etikettens `index` (0–4) och exakta `value`
+  i `custom_label`.
+
+Viks kontrollerar kontolänken och att produkter i urvalet syns i Google Ads för
+marknaden. Om inga kvalificerade produkter hittas visar förhandsvisningen det.
+Kontrollera datakällor och godkännanden för Shopping-annonser i Merchant Center.
+Flera datakällor med samma flödesetikett kan ingå i samma produkturval. Till
+exempel är `NO` som etikett och Norge som geografisk inriktning två olika fält.
+
+Efter godkännande skapas kampanjen pausad med sitt produktfilter och Viks
+verifierar Merchant Center-ID, etikett, hela produktgruppen och kampanjstatus.
+Se [Googles guide för Performance Max med produktflöde](https://developers.google.com/google-ads/api/performance-max/retail).
 
 ## Förbered kampanjen
 
