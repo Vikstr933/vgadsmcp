@@ -135,7 +135,7 @@ def policy_page(title, eyebrow, summary, sections):
       <p class="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       <p class="lead">{summary}</p>
-      <p class="date">Uppdaterad <time datetime="2026-12-11">11 december 2026</time></p>
+      <p class="date">Uppdaterad <time datetime="2026-12-12">12 december 2026</time></p>
       {sections}
     </article>
   </main>
@@ -216,8 +216,13 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     Claude hanteras den anslutningen separat.</li>
   <li><strong>Meta Ads.</strong> När du ansluter Meta sparas en krypterad användartoken kopplad
     till ditt Viks-konto. Viks använder den för att läsa namn och ID på dina tillgängliga
-    annonskonton och verifiera målkontot för uppladdningar. Kontolistan kan visas i din
-    översikt och i den AI-klient du använder. För tillgängliga annonskonton kan du välja och godkänna
+    annonskonton och verifiera målkontot för ändringar och uppladdningar. Kontolistan kan visas i
+    din översikt. Viks kan också hämta kampanjer, annonsuppsättningar, annonser, resultat och
+    tillgängligt kreativmaterial. Uppgifter som du begär kan visas i din AI-klient.
+    När du förhandsgranskar en ändring kan Viks spara kontot, berörda objekt och deras
+    inställningar före och efter ändringen för godkännande och uppföljning. För vissa bildbyten
+    skickas den föreslagna annonskonfigurationen till Meta för teknisk validering vid
+    förhandsgranskningen. För tillgängliga annonskonton kan du välja och godkänna
     bildfiler i Viks uppladdningskort i Claude eller i webbläsaren. Filerna skickas till
     det valda annonskontots bildbibliotek. Viks behandlar filerna tillfälligt under
     uppladdningen och sparar filnamn, mått, målkonto,
@@ -287,8 +292,8 @@ TERMS_SECTIONS = """
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
 LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
-Google Sheets och Google Drive. Aktiverade konton kan även använda Viks för bilduppladdning
-till Meta Ads. Tillgängliga funktioner beror på vilka produkter du har anslutit, din behörighet
+Google Sheets, Google Drive och Meta Ads. Tillgängliga funktioner beror på vilka produkter
+du har anslutit, din behörighet
 hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
 <p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
 ändamål. Följ villkoren för de anslutna plattformarna och AI-klienten. Dela enbart material och
@@ -302,14 +307,18 @@ Godkännandet är knutet till den användare som tog fram förslaget.</p>
 <ul>
   <li><strong>Google Ads.</strong> Kampanjer som skapas med Viks kampanjbyggare skapas pausade.
     Aktivering är en separat ändring som kan starta leverans och annonskostnader. Budget- och
-    budändringar i aktiva kampanjer kan påverka leverans och kostnad när de genomförs. Google
-    tillämpar sina regler för debitering och budget.</li>
+    budändringar och nya aktiva sökord i befintliga annonsgrupper kan påverka leverans och
+    kostnad när de genomförs. Google tillämpar sina regler för debitering och budget.</li>
   <li><strong>LinkedIn Ads.</strong> Nya kampanjer skapas pausade. Nya bildannonser skapas
     pausade och annonser från befintliga företagsvideor skapas som utkast. Du aktiverar
     leverans i LinkedIn Campaign Manager. Om du använder en separat bilduppladdningslänk
     skickas den valda bilden till LinkedIn när du skickar formuläret.</li>
-  <li><strong>Meta Ads.</strong> När du godkänner och skickar ett uppladdningsformulär läggs
-    de valda bilderna i det visade kontots bildbibliotek. Uppladdningen skapar ingen annons.</li>
+  <li><strong>Meta Ads.</strong> Nya kampanjer, annonsuppsättningar och annonser skapas
+    pausade efter godkännande. Granska ändringar av budget, målgrupper, placeringar och
+    annonsmaterial innan du godkänner dem. Ett godkänt bildbyte i en befintlig Instagram
+    Reels-karusell kan skickas till Meta förutsatt att annonsen har en separat Reels-variant.
+    Ändringar av material i befintliga annonser kan utlösa ny annonsgranskning hos Meta.
+    När du godkänner en bilduppladdning läggs bilderna i det visade kontots bildbibliotek.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
