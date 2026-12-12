@@ -34,6 +34,7 @@ OPERATION_LABELS = {
     "create": "Skapa pausad",
     "targeting": "Ändra målgrupp eller placeringar",
     "creative": "Byt kreativmaterial",
+    "tracking": "Lägg till webbplatspixel",
 }
 LABELS = {
     **FIELD_LABEL,
@@ -60,6 +61,8 @@ LABELS = {
     "publisher_platforms": "Plattformar",
     "targeting": "Målgrupp och placeringar",
     "creative": "Kreativmaterial",
+    "tracking_specs": "Spårningsinställningar",
+    "fb_pixel": "Webbplatspixel",
     "page_id": "Facebook-sida",
     "link": "Landningssida",
     "start_time": "Starttid",

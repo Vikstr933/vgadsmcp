@@ -77,6 +77,18 @@ för varje annons. Hämta annons-ID:n med `meta_ads_list_ads` vid behov.
 Kontrollen gäller konfigurationen på annonsen. Händelser på webbplatsen,
 konverteringsmätning och annonsuppsättningens optimering kontrolleras separat.
 
+Om pixeln behöver läggas till på en befintlig annons använder Claude
+`meta_ads_preview_add_website_pixel` med exakt annonskonto-ID, annons-ID
+och pixel-ID. Viks behåller tidigare spårningsregler och ber Meta
+förhandsvalidera ändringen på samma annons. Det krävs ett godkännande för
+varje annons. Viks skriver enbart spårningsinställningen och läser sedan
+tillbaka pixeln, övriga spårningsregler och annonsens konfigurerade status.
+Meta kan avvisa uppdatering beroende på hur annonsen skapades.
+
+Ange `website_pixel_id` när en ny pausad webbplatsannons ska ha en explicit
+pixel. Viks förhandsvaliderar då annonsen med pixeln och verifierar den vid
+återläsning efter skapandet.
+
 ## Skapa pausade annonser och redigera befintliga
 
 - Använd `meta_ads_preview_create_campaign`, sedan

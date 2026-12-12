@@ -236,8 +236,16 @@ def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
-    """Preview a new paused Meta ad in an existing ad set. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link."""
+    """Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link."""
     return call(editor.preview_create, account_id, "ad", ad)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_add_website_pixel(
+    account_id: MetaId, ad_id: MetaId, pixel_id: MetaId
+) -> dict:
+    """Preview adding a website pixel to the same Meta ad while preserving its existing tracking rules. Meta must accept validate_only before a separate Viks approval link is issued for each ad. No ad status, budget, or creative is included in the edit. Use check_website_pixels to read back configuration."""
+    return call(editor.preview_add_website_pixel, account_id, ad_id, pixel_id)
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)

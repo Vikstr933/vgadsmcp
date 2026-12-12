@@ -247,6 +247,7 @@ class Ad(Spec):
     ad_set_id: MetaId
     creative_id: MetaId | None = None
     website_creative: WebsiteCreative | None = None
+    website_pixel_id: MetaId | None = None
 
     @model_validator(mode="after")
     def creative_choice(self):

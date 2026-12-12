@@ -10,6 +10,7 @@ from ads_mcp import (
     meta_images,
     meta_reporting as reporting,
     meta_targeting as targeting,
+    meta_tracking as tracking,
 )
 from ads_mcp.write_policy import WriteBlocked
 
@@ -38,9 +39,12 @@ ASSETS = {
 }
 
 
-def scope(conn, level, entity_id):
+def scope(conn, level, entity_id, *, tracking_specs=False):
+    fields = LEVEL_FIELDS[level]
+    if tracking_specs:
+        fields += ",tracking_specs"
     row = reporting.entity(
-        conn, level, entity_id, extra_fields=LEVEL_FIELDS[level]
+        conn, level, entity_id, extra_fields=fields
     )
     if row.get("configured_status") not in {"ACTIVE", "PAUSED"} or not row.get(
         "name"
@@ -224,17 +228,17 @@ def build_ad(conn, account, spec):
             or spec.website_creative.video
         ):
             creatives.validate_only(conn, content)
-    return (
-        {
-            "name": spec.name,
-            "adset_id": spec.ad_set_id,
-            "status": "PAUSED",
-            "creative": content,
-        },
-        "adset",
-        parent,
-        creative,
-    )
+    body = {
+        "name": spec.name,
+        "adset_id": spec.ad_set_id,
+        "status": "PAUSED",
+        "creative": content,
+    }
+    if spec.website_pixel_id:
+        if parent.get("destination_type") not in (None, "WEBSITE"):
+            raise WriteBlocked("En webbplatspixel kräver en annons med webbplatsdestination.")
+        body["tracking_specs"] = [tracking.website_spec(spec.website_pixel_id)]
+    return body, "adset", parent, creative
 
 
 BUILDERS = {"campaign": build_campaign, "adset": build_set, "ad": build_ad}
@@ -337,6 +341,8 @@ def preview_create(owner, account_id, level, spec):
             **video_source,
             "upload_plan_id": video.upload_plan_id,
         }
+    if "tracking_specs" in body:
+        tracking.validate_only(conn, serialize(body))
     return save_plan(settings, owner, change)
 
 
@@ -388,6 +394,24 @@ def preview_creative(owner, account_id, ad_id, spec):
     return save_creative_edit(
         settings, owner, conn, account, row, current, before, after
     )
+
+
+def preview_add_website_pixel(owner, account_id, ad_id, pixel_id):
+    from ads_mcp.meta_workflow import save_plan
+
+    settings, conn, account = context(owner, account_id)
+    row = scope(conn, "ad", ad_id, tracking_specs=True)
+    existing = row.get("tracking_specs")
+    after = {"tracking_specs": tracking.add_pixel(existing, pixel_id)}
+    tracking.validate_only(conn, serialize(after), ad_id=ad_id)
+    change = base_change(conn, account, "ad", "tracking", row["name"], row)
+    change.update({
+        "baseline": row,
+        "before": {"tracking_specs": existing},
+        "after": after,
+        "images": [],
+    })
+    return save_plan(settings, owner, change)
 
 
 def save_creative_edit(
@@ -523,7 +547,10 @@ def recheck(conn, change, *, owner=None):
     baseline = change["baseline"]
     if baseline:
         level = change.get("parent_level") or change["level"]
-        if scope(conn, level, str(baseline["id"])) != baseline:
+        if scope(
+            conn, level, str(baseline["id"]),
+            tracking_specs=change["operation"] == "tracking",
+        ) != baseline:
             raise WriteBlocked(
                 "Objektet eller dess överordnade annonsenhet har ändrats. Skapa ett nytt förslag."
             )
@@ -563,6 +590,13 @@ def apply(conn, change, send, record):
             data=serialize(
                 {"targeting": change["after"], **change.get("disclosure", {})}
             ),
+        )
+        response_success(response)
+    elif op == "tracking":
+        response = send(
+            "update_tracking",
+            object_id=str(change["object"]["id"]),
+            data=serialize(change["after"]),
         )
         response_success(response)
     else:
@@ -618,9 +652,10 @@ def verify(conn, change, progress):
             {},
             [creatives.field_difference("created_object_id", "Bekräftat Meta-ID", None)],
         )
-    row = reporting.entity(
-        conn, level, entity_id, extra_fields=LEVEL_FIELDS[level]
-    )
+    fields = LEVEL_FIELDS[level]
+    if "tracking_specs" in body:
+        fields += ",tracking_specs"
+    row = reporting.entity(conn, level, entity_id, extra_fields=fields)
     expected_status = (
         "PAUSED" if op == "create" else change["baseline"]["configured_status"]
     )
@@ -631,6 +666,10 @@ def verify(conn, change, progress):
     )
     if op == "create":
         differences.extend(created_object_differences(conn, row, body))
+    elif op == "tracking":
+        differences.extend(
+            tracking.differences(row.get("tracking_specs"), body["tracking_specs"])
+        )
     elif op == "targeting":
         differences.extend(
             targeting.differences(row.get("targeting"), body, change["before"])
@@ -706,6 +745,8 @@ def created_object_differences(conn, row, body):
         )
     if "creative" in body:
         yield from creative_differences(conn, row, body["creative"])
+    if "tracking_specs" in body:
+        yield from tracking.differences(row.get("tracking_specs"), body["tracking_specs"])
 
 
 def creative_differences(conn, row, expected, material=None):

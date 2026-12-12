@@ -214,6 +214,7 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
         "preview_create_ad",
         "preview_edit_ad_set_targeting",
         "preview_edit_ad_creative",
+        "preview_add_website_pixel",
     ):
         assert not tools["meta_ads_" + tool].annotations.read_only_hint
     assert "status" not in meta_ad_specs.Campaign.model_fields
@@ -611,7 +612,8 @@ def editor_meta(meta, monkeypatch):
             )
         meta.calls.append((method, edge, object_id, params, data))
         if data.get("execution_options") == '["validate_only"]':
-            assert edge == "/adcreatives" and meta.store.locked is None
+            assert meta.store.locked is None
+            assert edge in {"/adcreatives", "/ads"} or object_id == AD
             return {"success": True}
         current = meta.store.records[meta.store.locked]["progress"]
         assert current["mutation_attempted"]
@@ -666,6 +668,114 @@ def approve(editor_meta, proposal):
     editor_meta.store.transition(
         proposal["plan_id"], "pending_approval", "approved", owner=OWNER
     )
+
+
+PIXEL = "334261564656219"
+
+
+@pytest.mark.parametrize("existing", [
+    [],
+    [{"action.type": "link_click", "post": "1234"}],
+])
+def test_add_website_pixel_to_existing_ad_after_approval(editor_meta, existing):
+    row = editor_meta.objects[AD]
+    row["tracking_specs"] = existing
+    before = deepcopy(row)
+    proposal = meta_ad_editor.preview_add_website_pixel(OWNER, ACCOUNT, AD, PIXEL)
+    assert str(PIXEL) in meta_approval.render_review(
+        editor_meta.store.get(proposal["plan_id"])["change"]
+    )
+    expected = [*existing, {"action.type": ["offsite_conversion"], "fb_pixel": [PIXEL]}]
+    [validation] = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert validation[1:3] == ("", AD)
+    assert validation[4]["execution_options"] == '["validate_only"]'
+    assert json.loads(validation[4]["tracking_specs"]) == expected
+
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert row == before
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified" and result["entity_id"] == AD
+    assert row == {**before, "tracking_specs": expected}
+    posts = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert len(posts) == 2 and posts[-1][2] == AD
+    assert set(posts[-1][4]) == {"tracking_specs"}
+
+
+def test_pixel_preflight_rejection_creates_no_plan(editor_meta, monkeypatch):
+    editor_meta.objects[AD]["tracking_specs"] = []
+    graph = meta_images.graph
+
+    def reject(conn, method, edge="", *, params=None, object_id=None, data=None):
+        if method == "POST":
+            assert object_id == AD and data["execution_options"] == '["validate_only"]'
+            raise meta_images.MetaRejected("Meta avvisade uppdateringen.", code=100)
+        return graph(conn, method, edge, params=params, object_id=object_id, data=data)
+
+    monkeypatch.setattr(meta_images, "graph", reject)
+    with pytest.raises(WriteBlocked, match="avvisade"):
+        meta_ad_editor.preview_add_website_pixel(OWNER, ACCOUNT, AD, PIXEL)
+    assert not editor_meta.store.records
+    assert editor_meta.objects[AD]["tracking_specs"] == []
+
+
+def test_tracking_drift_blocks_approved_pixel_change(editor_meta):
+    row = editor_meta.objects[AD]
+    row["tracking_specs"] = []
+    proposal = meta_ad_editor.preview_add_website_pixel(OWNER, ACCOUNT, AD, PIXEL)
+    approve(editor_meta, proposal)
+    row["tracking_specs"] = [{"action.type": "link_click", "post": "1234"}]
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "failed"
+    [validation] = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert validation[4]["execution_options"] == '["validate_only"]'
+
+
+def test_tracking_needs_pixel_readback_and_reconciles_without_replaying(editor_meta, monkeypatch):
+    row = editor_meta.objects[AD]
+    row["tracking_specs"] = []
+    proposal = meta_ad_editor.preview_add_website_pixel(OWNER, ACCOUNT, AD, PIXEL)
+    approve(editor_meta, proposal)
+    graph = meta_images.graph
+
+    def delay(conn, method, edge="", *, params=None, object_id=None, data=None):
+        response = graph(conn, method, edge, params=params, object_id=object_id, data=data)
+        if method == "POST":
+            row["tracking_specs"] = []
+        return response
+
+    monkeypatch.setattr(meta_images, "graph", delay)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "unknown"
+    assert result["verification_differences"] == [{
+        "field": "tracking_specs.fb_pixel", "expected": [PIXEL], "actual": [],
+    }]
+    row["tracking_specs"] = [{"action.type": "offsite_conversion", "fb_pixel": PIXEL}]
+    result = meta_workflow.reconcile(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified" and result["reconciled"]
+    assert sum(call[0] == "POST" for call in editor_meta.calls) == 2
+
+
+def test_create_paused_ad_with_explicit_pixel(editor_meta):
+    ad = meta_ad_specs.Ad(
+        name="Ny annons med webbplatspixel",
+        ad_set_id=SET,
+        creative_id="555",
+        website_pixel_id=PIXEL,
+    )
+    proposal = meta_ad_editor.preview_create(OWNER, ACCOUNT, "ad", ad)
+    [validation] = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert validation[1] == "/ads"
+    assert validation[4]["status"] == "PAUSED"
+    assert validation[4]["execution_options"] == '["validate_only"]'
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified" and result["configured_status"] == "PAUSED"
+    report = meta_reporting.check_website_pixels(
+        OWNER, ACCOUNT, [result["entity_id"]], PIXEL
+    )
+    assert report["items"][0]["status"] == "match"
 
 
 def test_creates_full_hierarchy_paused_only_after_each_approval(editor_meta):

@@ -4212,6 +4212,47 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview adding a website pixel to the same Meta ad while preserving its existing tracking rules. Meta must accept validate_only before a separate Viks approval link is issued for each ad. No ad status, budget, or creative is included in the edit. Use check_website_pixels to read back configuration.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "pixel_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id",
+          "pixel_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_add_website_pixel",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Add Website Pixel"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Propose an absolute change to an existing Meta campaign or ad set budget. Use the existing daily or lifetime period and a major-unit decimal string, e.g. '800.00' in SEK. Show the before/after amounts and approval URL. Preview reads Meta and does not change it.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4274,7 +4315,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview a new paused Meta ad in an existing ad set. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link.",
+      "description": "Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4500,6 +4541,18 @@
                       "call_to_action"
                     ],
                     "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "website_pixel_id": {
+                "anyOf": [
+                  {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
                   },
                   {
                     "type": "null"
