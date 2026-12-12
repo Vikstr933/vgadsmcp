@@ -4,10 +4,12 @@ Anslut ditt eget Meta-konto under **Min översikt → Meta Ads → Anslut Meta**
 Använd samma Viks-konto i webbläsaren och i Claude. Claude använder
 `meta_images_list_accounts` för att hitta rätt annonskonto och kör sedan
 `meta_images_prepare_upload` med kontots numeriska ID.
-Välj upp till tio JPG- eller PNG-bilder i kortet i Claude, från datorn eller en
-synkad mapp. Granska annonskontot, skriv Godkänn och skicka. Klienter som saknar
-stöd för kort kan öppna den personliga länken i webbläsaren. Högsta filstorlek
-är 5 MiB per fil, 16 megapixel och 20 MiB totalt.
+Välj eller dra upp till tio JPG- eller PNG-bilder till kortet i Claude. Du kan
+lägga till fler filer, granska miniatyrerna och byta ut eller ta bort enskilda
+bilder. Granska annonskontot och skriv **Godkänn** för att skicka. Om du ändrar
+urvalet behöver du skriva **Godkänn** igen. Klienter som saknar stöd för kort
+kan öppna den personliga länken i webbläsaren. Högsta filstorlek är 5 MiB och
+16 megapixel per fil samt 20 MiB totalt.
 
 Kortet ber Claude läsa `meta_images_upload_status` med förslags-ID:t. Verktyget returnerar
 bildens filnamn, mått och `image_hash` när Meta har bekräftat uppladdningen. Vid

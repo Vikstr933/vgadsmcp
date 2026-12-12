@@ -12,9 +12,31 @@ from httpx import ASGITransport, AsyncClient
 
 from ads_mcp import google_grant, gtm_drafts, runtime
 from ads_mcp.gtm_review_card import REVIEW_URI
+from ads_mcp.meta_image_card import UPLOAD_URI
 from ads_mcp.server import mcp
 from ads_mcp.tools import gtm, status
 from ads_mcp.write_policy import digest
+
+
+@pytest.mark.anyio
+async def test_meta_image_upload_tool_serves_the_in_chat_picker():
+    async with Client(mcp) as client:
+        upload = next(
+            tool for tool in await client.list_tools()
+            if tool.name == "meta_images_prepare_upload"
+        )
+        resource = next(
+            item for item in await client.list_resources()
+            if str(item.uri) == UPLOAD_URI
+        )
+        html = (await client.read_resource(UPLOAD_URI))[0]
+
+    assert upload.meta["ui"]["resourceUri"] == UPLOAD_URI
+    assert html.mime_type == "text/html;profile=mcp-app"
+    [base_url] = resource.meta["ui"]["csp"]["connectDomains"]
+    assert f'const endpoint = "{base_url}/meta/images/app-upload";' in html.text
+    assert 'id="replacement"' in html.text
+    assert "__VIKS_UPLOAD_ENDPOINT__" not in html.text
 
 
 @pytest.mark.anyio

@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Ladda upp bilder till Meta</title>
+<style>
+:root {
+  color-scheme: light;
+  --canvas: #f8f9f4;
+  --surface: #fff;
+  --tint: #eef4ea;
+  --line: #d7e2d9;
+  --ink: #17352e;
+  --muted: #50685f;
+  --accent: #17523d;
+  --lime: #d1ed81;
+  --focus: #50791e;
+  --on-accent: #fff;
+  --danger: #8c3029;
+  --danger-bg: #fcefeb;
+  font: 14px/1.45 var(--font-sans, system-ui), sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #14251f;
+    --surface: #1b3028;
+    --tint: #233d32;
+    --line: #3a5549;
+    --ink: #e9f4eb;
+    --muted: #b3c9bc;
+    --accent: #d1ed81;
+    --focus: #d1ed81;
+    --on-accent: #172e26;
+    --danger: #ffb5a8;
+    --danger-bg: #4a2a27;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #14251f;
+  --surface: #1b3028;
+  --tint: #233d32;
+  --line: #3a5549;
+  --ink: #e9f4eb;
+  --muted: #b3c9bc;
+  --accent: #d1ed81;
+  --focus: #d1ed81;
+  --on-accent: #172e26;
+  --danger: #ffb5a8;
+  --danger-bg: #4a2a27;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--ink); background: transparent; }
+p, h1, h2 { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--canvas);
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: clamp(14px, 3.5vw, 22px);
+  color: #f3f8ee;
+  background: linear-gradient(110deg, #17352e, #215244);
+}
+.mark {
+  display: grid;
+  flex: 0 0 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--lime);
+  color: #17352e;
+  font-size: 19px;
+  font-weight: 850;
+}
+.brand { margin-bottom: 2px; color: #c6d9cd; font-size: 12px; font-weight: 650; }
+h1 { font-size: clamp(18px, 4vw, 23px); letter-spacing: -.025em; line-height: 1.15; }
+.content { padding: clamp(12px, 3.5vw, 22px); }
+fieldset { padding: 0; min-width: 0; border: 0; margin: 0; }
+.account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.account-label { color: var(--muted); font-size: 12px; }
+.account-name { grid-column: 1; font-weight: 700; overflow-wrap: anywhere; }
+.account-id {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 13px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--tint);
+}
+.dropzone[data-over="true"] { border-color: var(--focus); }
+.drop-hint { color: var(--muted); font-size: 12px; }
+.drop-hint strong { color: var(--ink); font-size: 14px; }
+.button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.button:not(:disabled):hover { filter: brightness(1.12); }
+.button.secondary {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--line);
+}
+.button:disabled { opacity: .63; }
+.files { margin-top: 15px; }
+.files-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+h2 { font-size: 14px; }
+.file-total { color: var(--muted); font-size: 12px; }
+.file-list, .receipts { list-style: none; padding: 0; margin: 7px 0 0; }
+.file-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  max-height: 17rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+}
+.file-row + .file-row { border-top: 1px solid var(--line); }
+.thumbnail {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+.thumbnail canvas { display: block; width: 100%; height: 100%; }
+.file-name { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+.file-detail { color: var(--muted); font-size: 12px; }
+.file-actions { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.text-button {
+  min-height: 33px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 680;
+}
+.text-button:not(:disabled):hover { background: var(--tint); text-decoration: underline; }
+.confirmation {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.confirmation label { display: grid; flex: 1 1 13rem; min-width: 0; gap: 5px; font-size: 12px; }
+input[type="text"] {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
+.feedback {
+  margin-bottom: 12px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.feedback:empty { display: none; }
+.feedback[data-kind="error"] { background: var(--danger-bg); color: var(--danger); }
+.file-error { margin: 8px 0 0; }
+.receipts { overflow-wrap: anywhere; }
+.receipts li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 380px) {
+  .account { grid-template-columns: 1fr; }
+  .account-id { grid-column: 1; grid-row: auto; }
+  .file-row { grid-template-columns: auto minmax(0, 1fr); }
+  .file-actions { grid-column: 2; }
+  .confirmation .button { width: 100%; }
+}
+</style>
+</head>
+<body>
+<main class="card">
+  <header class="header">
+    <span class="mark" aria-hidden="true">V</span>
+    <div><p class="brand">Viks Annonsverktyg</p><h1>Ladda upp bilder till Meta</h1></div>
+  </header>
+  <div class="content">
+    <p id="status" class="feedback" role="status">Kontrollerar annonskontot.</p>
+    <form id="approval" hidden>
+      <fieldset id="controls" aria-label="Uppladdning till Meta">
+        <div class="account">
+          <p class="account-label">Meta-annonskonto</p>
+          <p class="account-name" id="account-name"></p>
+          <p class="account-id" id="account-id"></p>
+        </div>
+        <div class="dropzone" id="dropzone">
+          <p class="drop-hint"><strong>Dra bilder hit eller välj filer</strong><br>
+            JPG eller PNG · max 10 bilder, 5 MiB per fil och 20 MiB totalt</p>
+          <button type="button" class="button secondary" id="add-files">Lägg till bilder</button>
+          <input id="images" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>
+          <input id="replacement" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>
+        </div>
+        <p id="file-error" class="feedback file-error" data-kind="error" role="alert"></p>
+        <section id="files" class="files" aria-labelledby="file-heading" hidden>
+          <div class="files-header">
+            <h2 id="file-heading">Valda bilder</h2>
+            <p class="file-total" id="file-total" role="status"></p>
+          </div>
+          <ul id="selection" class="file-list" aria-labelledby="file-heading"></ul>
+        </section>
+        <div class="confirmation">
+          <label for="confirmation">
+            <span>Skriv <strong>Godkänn</strong> för att skicka filerna till kontots bildbibliotek.</span>
+            <input id="confirmation" type="text" autocomplete="off" spellcheck="false" maxlength="24" disabled>
+          </label>
+          <button class="button" id="submit" disabled>Godkänn och ladda upp</button>
+        </div>
+      </fieldset>
+    </form>
+    <section id="results" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading">Bekräftade bilder</h2>
+      <ul id="receipts" class="receipts"></ul>
+    </section>
+  </div>
+</main>
+<script>
+const endpoint = __VIKS_UPLOAD_ENDPOINT__;
+const byteLimit = 5 * 1024 * 1024;
+const batchLimit = 20 * 1024 * 1024;
+const maxFiles = 10;
+const accountName = document.getElementById("account-name");
+const accountId = document.getElementById("account-id");
+const confirmation = document.getElementById("confirmation");
+const form = document.getElementById("approval");
+const controls = document.getElementById("controls");
+const images = document.getElementById("images");
+const replacement = document.getElementById("replacement");
+const addFiles = document.getElementById("add-files");
+const dropzone = document.getElementById("dropzone");
+const fileError = document.getElementById("file-error");
+const filesSection = document.getElementById("files");
+const fileTotal = document.getElementById("file-total");
+const results = document.getElementById("results");
+const receipts = document.getElementById("receipts");
+const selection = document.getElementById("selection");
+const status = document.getElementById("status");
+const submit = document.getElementById("submit");
+const sizeText = new Intl.NumberFormat("sv-SE", {maximumFractionDigits: 1});
+let plan = null;
+let working = false;
+let selected = [];
+let replacing = null;
+let sequence = 0;
+let lastHeight = 0;
+let thumbnailQueue = Promise.resolve();
+const pending = new Map();
+
+function send(message) {
+  window.parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+}
+
+function request(method, params) {
+  const id = ++sequence;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error("Claude svarade inte."));
+    }, 12000);
+    pending.set(id, response => {
+      clearTimeout(timer);
+      if (response.error) reject(new Error("Claude kunde inte slutföra anropet."));
+      else resolve(response.result);
+    });
+    send({id, method, params});
+  });
+}
+
+function resultData(result) {
+  if (result?.structuredContent) return result.structuredContent;
+  try { return JSON.parse(result?.content?.find(item => item.type === "text")?.text); }
+  catch { return null; }
+}
+
+function showStatus(message, kind = "") {
+  status.dataset.kind = kind;
+  status.textContent = message;
+}
+
+function applyTheme(context) {
+  if (context?.theme === "light" || context?.theme === "dark") {
+    document.documentElement.dataset.theme = context.theme;
+  }
+}
+
+function showPlan(result) {
+  if (plan) return;
+  const value = resultData(result);
+  if (result?.isError || value?.status !== "pending_approval" ||
+      !/^[a-f0-9]{32}$/.test(value.plan_id) || !/^[1-9][0-9]{0,24}$/.test(value.account?.id)) {
+    showStatus("Uppladdningen kunde inte förberedas. Läs verktygssvaret i chatten.", "error");
+    return;
+  }
+  plan = {id: value.plan_id, accountId: value.account.id};
+  accountName.textContent = value.account.name;
+  accountId.textContent = plan.accountId;
+  form.hidden = false;
+  showStatus("");
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return sizeText.format(bytes) + " byte";
+  if (bytes < 1024 * 1024) return sizeText.format(bytes / 1024) + " KiB";
+  return sizeText.format(bytes / (1024 * 1024)) + " MiB";
+}
+
+function totalBytes(files) {
+  return files.reduce((total, file) => total + file.size, 0);
+}
+
+function duplicateKey(file) {
+  return JSON.stringify([file.name, file.size, file.lastModified]);
+}
+
+function validateSelection(files) {
+  if (files.length > maxFiles) return "Du kan välja högst 10 bilder åt gången.";
+  if (totalBytes(files) > batchLimit) return "Bilderna får väga högst 20 MiB totalt.";
+  for (const file of files) {
+    if (!/\.(jpe?g|png)$/i.test(file.name) || (file.type && !["image/jpeg", "image/png"].includes(file.type))) {
+      return "Välj bilder i JPG- eller PNG-format.";
+    }
+    if (!file.size || file.size > byteLimit) return "Varje bild måste väga mellan 1 byte och 5 MiB.";
+  }
+  return "";
+}
+
+function addThumbnail(container, file) {
+  container.textContent = /\.png$/i.test(file.name) ? "PNG" : "JPG";
+  thumbnailQueue = thumbnailQueue.then(async () => {
+    if (!container.isConnected || typeof createImageBitmap !== "function") return;
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        if (!container.isConnected) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 80;
+        const scale = 80 / Math.min(bitmap.width, bitmap.height);
+        const width = bitmap.width * scale;
+        const height = bitmap.height * scale;
+        canvas.getContext("2d").drawImage(bitmap, (80 - width) / 2, (80 - height) / 2, width, height);
+        container.replaceChildren(canvas);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      // The filename and format still identify the file when preview decoding fails.
+    }
+  });
+}
+
+function action(label, filename, handler) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "text-button";
+  button.textContent = label;
+  button.setAttribute("aria-label", label + " " + filename);
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function renderSelection() {
+  selection.replaceChildren();
+  filesSection.hidden = !selected.length;
+  fileTotal.textContent = selected.length + " av 10 · " + formatSize(totalBytes(selected));
+  for (const [index, file] of selected.entries()) {
+    const row = document.createElement("li");
+    row.className = "file-row";
+    const thumbnail = document.createElement("span");
+    thumbnail.setAttribute("aria-hidden", "true");
+    thumbnail.className = "thumbnail";
+    const info = document.createElement("div");
+    const name = document.createElement("p");
+    name.className = "file-name";
+    name.textContent = file.name;
+    const detail = document.createElement("p");
+    detail.className = "file-detail";
+    detail.textContent = formatSize(file.size);
+    info.append(name, detail);
+    const actions = document.createElement("div");
+    actions.className = "file-actions";
+    actions.append(
+      action("Byt", file.name, () => {
+        replacing = index;
+        replacement.click();
+      }),
+      action("Ta bort", file.name, () => {
+        updateSelection(selected.filter((_, position) => position !== index));
+        focusFile(index, 1);
+      }),
+    );
+    row.append(thumbnail, info, actions);
+    selection.append(row);
+    addThumbnail(thumbnail, file);
+  }
+  updateSubmit();
+}
+
+function focusFile(index, button) {
+  const row = selection.children[Math.min(index, selected.length - 1)];
+  (row?.querySelectorAll("button")[button] || addFiles).focus();
+}
+
+function updateSubmit() {
+  confirmation.disabled = !selected.length;
+  submit.disabled = working || !selected.length ||
+    confirmation.value.trim().toLocaleLowerCase("sv") !== "godkänn";
+}
+
+function updateSelection(next) {
+  if (working) return false;
+  fileError.textContent = validateSelection(next);
+  if (fileError.textContent) return false;
+  selected = next;
+  replacing = null;
+  confirmation.value = "";
+  renderSelection();
+  return true;
+}
+
+function appendFiles(files) {
+  if (working || !files.length) return;
+  const keys = new Set(selected.map(duplicateKey));
+  const additions = [];
+  for (const file of files) {
+    const key = duplicateKey(file);
+    if (!keys.has(key)) {
+      keys.add(key);
+      additions.push(file);
+    }
+  }
+  if (!additions.length) {
+    fileError.textContent = "Filerna finns redan i listan.";
+    return;
+  }
+  updateSelection([...selected, ...additions]);
+}
+
+addFiles.addEventListener("click", () => images.click());
+images.addEventListener("change", () => {
+  appendFiles(Array.from(images.files));
+  images.value = "";
+});
+replacement.addEventListener("change", () => {
+  const file = replacement.files[0];
+  const index = replacing;
+  replacement.value = "";
+  replacing = null;
+  if (!file || working || !selected[index]) return;
+  if (selected.some((item, position) => position !== index && duplicateKey(item) === duplicateKey(file))) {
+    fileError.textContent = "Bilden finns redan på en annan rad.";
+    return;
+  }
+  const next = [...selected];
+  next[index] = file;
+  if (updateSelection(next)) focusFile(index, 0);
+});
+replacement.addEventListener("cancel", () => { replacing = null; });
+confirmation.addEventListener("input", updateSubmit);
+
+function fileDrag(event) {
+  return event.dataTransfer?.types.includes("Files");
+}
+document.addEventListener("dragover", event => {
+  if (fileDrag(event)) event.preventDefault();
+});
+document.addEventListener("drop", event => {
+  if (fileDrag(event)) event.preventDefault();
+});
+dropzone.addEventListener("dragover", event => {
+  if (!fileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = working ? "none" : "copy";
+  if (!working) dropzone.dataset.over = "true";
+});
+dropzone.addEventListener("dragleave", event => {
+  if (!event.relatedTarget || !dropzone.contains(event.relatedTarget)) delete dropzone.dataset.over;
+});
+dropzone.addEventListener("drop", event => {
+  if (!fileDrag(event)) return;
+  event.preventDefault();
+  delete dropzone.dataset.over;
+  appendFiles(Array.from(event.dataTransfer.files));
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!event.isTrusted || !plan || working || submit.disabled) return;
+  const files = [...selected];
+  const confirm = confirmation.value;
+  const error = validateSelection(files);
+  if (error || !files.length || confirm.trim().toLocaleLowerCase("sv") !== "godkänn") {
+    fileError.textContent = error || "Välj bilder och skriv Godkänn.";
+    return;
+  }
+  working = true;
+  controls.disabled = true;
+  updateSubmit();
+  fileError.textContent = "";
+  showStatus("Skickar bilderna till Meta. Låt kortet vara öppet.");
+  let submitted = false;
+  try {
+    const proof = await request("tools/call", {
+      name: "meta_images_app_ticket", arguments: {plan_id: plan.id}
+    });
+    const token = resultData(proof)?.upload_token;
+    if (proof?.isError || !/^[a-f0-9]{64}$/.test(token || "")) throw new Error("Ingen uppladdningsbiljett.");
+    const body = new FormData();
+    body.append("confirm", confirm);
+    for (const file of files) body.append("images", file, file.name);
+    submitted = true;
+    const response = await fetch(endpoint + "/" + plan.id, {
+      method: "POST", body, credentials: "omit", redirect: "error",
+      headers: {Authorization: "Bearer " + token}
+    });
+    const result = await response.json();
+    const uploaded = Array.isArray(result.uploaded) ? result.uploaded : [];
+    for (const item of uploaded) {
+      const row = document.createElement("li");
+      row.textContent = item.filename;
+      receipts.append(row);
+    }
+    results.hidden = !uploaded.length;
+    const count = uploaded.length;
+    const received = count === 1 ? "1 bild bekräftad av Meta." : count + " bilder bekräftade av Meta.";
+    const detail = typeof result.message === "string" ? result.message : "";
+    showStatus(response.ok ? received + (detail ? " " + detail : "") :
+      (detail || "Meta kunde inte bekräfta uppladdningen."), response.ok && count ? "" : "error");
+  } catch {
+    showStatus(submitted ? "Kontrollera uppladdningens status innan du försöker igen." :
+      "Claude kunde inte öppna uppladdningen. Försök igen eller be om en ny uppladdning i chatten.", "error");
+  }
+  if (!submitted) {
+    working = false;
+    controls.disabled = false;
+    updateSubmit();
+    return;
+  }
+  form.hidden = true;
+  selected = [];
+  selection.replaceChildren();
+  try {
+    await request("ui/message", {role: "user", content: [{type: "text",
+      text: "Läs Viks uppladdningsstatus för " + plan.id + " och visa vilka bilder Meta bekräftade."}]});
+  } catch {
+    status.textContent += " Be Claude läsa uppladdning " + plan.id + ".";
+  }
+});
+
+window.addEventListener("message", event => {
+  const message = event.data;
+  if (event.source !== window.parent || message?.jsonrpc !== "2.0") return;
+  if (!message.method && pending.has(message.id)) {
+    const resolve = pending.get(message.id);
+    pending.delete(message.id);
+    resolve(message);
+  } else if (message.method === "ui/notifications/tool-result") {
+    showPlan(message.params);
+  } else if (message.method === "ui/notifications/host-context-changed") {
+    applyTheme(message.params);
+  } else if (message.method === "ui/resource-teardown" || message.method === "ping") {
+    send({id: message.id, result: {}});
+  }
+});
+
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: {name: "Viks Meta-bilder", version: "1.1.0"},
+  appCapabilities: {availableDisplayModes: ["inline"]}
+}).then(result => {
+  applyTheme(result?.hostContext);
+  send({method: "ui/notifications/initialized"});
+  new ResizeObserver(() => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    if (height === lastHeight) return;
+    lastHeight = height;
+    send({method: "ui/notifications/size-changed", params: {
+      width: document.documentElement.clientWidth, height
+    }});
+  }).observe(document.body);
+}).catch(() => { showStatus("Claude kunde inte visa uppladdningskortet.", "error"); });
+</script>
+</body>
+</html>
