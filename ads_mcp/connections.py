@@ -76,6 +76,7 @@ def page(
     google_site_verification=None,
     meta_login=False,
     product_folder=False,
+    admin=False,
 ):
     navigation = (
         '<a href="/mitt-konto">Min översikt</a>'
@@ -102,11 +103,13 @@ def page(
         '<link rel="stylesheet" href="/produktmapp.css"><script src="/produktmapp.js" defer></script>'
         if product_folder else ""
     )
+    admin_styles = '<link rel="stylesheet" href="/admin.css">' if admin else ""
     return HTMLResponse(
         '<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)} · Viks Annonsverktyg</title>"
         '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal.css"><script src="/portal.js" defer></script>'
         + folder_assets
+        + admin_styles
         + verification
         + '</head><body><a class="skip" href="#main">Hoppa till innehåll</a>'
         '<header><div class="shell top"><a class="brand" href="/">'

@@ -8,7 +8,15 @@ from fastmcp.exceptions import ToolError
 from google.cloud import firestore
 from starlette.testclient import TestClient
 
-from ads_mcp import admin_portal, admin_state, connections, runtime
+from ads_mcp import (
+    activity,
+    admin_layout,
+    admin_portal,
+    admin_state,
+    connections,
+    membership,
+    runtime,
+)
 from ads_mcp.write_policy import WriteBlocked
 
 OWNER = "a" * 64
@@ -216,6 +224,14 @@ def test_admin_pages_check_identity_and_require_valid_post_proof(monkeypatch):
     monkeypatch.setattr(admin_state, "observe_catalog", lambda _: {})
     monkeypatch.setattr(admin_state, "change_tool", lambda *args: changes.append(args))
     monkeypatch.setattr(admin_state, "change_role", lambda *args: changes.append(args))
+    monkeypatch.setattr(membership, "application_list", lambda: [])
+    monkeypatch.setattr(
+        activity,
+        "activity_summary",
+        lambda *_: [
+            {"calls": 2, "days": 1, "last": "2026-12-12", "products": {"meta": 2}}
+        ],
+    )
     monkeypatch.setattr(
         admin_state,
         "lookup_run",
@@ -280,14 +296,27 @@ def test_admin_pages_check_identity_and_require_valid_post_proof(monkeypatch):
             assert client.get(path).status_code == 403
         access = ADMIN
         client.cookies.set(connections.SESSION, "s" * 43)
+        member_listing = client.get(admin_portal.ACCESS)
+        assert (
+            f'href="{admin_layout.MEMBERS}?medlem={MEMBER["owner"]}"'
+            in member_listing.text
+        )
 
         assert (
             "attach_creative"
             in client.get(admin_portal.SUPPORT, params={"id": "1" * 32}).text
         )
-        assert (
-            "Behöver förnyas"
-            in client.get(admin_portal.ACCESS, params={"medlem": MEMBER["owner"]}).text
+        member_view = client.get(
+            admin_portal.ACCESS, params={"medlem": MEMBER["owner"]}
+        )
+        assert all(
+            label in member_view.text
+            for label in (
+                "Behöver förnyas",
+                "Anrop per produkt",
+                "2 anrop totalt",
+                "Pilotroll",
+            )
         )
         assert ADMIN["email"] in client.get(admin_portal.AUDIT).text
         cases = [
@@ -302,6 +331,9 @@ def test_admin_pages_check_identity_and_require_valid_post_proof(monkeypatch):
         for path, query, target, previous in cases:
             response = client.get(path, params=query)
             assert response.status_code == 200
+            assert 'class="admin-navigation"' in response.text
+            assert f'href="{admin_layout.MEMBERS}"' in response.text
+            assert 'href="/admin.css"' in response.text
             token = re.search(r'name="proof" value="([a-f0-9]{64})"', response.text)[1]
             fields = {
                 "target": target,

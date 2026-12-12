@@ -2,7 +2,7 @@
 
 import html
 import re
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
@@ -10,13 +10,14 @@ from fastmcp.server.middleware import Middleware
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse
 
+from ads_mcp import admin_layout
 from ads_mcp.activity import is_admin
 from ads_mcp.linkedin_auth import config, connection_store
 from ads_mcp.write_policy import WriteBlocked, digest
 
 ACCOUNT = "/mitt-konto"
-ADMIN = "/admin/medlemmar"
-ADMIN_HOME = "/admin"
+ADMIN = admin_layout.MEMBERS
+ADMIN_HOME = admin_layout.HOME
 MEMBERS = "/admin/medlemslista"
 
 STATUS_LABELS = {
@@ -187,24 +188,20 @@ async def membership_page(request):
     )
 
     admin = request.url.path == ADMIN
-    title = "Medlemsansökningar" if admin else "Min översikt"
+    title = "Medlemmar" if admin else "Min översikt"
+    user = None
     try:
         user = await run_in_threadpool(session, request)
-        if (
-            not user
-            or user.get("email_verified") is not True
-            or "hd" not in user
-        ):
+        if not user or user.get("email_verified") is not True or "hd" not in user:
             return page(
                 "<p>Logga in med Google för att öppna eller skapa ditt Viks-konto.</p>"
                 f'<a class="btn" href="/anslutningar/google?till={ADMIN if admin else ACCOUNT}">Fortsätt med Google</a>',
                 title=title,
             )
         if admin and not is_admin(user):
-            return page(
-                "Ditt konto saknar administratörsbehörighet.", 403, title=title
-            )
-        state = await run_in_threadpool(member_state, user, signup=True)
+            return page("Ditt konto saknar administratörsbehörighet.", 403, title=title)
+        if not admin:
+            state = await run_in_threadpool(member_state, user, signup=True)
         if request.method == "POST":
             fields = await posted(request)
             if admin:
@@ -230,18 +227,9 @@ async def membership_page(request):
                 raise WriteBlocked("Ogiltig begäran.")
             return RedirectResponse(request.url.path, 303, headers=HEAD)
         if admin:
-            rows = await run_in_threadpool(application_list)
-            content = "".join(
-                f'<section><strong>{html.escape(email)}</strong><form method="post"><input type="hidden" name="id" value="{uid}">'
-                '<button name="decision" value="active">Godkänn ansökan</button> <button name="decision" value="declined">Avslå</button></form></section>'
-                for email, uid in rows
-            )
-            return page(
-                (content or "<p>Inga väntande ansökningar.</p>")
-                + '<p><a href="/admin">Till adminöversikten</a></p>',
-                title=title,
-                user=user,
-            )
+            from ads_mcp.admin_portal import member_workspace
+
+            return await member_workspace(request, user)
         content = {
             "active": "",
             "registered": '<p>Ditt konto är skapat. Ansök om åtkomst till annonsverktygen.</p><form method="post"><button name="request" value="yes">Ansök om åtkomst</button></form>',
@@ -249,9 +237,7 @@ async def membership_page(request):
             "declined": "<p>Din ansökan om åtkomst har avslagits.</p>",
         }[state]
         overview = (
-            '<div class="identity"><strong>'
-            + html.escape(user["email"])
-            + "</strong>"
+            '<div class="identity"><strong>' + html.escape(user["email"]) + "</strong>"
             f'<span class="badge">{STATUS_LABELS[state]}</span></div>' + content
         )
         if state == "active":
@@ -265,32 +251,24 @@ async def membership_page(request):
             product_folder=state == "active",
         )
     except WriteBlocked as exc:
+        if admin and user and is_admin(user):
+            return admin_layout.view(
+                ADMIN, title, f"<p>{html.escape(str(exc))}</p>", user, 403
+            )
         return page(html.escape(str(exc)), 403, title=title)
     except Exception:
+        if admin and is_admin(user):
+            return admin_layout.view(
+                ADMIN, title, "<p>Medlemmarna kunde inte hämtas just nu.</p>", user, 503
+            )
         return page("Medlemskapet kunde inte hämtas just nu.", 503, title=title)
 
 
-def member_list(after):
-    from ads_mcp.connections import crypto
-
-    ref = collection()
-    query = ref.order_by("__name__")
-    if after:
-        query = query.start_after({"__name__": ref.document(after)})
-    docs = list(query.limit(51).stream())
-    rows = []
-    for doc in docs[:50]:
-        data = doc.to_dict()
-        email = crypto().decrypt(data["email"].encode()).decode()
-        rows.append((email, STATUS_LABELS.get(data["status"], "Okänd")))
-    return rows, docs[49].id if len(docs) > 50 else None
-
-
 async def admin_page(request):
-    from ads_mcp.connections import page, session
+    from ads_mcp.connections import HEAD, page, session
 
-    listing = request.url.path == MEMBERS
-    title = "Medlemmar" if listing else "Adminöversikt"
+    legacy_list = request.url.path == MEMBERS
+    title = "Medlemmar" if legacy_list else "Adminöversikt"
     try:
         user = await run_in_threadpool(session, request)
         if not user:
@@ -307,55 +285,19 @@ async def admin_page(request):
                 title=title,
                 user=user,
             )
-        if not listing:
-            from ads_mcp.admin_portal import ACCESS, AUDIT, SUPPORT, TOOLS
-
-            cards = (
-                ("Ansökningar", "Granska nya ansökningar om åtkomst.", ADMIN),
-                (
-                    "Medlemmar",
-                    "Se registrerade konton och deras åtkomststatus.",
-                    MEMBERS,
-                ),
-                (
-                    "Användning",
-                    "Se användarnas totala aktivitet och produktuppdelning.",
-                    "/admin/aktivitet",
-                ),
-                ("Felsökning", "Hitta återkommande stopp och följ upp ett support-ID.", SUPPORT),
-                ("Verktyg och utrullning", "Se aktiv version och styr åtkomst till MCP-verktygen.", TOOLS),
-                ("Anslutningar och behörigheter", "Se sparade anslutningar och hantera medlemmarnas pilotroller.", ACCESS),
-                ("Ändringshistorik", "Se vem som ändrade verktygsåtkomst eller pilotroller.", AUDIT),
-            )
-            content = (
-                '<div class="grid admin-grid">'
-                + "".join(
-                    f'<section><h2>{name}</h2><p>{description}</p><a class="btn" href="{link}">Visa {name.lower()}</a></section>'
-                    for name, description, link in cards
-                )
-                + "</div>"
-            )
-        else:
+        if legacy_list:
             after = request.query_params.get("efter", "")
             if after and not re.fullmatch(r"[a-f0-9]{64}", after):
-                return page("Ogiltig sidmarkör.", 400, title=title, user=user)
-            members, next_page = await run_in_threadpool(member_list, after)
-            rows = "".join(
-                f"<tr><td>{html.escape(email)}</td><td>{html.escape(status)}</td></tr>"
-                for email, status in members
-            )
-            content = (
-                '<section><div class="table-wrap"><table><thead><tr><th>Google-konto</th><th>Status</th></tr></thead><tbody>'
-                + rows
-                + "</tbody></table></div></section>"
-                if rows
-                else "<p>Inga medlemmar att visa.</p>"
-            )
-            if next_page:
-                content += f'<p><a class="btn" href="?efter={next_page}">Nästa sida</a></p>'
-            content += '<p><a href="/admin">Till adminöversikten</a></p>'
-        return page(content, title=title, user=user)
-    except Exception:
-        return page(
-            "Administrationen kunde inte öppnas just nu.", 503, title=title
+                return admin_layout.view(
+                    ADMIN, title, "<p>Ogiltig sidmarkör.</p>", user, 400
+                )
+            target = ADMIN + ("?" + urlencode({"efter": after}) if after else "")
+            return RedirectResponse(target, 303, headers=HEAD)
+        return admin_layout.view(
+            ADMIN_HOME,
+            title,
+            admin_layout.landing(),
+            user,
         )
+    except Exception:
+        return page("Administrationen kunde inte öppnas just nu.", 503, title=title)

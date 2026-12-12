@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.12.11"
+RELEASE = "2026.12.12.12"
 
 WORKFLOWS = {
     "google_search_keywords": ("writes_preview_add_keywords",),

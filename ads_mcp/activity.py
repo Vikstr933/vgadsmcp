@@ -14,10 +14,12 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
 from starlette.concurrency import run_in_threadpool
 
+from ads_mcp import admin_layout
 from ads_mcp.linkedin_auth import config
+from ads_mcp.product_icons import PRODUCTS, product_icon
 from ads_mcp.write_policy import digest
 
-PATH = "/admin/aktivitet"
+PATH = admin_layout.ACTIVITY
 ADMIN_EMAIL_DIGESTS = frozenset(
     {
         "594784a5c8195d724d94b182accf150d0304aac75a8156c721c3fc2eef44b28b",
@@ -212,16 +214,17 @@ def product_summary_html(product_calls, total_calls):
     recorded = sum(product_calls.values())
     if not recorded:
         return "<p>Produktstatistik visas från användarens första anrop efter uppdateringen. Tidigare anrop ingår i totalen ovan.</p>"
-    rows = "".join(
-        f'<tr><th scope="row">{PRODUCT_NAMES[key]}</th><td>{count}</td>'
-        f'<td><meter min="0" max="{recorded}" value="{count}" aria-label="Andel för {PRODUCT_NAMES[key]}"></meter> {count / recorded:.0%}</td></tr>'
-        for key, count in sorted(
-            product_calls.items(), key=lambda item: -item[1]
+    rows = []
+    for key, count in sorted(product_calls.items(), key=lambda item: -item[1]):
+        icon_key = "google" if key == "google_ads" else key
+        if icon_key not in PRODUCTS and not count:
+            continue
+        icon = product_icon(icon_key) if icon_key in PRODUCTS else ""
+        label = PRODUCT_NAMES[key]
+        rows.append(
+            f'<tr><th scope="row">{icon}{label}</th><td>{count}</td>'
+            f'<td><meter min="0" max="{recorded}" value="{count}" aria-label="Andel för {label}"></meter> {count / recorded:.0%}</td></tr>'
         )
-        if key
-        in ("google_ads", "gtm", "linkedin", "drive", "ga4", "merchant", "gsc")
-        or count
-    )
     previous = total_calls - recorded
     note = (
         f"<p>{previous} tidigare anrop ingår i totalen ovan. Andelarna avser anrop med produktuppdelning.</p>"
@@ -233,17 +236,35 @@ def product_summary_html(product_calls, total_calls):
     if product_calls.get("other"):
         note += "<p>Äldre ospecificerade anrop sparades innan anslutningstestet fick en egen kategori. De går inte att identifiera i efterhand.</p>"
     return (
-        '<div class="table-wrap"><table><thead><tr><th>Produkt eller funktion</th><th>Anrop</th>'
+        '<div class="table-wrap" tabindex="0" role="region" aria-label="Anrop per produkt">'
+        '<table class="admin-table"><thead><tr><th>Produkt eller funktion</th><th>Anrop</th>'
         "<th>Andel</th></tr></thead><tbody>"
-        + rows
+        + "".join(rows)
         + "</tbody></table></div>"
         + note
+    )
+
+
+def activity_period(today):
+    return f"<p>{today-timedelta(days=DAYS-1)} – {today} · svensk tid</p>"
+
+
+def member_activity(today, member):
+    period = activity_period(today)
+    if not member:
+        return period + "<p>Ingen aktivitet för användaren under perioden.</p>"
+    return (
+        period
+        + f'<p>{member["calls"]} anrop totalt · {member["days"]} aktiva dagar · Senast aktiv {member["last"]}</p>'
+        + "<h3>Anrop per produkt</h3>"
+        + product_summary_html(member["products"], member["calls"])
     )
 
 
 async def activity_page(request):
     from ads_mcp.connections import page, session
 
+    user = None
     try:
         user = await run_in_threadpool(session, request)
         if not user:
@@ -261,34 +282,30 @@ async def activity_page(request):
             )
         today = datetime.now(STOCKHOLM).date()
         member_id = request.query_params.get("anvandare")
-        period = f"<p>{today-timedelta(days=DAYS-1)} – {today} · svensk tid</p>"
         if member_id is not None:
             if not re.fullmatch(r"[a-f0-9]{64}", member_id):
-                return page(
+                return admin_layout.view(
+                    admin_layout.MEMBERS,
+                    "Användaraktivitet",
                     "Användaren hittades inte.",
+                    user,
                     404,
-                    title="Användaraktivitet",
-                    user=user,
                 )
             items = await run_in_threadpool(activity_summary, today, member_id)
-            back = f'<p><a href="{PATH}">Till alla användare</a></p>'
-            if not items:
-                return page(
-                    back
-                    + "<p>Ingen aktivitet för användaren under perioden.</p>",
-                    404,
-                    title="Användaraktivitet",
-                    user=user,
+            member = items[0] if items else None
+            return admin_layout.view(
+                admin_layout.MEMBERS,
+                member["name"] if member else "Användaraktivitet",
+                '<div class="admin-actions">'
+                + admin_layout.link(PATH, "Jämför användning")
+                + admin_layout.link(
+                    admin_layout.MEMBERS, "Medlem och anslutningar", medlem=member_id
                 )
-            member = items[0]
-            products = product_summary_html(member["products"], member["calls"])
-            return page(
-                back
-                + period
-                + f'<p>{member["calls"]} anrop totalt · {member["days"]} aktiva dagar · Senast aktiv {member["last"]}</p>'
-                + f"<section><h2>Anrop per produkt</h2>{products}</section>",
-                title=member["name"],
-                user=user,
+                + '</div><section class="admin-surface"><h2>Användning</h2>'
+                + member_activity(today, member)
+                + "</section>",
+                user,
+                200 if member else 404,
             )
         items = await run_in_threadpool(activity_summary, today)
         rows = "".join(
@@ -297,7 +314,8 @@ async def activity_page(request):
         )
         table = (
             (
-                '<div style="overflow-x:auto"><table><thead><tr><th>Google-konto</th><th>Aktiva dagar</th>'
+                '<div class="table-wrap" tabindex="0" role="region" aria-label="Anrop per användare">'
+                '<table class="admin-table"><thead><tr><th>Google-konto</th><th>Aktiva dagar</th>'
                 "<th>Anrop</th><th>Senast aktiv</th></tr></thead><tbody>"
                 + rows
                 + "</tbody></table></div>"
@@ -305,14 +323,26 @@ async def activity_page(request):
             if rows
             else "<p>Inga verktygsanrop har registrerats för perioden.</p>"
         )
-        return page(
-            period + f"<section><h2>Anrop per användare</h2>{table}</section>"
-            "<p>Välj ett Google-konto för att se produktanvändningen. Varje användare visas från sitt första verktygsanrop. Listan sorteras efter aktiva dagar och därefter antal anrop. Även anrop som ger fel räknas.</p>"
-            '<p><a href="/admin">Till adminöversikten</a></p>',
-            title="Användaraktivitet",
-            user=user,
+        return admin_layout.view(
+            admin_layout.MEMBERS,
+            "Jämför användning",
+            f'<p>{admin_layout.link(admin_layout.MEMBERS, "Alla medlemmar")}</p>'
+            + '<section class="admin-surface"><h2>Anrop per användare</h2>'
+            + activity_period(today)
+            + table
+            + "<p>Välj ett Google-konto för att se produktanvändningen. Vyn sorteras "
+            "efter aktiva dagar och därefter antal anrop. Även anrop som ger fel räknas.</p></section>",
+            user,
         )
     except Exception:
+        if is_admin(user):
+            return admin_layout.view(
+                admin_layout.MEMBERS,
+                "Användaraktivitet",
+                "<p>Statistiken kunde inte hämtas just nu.</p>",
+                user,
+                503,
+            )
         return page(
             "Statistiken kunde inte hämtas just nu.",
             503,

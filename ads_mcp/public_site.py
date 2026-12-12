@@ -41,13 +41,6 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .channel-trademarks { display:block; color:var(--muted); font-size:.75rem; margin-top:.75rem; }
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 .admin-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.admin-links { gap:.4rem .8rem; margin:.75rem 0 1.4rem; }
-.admin-links [aria-current] { padding:.28rem .65rem; border-radius:.5rem; background:#e6efe4; }
-.admin-filter,.admin-setting { display:flex; flex-wrap:wrap; align-items:end; gap:.45rem; }
-.admin-filter { margin:1rem 0 1.4rem; }
-.admin-filter label { display:grid; gap:.25rem; }
-.admin-filter input,.admin-setting select { min-height:2.55rem; max-width:100%; padding:.45rem .6rem; border:1px solid #9dae9f; border-radius:.45rem; background:#fff; color:var(--ink); font:inherit; }
-.admin-setting button { padding:.45rem .7rem; }
 .grid section { margin:0; }
 .channel-card { display:flex; flex-direction:column; gap:.9rem; min-width:0; padding:1.25rem; }
 .channel-card__heading { display:grid; gap:.75rem; justify-items:start; }
@@ -396,6 +389,7 @@ ASSETS = {
     ),
     "/portal.css": (PORTAL_CSS, "text/css"),
     "/portal.js": (PORTAL_JS, "text/javascript"),
+    "/admin.css": (PORTAL_ASSETS.joinpath("admin.css").read_bytes(), "text/css"),
     "/produktmapp.css": (PORTAL_ASSETS.joinpath("produktmapp.css").read_bytes(), "text/css"),
     "/produktmapp.js": (PORTAL_ASSETS.joinpath("produktmapp.js").read_bytes(), "text/javascript"),
     "/privacy.html": (

@@ -10,22 +10,22 @@ from urllib.parse import urlencode
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse
 
-from ads_mcp import admin_state as state, runtime
+from ads_mcp import activity, admin_layout, admin_state as state, membership, runtime
 from ads_mcp.activity import PRODUCT_NAMES, STOCKHOLM, is_admin
+from ads_mcp.admin_layout import AUDIT, MEMBERS, SUPPORT, TOOLS, link
 from ads_mcp.linkedin_auth import config
 from ads_mcp.membership import STATUS_LABELS, posted
+from ads_mcp.product_icons import PRODUCTS, product_icon
 from ads_mcp.write_policy import WriteBlocked
 
-SUPPORT = "/admin/felsokning"
-TOOLS = "/admin/verktyg"
 ACCESS = "/admin/behorigheter"
-AUDIT = "/admin/andringar"
 NAVIGATION = {
     SUPPORT: "Felsökning",
     TOOLS: "Verktyg och utrullning",
-    ACCESS: "Anslutningar och behörigheter",
+    ACCESS: "Medlemmar",
     AUDIT: "Ändringshistorik",
 }
+PRODUCT_KEYS = {label: key for key, (label, _, _) in PRODUCTS.items()}
 LABELS = {
     **state.RESULTS,
     **STATUS_LABELS,
@@ -52,16 +52,13 @@ def timestamp(value):
     return value.astimezone(STOCKHOLM).strftime("%Y-%m-%d %H:%M")
 
 
-def link(path, label, **query):
-    dest = path + ("?" + urlencode(query) if query else "")
-    return f'<a href="{escape(dest, quote=True)}">{escape(label)}</a>'
-
-
-def table(headers, rows):
+def table(headers, rows, *, label, empty="Inga poster att visa."):
     if not rows:
-        return "<p>Inga poster att visa.</p>"
+        return f"<p>{escape(empty)}</p>"
+    size = " admin-table--wide" if len(headers) >= 5 else ""
     return (
-        '<div class="table-wrap"><table><thead><tr>'
+        f'<div class="table-wrap" tabindex="0" role="region" aria-label="{escape(label, quote=True)}">'
+        f'<table class="admin-table{size}"><thead><tr>'
         + "".join(f'<th scope="col">{escape(title)}</th>' for title in headers)
         + "</tr></thead><tbody>"
         + "".join(
@@ -72,30 +69,18 @@ def table(headers, rows):
     )
 
 
-def navigation(current):
-    links = []
-    for path, label in NAVIGATION.items():
-        links.append(
-            f'<strong aria-current="page">{escape(label)}</strong>'
-            if path == current
-            else link(path, label)
-        )
-    return (
-        '<nav class="admin-links" aria-label="Administration">'
-        + link("/admin", "Adminöversikt")
-        + "".join(links)
-        + "</nav>"
-    )
+def panel(title, content):
+    return f'<section class="admin-surface"><h2>{escape(title)}</h2>{content}</section>'
 
 
-def proof(request, user, target, previous):
+def proof(request, user, target, previous, *, action=None):
     from ads_mcp.connections import SESSION
 
     secret = config(storage_only=True)["encryption"]
     message = "\n".join(
         (
             "viks-admin-v1",
-            request.url.path,
+            action or request.url.path,
             user["owner"],
             request.cookies.get(SESSION, ""),
             target,
@@ -105,11 +90,11 @@ def proof(request, user, target, previous):
     return hmac.digest(secret.encode(), message.encode(), "sha256").hex()
 
 
-def setting_form(request, user, target, before, choices):
+def setting_form(request, user, target, before, choices, *, action=None):
     fields = {
         "target": target,
         "previous": before,
-        "proof": proof(request, user, target, before),
+        "proof": proof(request, user, target, before, action=action),
     }
     hidden = "".join(
         f'<input type="hidden" name="{key}" value="{escape(value, quote=True)}">'
@@ -119,11 +104,18 @@ def setting_form(request, user, target, before, choices):
         f'<option value="{value}"{" selected" if value == before else ""}>{escape(label)}</option>'
         for value, label in choices.items()
     )
-    label = "Pilotroll" if request.url.path == ACCESS else f"Åtkomst för {target}"
+    form_action = f' action="{action}"' if action else ""
+    label = (
+        ""
+        if action == ACCESS
+        else f' aria-label="Åtkomst för {escape(target, quote=True)}"'
+    )
+    select = f'<select name="value"{label}>{options}</select>'
+    control = f"<label>Pilotroll {select}</label>" if action == ACCESS else select
     return (
-        '<form method="post" class="admin-setting">'
+        f'<form method="post" class="admin-setting"{form_action}>'
         + hidden
-        + f'<select name="value" aria-label="{escape(label, quote=True)}">{options}</select> '
+        + control
         + '<button type="submit">Spara</button></form>'
     )
 
@@ -186,16 +178,20 @@ async def support_page(request):
     if identifier:
         runs, plans = await run_in_threadpool(state.lookup_run, identifier)
         if plans:
-            overview = "<h2>Förslag</h2>" + table(
-                ("Produkt", "Status", "Senaste sparade steg"),
-                [
-                    (
-                        text(plan["product"]),
-                        text(LABELS.get(plan["status"], plan["status"])),
-                        text(plan["step"]),
-                    )
-                    for plan in plans
-                ],
+            overview = panel(
+                "Förslag",
+                table(
+                    ("Produkt", "Status", "Senaste sparade steg"),
+                    [
+                        (
+                            text(plan["product"]),
+                            text(LABELS.get(plan["status"], plan["status"])),
+                            text(plan["step"]),
+                        )
+                        for plan in plans
+                    ],
+                    label="Förslag",
+                ),
             )
         title = "Händelser för sökningen"
     else:
@@ -207,32 +203,39 @@ async def support_page(request):
             counts[key] += 1
             if item.get("member"):
                 affected[key].add(item["member"])
-        overview = "<h2>Vanligaste stoppen</h2>" + table(
-            ("Verktyg", "Orsak", "Händelser", "Berörda medlemmar"),
-            [
-                (text(key[0]), text(key[1]), str(total), str(len(affected[key])))
-                for key, total in counts.most_common(10)
-            ],
+        overview = panel(
+            "Vanligaste stoppen",
+            table(
+                ("Verktyg", "Orsak", "Händelser", "Berörda medlemmar"),
+                [
+                    (text(key[0]), text(key[1]), str(total), str(len(affected[key])))
+                    for key, total in counts.most_common(10)
+                ],
+                label="Vanligaste stoppen",
+            ),
         )
         title = "Senaste stopphändelser"
     return (
         "<p>Sök i Viks utan att öppna medlemskontot eller annonskontot. Översikten visar upp till 150 stopphändelser från de senaste sju dagarna.</p>"
         + search
         + overview
-        + f"<h2>{title}</h2>"
-        + table(
-            (
-                "Tid",
-                "Produkt",
-                "Verktyg",
-                "Utfall",
-                "Version",
-                "Tid i ms",
-                "Support-ID",
-                "Förslag",
-                "Avvikande fält",
+        + panel(
+            title,
+            table(
+                (
+                    "Tid",
+                    "Produkt",
+                    "Verktyg",
+                    "Utfall",
+                    "Version",
+                    "Tid i ms",
+                    "Support-ID",
+                    "Förslag",
+                    "Avvikande fält",
+                ),
+                run_rows(runs),
+                label=title,
             ),
-            run_rows(runs),
         )
     )
 
@@ -277,6 +280,7 @@ async def tools_page(request, user, mounted):
         '<form method="get" class="admin-filter"><label>Verktyg eller kategori '
         f'<input name="q" value="{escape(query, quote=True)}" maxlength="120"></label> '
         '<button type="submit">Filtrera</button></form>'
+        + '<section class="admin-surface">'
         + table(
             (
                 "Verktyg",
@@ -287,37 +291,106 @@ async def tools_page(request, user, mounted):
                 "Ändra åtkomst",
             ),
             rows,
+            label="MCP-verktyg",
+            empty="Inga verktyg matchar filtret.",
         )
+        + "</section>"
     )
 
 
-async def access_page(request, user):
-    if request.method == "POST":
-        owner, before, value = await change_form(request, user)
-        await run_in_threadpool(state.change_role, owner, before, value, user)
-        return RedirectResponse(ACCESS + "?" + urlencode({"medlem": owner}), 303)
+def status_badge(status):
+    tone = {"active": "good", "pending": "warning", "declined": "warning"}.get(
+        status, "neutral"
+    )
+    return f'<span class="channel-state channel-state--{tone} admin-status">{text(STATUS_LABELS.get(status, "Okänd"))}</span>'
+
+
+def review_form(owner):
+    return (
+        f'<form method="post" action="{MEMBERS}" class="admin-actions">'
+        f'<input type="hidden" name="id" value="{escape(owner, quote=True)}">'
+        '<button name="decision" value="active">Godkänn ansökan</button>'
+        '<button class="admin-secondary" name="decision" value="declined">Avslå</button></form>'
+    )
+
+
+async def member_workspace(request, user):
     owner = request.query_params.get("medlem")
     if owner:
-        if not state.MEMBER_ID.fullmatch(owner):
-            raise WriteBlocked("Medlemmen hittades inte.")
-        member = await run_in_threadpool(state.member_connections, owner)
-        role = member["role"]
-        rows = [
+        return await member_detail(request, user, owner)
+    after = request.query_params.get("efter", "")
+    if after and not state.MEMBER_ID.fullmatch(after):
+        raise WriteBlocked("Ogiltig sidmarkör.")
+    people, next_page = await run_in_threadpool(state.managed_members, after)
+    applications = await run_in_threadpool(membership.application_list)
+    review_rows = "".join(
+        f"<li>{link(MEMBERS, email, medlem=owner)}{review_form(owner)}</li>"
+        for email, owner in applications
+    )
+    reviews = (
+        f'<ul class="admin-review-list" role="list">{review_rows}</ul>'
+        if review_rows
+        else "<p>Inga väntande ansökningar.</p>"
+    )
+    member_rows = [
+        (link(MEMBERS, email, medlem=owner), status_badge(status))
+        for owner, email, status in people
+    ]
+    member_table = table(
+        ("Google-konto", "Status"),
+        member_rows,
+        label="Medlemmar",
+        empty="Inga medlemmar att visa.",
+    )
+    if next_page:
+        member_table += f"<p>{link(MEMBERS, 'Nästa sida', efter=next_page)}</p>"
+    return admin_layout.view(
+        MEMBERS,
+        "Medlemmar",
+        "<p>Öppna en medlem för att se anslutningar, pilotroll och användning.</p>"
+        + panel("Väntande ansökningar", reviews)
+        + '<section class="admin-surface"><div class="admin-heading"><h2>Alla medlemmar</h2>'
+        + link(activity.PATH, "Jämför användning")
+        + f"</div>{member_table}</section>",
+        user,
+    )
+
+
+async def member_detail(request, user, owner):
+    if not state.MEMBER_ID.fullmatch(owner):
+        raise WriteBlocked("Medlemmen hittades inte.")
+    member = await run_in_threadpool(state.member_connections, owner)
+    role = member["role"]
+    role_controls = f'<p>{status_badge(member["status"])}</p>'
+    if member["status"] == "active":
+        role_controls += setting_form(
+            request, user, owner, role, state.ROLES, action=ACCESS
+        )
+    elif member["status"] == "pending":
+        role_controls += review_form(owner)
+    rows = []
+    for item in member["connections"]:
+        label = item["product"]
+        key = PRODUCT_KEYS.get(label)
+        name = (product_icon(key) if key else "") + text(label)
+        tone = {
+            "Sparad anslutning": "good",
+            "Behöver förnyas": "warning",
+        }.get(item["status"], "neutral")
+        rows.append(
             (
-                text(item["product"]),
-                text(item["status"]),
+                name,
+                f'<span class="channel-state channel-state--{tone} admin-status">{text(item["status"])}</span>',
                 timestamp(item["expires"]),
                 text(item["read"]),
                 text(item["write"]),
                 timestamp(item["checked_at"]),
             )
-            for item in member["connections"]
-        ]
-        return f'<p>{link(ACCESS, "Alla medlemmar")}</p>' f'<h2>{text(member["email"])}</h2><p>{text(LABELS.get(member["status"]))} · {text(state.ROLES.get(role))}</p>' + (
-            setting_form(request, user, owner, role, state.ROLES)
-            if member["status"] == "active"
-            else ""
-        ) + "<h2>Anslutningar</h2><p>Tabellen visar sparade anslutningar och medlemmens senaste test per produkt. Testet kan avse ett särskilt kundkonto. Läs- och rollkontroller gäller åtkomst. Genomförda skrivningar verifieras i respektive förslag.</p>" + table(
+        )
+    connections = (
+        "<p>Sparade anslutningar och medlemmens senaste kontroll per produkt. "
+        "Kontrollen kan avse ett särskilt kundkonto.</p>"
+        + table(
             (
                 "Produkt",
                 "Anslutning",
@@ -327,19 +400,24 @@ async def access_page(request, user):
                 "Kontrollerad",
             ),
             rows,
+            label="Anslutningar",
         )
-    after = request.query_params.get("efter", "")
-    if after and not state.MEMBER_ID.fullmatch(after):
-        raise WriteBlocked("Ogiltig sidmarkör.")
-    people, next_page = await run_in_threadpool(state.managed_members, after)
-    rows = [
-        (link(ACCESS, email, medlem=owner), text(LABELS.get(status)))
-        for owner, email, status in people
-    ]
-    return (
-        "<p>Öppna en medlem för att se anslutningsstatus och hantera medlemmens åtkomst till pilotverktyg.</p>"
-        + table(("Medlem", "Medlemskap"), rows)
-        + (f"<p>{link(ACCESS, 'Nästa sida', efter=next_page)}</p>" if next_page else "")
+    )
+    today = datetime.now(STOCKHOLM).date()
+    try:
+        items = await run_in_threadpool(activity.activity_summary, today, owner)
+    except Exception:
+        usage = "<p>Statistiken kunde inte hämtas just nu.</p>"
+    else:
+        usage = activity.member_activity(today, items[0] if items else None)
+    return admin_layout.view(
+        MEMBERS,
+        member["email"],
+        f'<p>{link(MEMBERS, "Alla medlemmar")}</p>'
+        + panel("Åtkomst", role_controls)
+        + panel("Anslutningar", connections)
+        + panel("Användning", usage),
+        user,
     )
 
 
@@ -357,7 +435,7 @@ async def audit_page():
                 (
                     link(TOOLS, target, q=target)
                     if tool
-                    else link(ACCESS, "Medlem", medlem=target)
+                    else link(MEMBERS, "Medlem", medlem=target)
                 ),
                 text(choices.get(item["before"])),
                 text(choices.get(item["after"])),
@@ -365,7 +443,13 @@ async def audit_page():
         )
     return (
         "<p>De senaste ändringarna av verktygsåtkomst och pilotroller under 90 dagar.</p>"
-        + table(("Tid", "Ändrad av", "Verktyg eller medlem", "Före", "Efter"), rows)
+        + '<section class="admin-surface">'
+        + table(
+            ("Tid", "Ändrad av", "Verktyg eller medlem", "Före", "Efter"),
+            rows,
+            label="Ändringshistorik",
+        )
+        + "</section>"
     )
 
 
@@ -375,6 +459,7 @@ def register_admin_portal(mcp, mounted):
     async def portal(request):
         path = request.url.path
         title = NAVIGATION[path]
+        current = MEMBERS if path == ACCESS else path
         user = None
         try:
             user = await run_in_threadpool(session, request)
@@ -397,23 +482,33 @@ def register_admin_portal(mcp, mounted):
             elif path == TOOLS:
                 content = await tools_page(request, user, mounted)
             elif path == ACCESS:
-                content = await access_page(request, user)
+                if request.method == "POST":
+                    owner, before, value = await change_form(request, user)
+                    await run_in_threadpool(
+                        state.change_role, owner, before, value, user
+                    )
+                    return RedirectResponse(
+                        MEMBERS + "?" + urlencode({"medlem": owner}), 303
+                    )
+                return await member_workspace(request, user)
             else:
                 content = await audit_page()
             return (
                 content
                 if isinstance(content, RedirectResponse)
-                else page(
-                    navigation(path) + content,
-                    title=title,
-                    user=user,
-                )
+                else admin_layout.view(current, title, content, user)
             )
         except WriteBlocked as exc:
-            return page(
-                navigation(path) + f"<p>{text(exc)}</p>", 409, title=title, user=user
-            )
+            return admin_layout.view(current, title, f"<p>{text(exc)}</p>", user, 409)
         except Exception:
+            if is_admin(user):
+                return admin_layout.view(
+                    current,
+                    title,
+                    "<p>Administrationen kunde inte hämtas just nu.</p>",
+                    user,
+                    503,
+                )
             return page(
                 "<p>Administrationen kunde inte hämtas just nu.</p>",
                 503,

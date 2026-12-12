@@ -178,6 +178,7 @@ def test_ads_grant_requires_separate_consent_and_is_encrypted(monkeypatch):
 
 
 def test_portal_navigation_and_channel_setup_are_role_aware():
+    from ads_mcp import admin_layout, admin_state
     from ads_mcp import connections as hub
     from ads_mcp.product_icons import PRODUCTS
     from ads_mcp.public_site import homepage
@@ -187,6 +188,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
             routes=[
                 Route("/", homepage),
                 Route(m.ACCOUNT, m.membership_page),
+                Route(m.ADMIN, m.membership_page),
                 Route(m.ADMIN_HOME, m.admin_page),
                 Route(m.MEMBERS, m.admin_page),
                 Route("/logga-ut", hub.logout, methods=["POST"]),
@@ -198,13 +200,14 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         patch.object(hub, "session", return_value=None) as session,
         patch.object(m, "member_state", return_value="pending") as state,
         patch.object(
-            m,
-            "member_list",
-            return_value=([("member@example.com", "Aktiv")], None),
+            admin_state,
+            "managed_members",
+            return_value=([("a" * 64, "member@example.com", "active")], None),
         ) as members,
         patch.object(
-            hub, "config", return_value={"base_url": "https://testserver"}
+            m, "application_list", return_value=[("pending@example.com", "b" * 64)]
         ),
+        patch.object(hub, "config", return_value={"base_url": "https://testserver"}),
         patch.object(hub, "connection_store") as storage,
         patch.object(
             hub,
@@ -221,14 +224,16 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         patch.object(hub, "is_admin", return_value=False) as nav_admin,
     ):
         landing = client.get("/")
-        assert (
-            "Skapa konto" in landing.text and "Logga in" in landing.text
-        )
+        assert "Skapa konto" in landing.text and "Logga in" in landing.text
         assert landing.headers["cache-control"] == "no-store"
         assert "/produktmapp.js" not in landing.text
-        product_overview = landing.text.split('id="produkter"', 1)[1].split("</section>", 1)[0]
+        product_overview = landing.text.split('id="produkter"', 1)[1].split(
+            "</section>", 1
+        )[0]
         assert product_overview.count("<article>") == len(PRODUCTS)
-        assert all(f"{title}</h3>" in product_overview for title, _, _ in PRODUCTS.values())
+        assert all(
+            f"{title}</h3>" in product_overview for title, _, _ in PRODUCTS.values()
+        )
         assert "#produkter" in landing.text
         assert 'href="/privacy.html"' in landing.text
         assert 'href="/terms.html"' in landing.text
@@ -241,9 +246,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         session.return_value = user()
         assert "Öppna min översikt" in client.get("/").text
         pending = client.get(m.ACCOUNT).text
-        assert (
-            "väntar på granskning" in pending and "mcp-address" not in pending
-        )
+        assert "väntar på granskning" in pending and "mcp-address" not in pending
         assert "data-product-folder" not in pending
         assert client.get(m.MEMBERS).status_code == 403
         members.assert_not_called()
@@ -276,13 +279,16 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         )
         assert 'href="/admin"' not in active
         admin.return_value = nav_admin.return_value = True
+        assert (
+            client.get(m.MEMBERS, follow_redirects=False).headers["location"] == m.ADMIN
+        )
         listing = client.get(m.MEMBERS)
         assert "member@example.com" in listing.text
+        assert "pending@example.com" in listing.text
+        assert 'aria-current="page"' in listing.text
+        assert "/admin/aktivitet" in listing.text
         admin_home = client.get(m.ADMIN_HOME).text
-        assert all(
-            path in admin_home
-            for path in (m.ADMIN, m.MEMBERS, "/admin/aktivitet")
-        )
+        assert all(f'href="{path}"' in admin_home for path in admin_layout.SECTIONS)
 
         client.cookies.set(hub.SESSION, "a" * 43)
         assert (
@@ -301,6 +307,4 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
             logout.headers["location"] == "/"
             and "Max-Age=0" in logout.headers["set-cookie"]
         )
-        storage.return_value.consume.assert_called_once_with(
-            "a" * 43, "dashboard"
-        )
+        storage.return_value.consume.assert_called_once_with("a" * 43, "dashboard")
