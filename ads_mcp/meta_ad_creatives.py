@@ -30,9 +30,11 @@ COMPLEX = (
     "source_facebook_post_id",
     "source_instagram_media_id",
 )
+DESTINATION_SCREENSHOT = "destination_screenshot_spec"
 CAROUSEL_OPTIONS = {
     "portrait_customizations": {"specifications", "carousel_delivery_mode"},
     "creative_sourcing_spec": {
+        DESTINATION_SCREENSHOT,
         "duplication_source",
         "dynamic_site_links_spec",
         "site_links_data_consented",
@@ -484,14 +486,23 @@ def field_difference(path, expected, actual):
     return {"field": path, "expected": value(expected), "actual": value(actual)}
 
 
-def differences(actual, expected, path):
+def differences(actual, expected, path, *, exact_field=None):
     """Compare approved creative fields and preserve the order of its lists."""
-    if isinstance(expected, dict):
+    if path == exact_field:
+        if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            yield field_difference(path, expected, actual)
+    elif isinstance(expected, dict):
         if not isinstance(actual, dict):
             yield field_difference(path, expected, actual)
             return
         for key, value in expected.items():
-            yield from differences(actual.get(key), value, f"{path}.{key}")
+            child_path = f"{path}.{key}"
+            if child_path == exact_field and key not in actual:
+                yield field_difference(child_path, value, None)
+            else:
+                yield from differences(
+                    actual.get(key), value, child_path, exact_field=exact_field
+                )
     elif isinstance(expected, list):
         if not isinstance(actual, list):
             yield field_difference(path, expected, actual)
@@ -499,13 +510,20 @@ def differences(actual, expected, path):
         if len(actual) != len(expected):
             yield field_difference(f"{path}.length", len(expected), len(actual))
         for index, (left, right) in enumerate(zip(actual, expected), start=1):
-            yield from differences(left, right, f"{path}[{index}]")
+            yield from differences(
+                left, right, f"{path}[{index}]", exact_field=exact_field
+            )
     elif actual != expected:
         yield field_difference(path, expected, actual)
 
 
 def replacement_differences(actual, expected):
-    yield from differences(actual, expected, "creative")
+    yield from differences(
+        actual,
+        expected,
+        "creative",
+        exact_field=f"creative.creative_sourcing_spec.{DESTINATION_SCREENSHOT}",
+    )
     if CAROUSEL_OPTIONS.keys() & expected.keys():
         for field in copy_blockers(actual, preserve_carousel_options=True):
             root, _, child = field.partition(".")

@@ -94,7 +94,9 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   separat flöde. Metas annonsgranskning och befintliga inläggsreaktioner kan
   påverkas av ett materialbyte.
 - För manuella bildkaruseller kan ett bildbyte på befintliga kort bevara
-  Metas porträttinställningar och stödda inställningar för webbplatslänkar.
+  Metas porträttinställningar, skärmbilder av målsidan och stödda inställningar
+  för webbplatslänkar. Inställningen för skärmbilder måste återläsas med samma
+  innehåll innan Viks kopplar ersättningsmaterialet till annonsen.
   Viks validerar hela ersättningen med Meta före godkännandet och kontrollerar
   kreativmaterialet innan det kopplas till samma annons. Om en inställning
   stoppar kopieringen visar `meta_ads_get_ad_creative` vilka fält som står

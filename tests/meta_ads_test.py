@@ -1013,7 +1013,10 @@ def test_variant_and_carousel_edits_keep_labels_and_other_cards():
     )
 
 
-@pytest.mark.parametrize("meta_behavior", ["preserve", "drop_options", "reject_validation"])
+@pytest.mark.parametrize(
+    "meta_behavior",
+    ["preserve", "drop_options", "reject_validation", "drop_screenshot", "change_screenshot"],
+)
 def test_carousel_replacement_validates_and_preserves_known_options_before_attach(
     editor_meta, monkeypatch, meta_behavior
 ):
@@ -1025,7 +1028,10 @@ def test_carousel_replacement_validates_and_preserves_known_options_before_attac
         {"name": "Andra", "image_hash": OLD_IMAGE, "link": link["link"]},
     ]
     original["portrait_customizations"] = {"carousel_delivery_mode": "fixed_num_cards"}
-    original["creative_sourcing_spec"] = {"duplication_source": "test creative"}
+    original["creative_sourcing_spec"] = {
+        "duplication_source": "test creative",
+        "destination_screenshot_spec": {"is_enabled": False},
+    }
     initial = deepcopy(original)
     graph = meta_images.graph
 
@@ -1035,8 +1041,15 @@ def test_carousel_replacement_validates_and_preserves_known_options_before_attac
             validation = "execution_options" in data
             if validation and meta_behavior == "reject_validation":
                 return {"success": False}
-            if not validation and meta_behavior == "drop_options":
-                editor_meta.objects[response["id"]].pop("portrait_customizations")
+            if not validation:
+                replacement = editor_meta.objects[response["id"]]
+                sourcing = replacement["creative_sourcing_spec"]
+                if meta_behavior == "drop_options":
+                    replacement.pop("portrait_customizations")
+                if meta_behavior == "drop_screenshot":
+                    sourcing.pop("destination_screenshot_spec")
+                if meta_behavior == "change_screenshot":
+                    sourcing["destination_screenshot_spec"]["is_enabled"] = True
         return response
 
     monkeypatch.setattr(meta_images, "graph", meta_readback)
@@ -1054,6 +1067,7 @@ def test_carousel_replacement_validates_and_preserves_known_options_before_attac
     proposal = meta_ad_editor.preview_creative(OWNER, ACCOUNT, AD, edit)
     [validation] = [call for call in editor_meta.calls if call[0] == "POST"]
     assert validation[4]["execution_options"] == '["validate_only"]'
+    assert json.loads(validation[4]["creative_sourcing_spec"]) == initial["creative_sourcing_spec"]
     assert editor_meta.objects[AD]["creative"] == {"id": "555"}
     assert editor_meta.objects["555"] == initial
     with pytest.raises(WriteBlocked, match="Godkänn"):
@@ -1062,9 +1076,13 @@ def test_carousel_replacement_validates_and_preserves_known_options_before_attac
     result = meta_workflow.execute(OWNER, proposal["plan_id"])
     assert editor_meta.objects["555"] == initial
     assert editor_meta.objects[AD]["configured_status"] == "ACTIVE"
-    if meta_behavior == "drop_options":
+    if meta_behavior.startswith("drop_") or meta_behavior == "change_screenshot":
         assert result["status"] == "failed"
-        assert "creative.portrait_customizations" in result["message"]
+        field = (
+            "portrait_customizations" if meta_behavior == "drop_options"
+            else "creative_sourcing_spec.destination_screenshot_spec"
+        )
+        assert f"creative.{field}" in result["message"]
         assert editor_meta.objects[AD]["creative"] == {"id": "555"}
         return
 
