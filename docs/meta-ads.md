@@ -51,6 +51,10 @@ personliga Meta-anslutningen.
   karusellbilder från kontots bildbibliotek. Det går också att välja ett
   befintligt kreativ-ID från samma annonskonto. Godkännandesidan visar
   bildförhandsvisningar när Meta tillhandahåller bildens URL.
+- För en enkelannons med olika bilder använder du `image_hash` för den
+  kvadratiska bilden och `portrait_image_hash` för en separat 9:16-bild från
+  samma annonskonto. Den kvadratiska bilden är standard. Den stående visas
+  i Reels och Stories på Instagram och Facebook enligt placeringsreglerna.
 - Läs annonsuppsättningen med `meta_ads_get_ad_set_targeting` innan du kör
   `meta_ads_preview_edit_ad_set_targeting`. Förslaget kan ändra länder,
   åldrar, kön, egna målgrupper, intressen och automatiska eller manuella
@@ -72,6 +76,19 @@ Driften använder Viks befintliga godkännandesignering och Firestore.
 för ändringar använder `ads_management` och den inloggade personens
 annonsbehörighet hos Meta. För externa kunder gäller appens åtkomstnivå
 och Metas App Review.
+
+## 9:16-bilder i befintliga Instagram Reels-karuseller
+
+1. Kör `meta_ads_inspect_reels_carousel` med annons-ID för att läsa de
+   numrerade korten. Verktyget kräver en egen Instagram Reels-regel och en
+   separat standardversion av karusellen.
+2. Kör `meta_ads_validate_reels_carousel_images` med kortnummer och
+   befintliga bildhashar från samma konto. Viks kontrollerar originalformatet
+   9:16 och skickar Metas `validate_only`-anrop för kreativmaterialet.
+   Kontroll av hur materialet visas eller levereras görs i Ads Manager.
+3. Kör `meta_ads_preview_edit_reels_carousel` för att se bytet och godkänna det
+   i Viks. Standardversionen, övriga placeringsregler och samma annons-ID
+   bevaras vid genomförandet.
 
 ## Referenser
 

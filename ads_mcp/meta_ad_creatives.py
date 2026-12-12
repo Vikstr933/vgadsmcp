@@ -16,6 +16,8 @@ WRITABLE = (
     "contextual_multi_ads",
 )
 COMPLEX = (
+    "ad_disclaimer_spec",
+    "regional_regulation_disclaimer_spec",
     "product_set_id",
     "destination_set_id",
     "facebook_branded_content",
@@ -24,6 +26,7 @@ COMPLEX = (
     "creative_sourcing_spec",
     "portrait_customizations",
     "product_data",
+    "omnichannel_link_spec",
     "source_facebook_post_id",
     "source_instagram_media_id",
 )
@@ -92,19 +95,64 @@ def build(spec, name):
     story = {"page_id": spec.page_id, "link_data": link}
     if spec.instagram_user_id:
         story["instagram_user_id"] = spec.instagram_user_id
-    return {
+    result = {
         "name": name,
         "object_story_spec": story,
         **({"url_tags": spec.url_tags} if spec.url_tags else {}),
     }
+    if spec.portrait_image_hash:
+        story.pop("link_data")
+        result["asset_feed_spec"] = placement_feed(spec)
+    return result
 
 
-def change_assets(creative, edits):
+def placement_feed(spec):
+    square, portrait = {"name": "viks_square"}, {"name": "viks_portrait"}
+    rules = [
+        {
+            "customization_spec": {
+                "publisher_platforms": ["facebook"],
+                "facebook_positions": ["story", "facebook_reels"],
+            },
+            "image_label": portrait,
+            "priority": 1,
+        },
+        {
+            "customization_spec": {
+                "publisher_platforms": ["instagram"],
+                "instagram_positions": ["story", "reels"],
+            },
+            "image_label": portrait,
+            "priority": 2,
+        },
+        {"customization_spec": {}, "image_label": square, "priority": 3},
+    ]
+    return {
+        "ad_formats": ["SINGLE_IMAGE"],
+        "optimization_type": "PLACEMENT",
+        "images": [
+            {"hash": spec.image_hash, "adlabels": [square]},
+            {"hash": spec.portrait_image_hash, "adlabels": [portrait]},
+        ],
+        "bodies": [{"text": spec.primary_text}],
+        **({"titles": [{"text": spec.headline}]} if spec.headline else {}),
+        **({"descriptions": [{"text": spec.description}]} if spec.description else {}),
+        "link_urls": [{"website_url": spec.url}],
+        "call_to_action_types": [spec.call_to_action],
+        "asset_customization_rules": rules,
+    }
+
+
+def clone_fields(creative):
     if any(creative.get(key) for key in COMPLEX):
         raise WriteBlocked(
             "Annonsen använder en katalog-, partner- eller annan avancerad kreativtyp."
         )
-    before = {key: value for key in WRITABLE if (value := creative.get(key))}
+    return {key: value for key in WRITABLE if (value := creative.get(key))}
+
+
+def change_assets(creative, edits):
+    before = clone_fields(creative)
     after = deepcopy(before)
     story = after.get("object_story_spec") or {}
     if not story.get("page_id") or any(
@@ -125,6 +173,12 @@ def change_assets(creative, edits):
         if basic or edits.carousel_cards or not edits.variants:
             raise WriteBlocked(
                 "Ange vilka numrerade tillgångar i annonsens tillgångsflöde som ska ändras."
+            )
+        if feed.get("carousels") and any(
+            item.asset_type == "image" for item in edits.variants
+        ):
+            raise WriteBlocked(
+                "Använd den särskilda Reels-förhandsgranskningen för bilder i placeringsanpassade karuseller."
             )
         changed = set()
         for edit in edits.variants:
@@ -212,7 +266,7 @@ def image_hashes(document):
     return values
 
 
-def images(conn, hashes, *, include_url=False, required=None):
+def images(conn, hashes, *, include_url=False, required=None, original=False):
     if not hashes:
         return []
     result = meta_images.graph(
@@ -222,7 +276,9 @@ def images(conn, hashes, *, include_url=False, required=None):
         params={
             "hashes": json.dumps(sorted(hashes)),
             "limit": min(len(hashes), 100),
-            "fields": "hash,name,width,height,status" + (",url" if include_url else ""),
+            "fields": "hash,name,width,height,status"
+            + (",url" if include_url else "")
+            + (",original_width,original_height" if original else ""),
         },
     )
     rows = result.get("data")
@@ -238,7 +294,43 @@ def images(conn, hashes, *, include_url=False, required=None):
             "Meta bekräftade inte att alla bilder finns i det valda kontots bildbibliotek."
         )
     fields = ("hash", "name", "width", "height") + (("url",) if include_url else ())
+    if original:
+        fields += ("original_width", "original_height")
     return [{key: row.get(key) for key in fields} for _, row in sorted(found.items())]
+
+
+def require_ratios(conn, ratios):
+    result = {}
+    for row in images(conn, set(ratios), original=True):
+        x, y = ratios[row["hash"]]
+        width, height = row["original_width"], row["original_height"]
+        if (
+            type(width) is not int
+            or type(height) is not int
+            or width <= 0
+            or height <= 0
+            or width * y != height * x
+        ):
+            raise WriteBlocked(f"Bild {row['hash']} behöver originalformat {x}:{y}.")
+        result[row["hash"]] = {"width": width, "height": height}
+    return result
+
+
+def validate_only(conn, payload):
+    form = {
+        key: (
+            json.dumps(value, ensure_ascii=False)
+            if isinstance(value, (dict, list, bool))
+            else str(value)
+        )
+        for key, value in payload.items()
+    }
+    form["execution_options"] = '["validate_only"]'
+    response = meta_images.graph(conn, "POST", "/adcreatives", data=form)
+    if response != {"success": True}:
+        raise WriteBlocked(
+            "Meta bekräftade inte att kreativmaterialet passerade validate_only."
+        )
 
 
 def preview_url(row):

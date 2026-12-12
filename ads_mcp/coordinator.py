@@ -48,6 +48,7 @@ SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     "For Meta budget changes or pauses, show the exact before/after values and Viks approval link from meta_ads_preview_budget or meta_ads_preview_pause. Execute only after the owner approves in Viks. "
     "For Meta campaign creation, preview and approve the paused campaign, then the paused ad set using its verified campaign ID, then the paused ad using its verified ad set ID. "
     "Use meta_ads_list_assets for account assets, and read the current ad creative or ad set targeting before using its preview edit tool. Show the Viks approval link for each change. "
+    "For dedicated Instagram Reels carousels use meta_ads_inspect_reels_carousel and meta_ads_validate_reels_carousel_images before an approved replacement. "
     "Use meta_ads_reconcile_plan after an uncertain result and never replay an uncertain write. "
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
     "To replace text in an existing Performance Max asset group, including one using a product feed, use writes_preview_pmax_text_replacements. "
@@ -56,7 +57,8 @@ SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     " For Merchant Center, start with merchant_list_accounts and merchant_product_issue_summary. Use merchant_preview_product_repairs or merchant_preview_feed_refresh for changes. Verify processed status with merchant_plan_status. "
     "Use writes_preview_search_bidding to switch strategy and set base max CPC in one preview, including from Maximize Conversions. "
     "Use writes_preview_keyword_match for match types, writes_preview_shared_negatives for shared negative lists, "
-    "and writes_preview_search_partners for the Search Partners setting. Only report Google validation after a successful preview."
+    "and writes_preview_add_keywords to add positive keywords to an existing Search ad group. "
+    "Use writes_preview_search_partners for the Search Partners setting. Only report Google validation after a successful preview."
 )
 
 if _CLIENT_ID and _CLIENT_SECRET:

@@ -27,9 +27,9 @@ class NegativeListEdit(StrictModel):
             )
         if len(set(self.campaign_ids)) != len(self.campaign_ids):
             raise ValueError("Duplicate campaigns.")
-        if len({(k.text.strip().casefold(), k.match_type) for k in self.keywords}) != len(
-            self.keywords
-        ):
+        if len(
+            {(k.text.strip().casefold(), k.match_type) for k in self.keywords}
+        ) != len(self.keywords):
             raise ValueError("Duplicate negative keywords.")
         return self
 
@@ -43,6 +43,27 @@ class KeywordMatchEdit(StrictModel):
         default=None,
         description="To keep an existing enabled destination keyword, supply its verified ID. Only the original keyword will be paused.",
     )
+
+
+class AddedKeyword(SearchKeyword):
+    match_type: Literal["EXACT", "PHRASE", "BROAD"]
+
+
+class AddKeywordsEdit(StrictModel):
+    campaign_id: ID
+    ad_group_id: ID
+    keywords: list[AddedKeyword] = Field(min_length=1, max_length=50)
+    status: Literal["ENABLED", "PAUSED"]
+
+    @model_validator(mode="after")
+    def unique(self):
+        keys = {
+            (" ".join(item.text.split()).casefold(), item.match_type)
+            for item in self.keywords
+        }
+        if len(keys) != len(self.keywords):
+            raise ValueError("Duplicate keyword and match-type pairs.")
+        return self
 
 
 class SearchPartnersEdit(StrictModel):

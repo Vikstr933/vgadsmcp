@@ -14,6 +14,7 @@ returnerar. Godkännandesidan och lagringen ligger i ditt Google Cloud-projekt.
 | `writes_preview_create_paused_search` | Validerar en **tom, pausad** sökkampanj och en separat budget. Inga annonser, sökord, annonsgrupper eller geografiska inställningar skapas. |
 | `writes_preview_shared_negatives` | Lägger till negativa sökord i en delad lista och kopplar valda sökkampanjer. Ange befintligt list-ID och utelämna sökorden för att enbart koppla listan. |
 | `writes_preview_keyword_match` | Skapar en ersättare med ny matchningstyp och pausar originalet. Om rätt variant redan är aktiv i samma annonsgrupp, ange dess ID i `keep_existing_criterion_id` för att behålla den och enbart pausa originalet. |
+| `writes_preview_add_keywords` | Lägger till positiva sökord i en befintlig sökannonsgrupp. Ange matchningstyp och välj aktiva eller pausade sökord. Befintliga varianter hoppas över och nya sökord använder annonsgruppens budinställningar. |
 | `writes_preview_search_bidding` | Byter till manuell CPC eller Maximera klick med maxbud, justerar mobilbudet på kampanjnivå eller kombinerar åtgärderna i ett förslag. Manuell CPC sätter gruppbuden och sänker sökordsbud över valt belopp. Förhandsvisningen visar befintliga mobilundantag på gruppnivå. |
 | `writes_preview_search_partners` | Slår på eller av Googles sökpartners för en befintlig sökkampanj efter godkännande. |
 | `writes_reconcile_search_edit` | Kontrollerar ett osäkert utfall för dessa ändringar genom att läsa aktuella inställningar. |

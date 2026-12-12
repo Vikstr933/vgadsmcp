@@ -204,6 +204,7 @@ class WebsiteCreative(Destination):
     description: Text | None = None
     call_to_action: Action
     image_hash: ImageHash | None = None
+    portrait_image_hash: ImageHash | None = None
     carousel_cards: (
         Annotated[list[CarouselCard], Field(min_length=2, max_length=10)] | None
     ) = None
@@ -213,6 +214,12 @@ class WebsiteCreative(Destination):
     def media_choice(self):
         if (self.image_hash is None) == (self.carousel_cards is None):
             raise ValueError("Supply one single image or 2–10 carousel cards.")
+        if self.portrait_image_hash and (
+            not self.image_hash or self.portrait_image_hash == self.image_hash
+        ):
+            raise ValueError(
+                "Placement variants require distinct square and portrait image hashes."
+            )
         return self
 
 

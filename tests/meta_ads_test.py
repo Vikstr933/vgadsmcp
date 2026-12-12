@@ -16,6 +16,7 @@ from ads_mcp import (
     meta_ad_specs,
     meta_approval,
     meta_images,
+    meta_reels,
     meta_reporting,
     meta_targeting,
     meta_workflow,
@@ -397,6 +398,8 @@ def editor_meta(meta, monkeypatch):
                         "height": 1080,
                         "width": 1080,
                         "status": "ACTIVE",
+                        "original_width": 1080,
+                        "original_height": 1920 if value == NEW_IMAGE else 1080,
                         "url": "https://scontent.example.fbcdn.net/example.jpg",
                     }
                     for value in json.loads(params["hashes"])
@@ -408,6 +411,9 @@ def editor_meta(meta, monkeypatch):
                 conn, method, edge, params=params, object_id=object_id, data=data
             )
         meta.calls.append((method, edge, object_id, params, data))
+        if data.get("execution_options") == '["validate_only"]':
+            assert edge == "/adcreatives" and meta.store.locked is None
+            return {"success": True}
         current = meta.store.records[meta.store.locked]["progress"]
         assert current["mutation_attempted"]
         if current["last_step"] == meta.fail_step:
@@ -671,6 +677,81 @@ def test_automatic_placements_checks_old_positions_after_write():
     assert meta_targeting.matches(
         {**after, "effective_instagram_positions": ["story"]}, after, before
     )
+
+
+def test_reels_validation_changes_only_the_dedicated_card(editor_meta):
+    original = editor_meta.objects["555"]
+    original["asset_feed_spec"] = {
+        "images": [{"hash": OLD_IMAGE, "adlabels": [{"name": "source"}]}],
+        "carousels": [
+            {
+                "adlabels": [{"name": label}],
+                "child_attachments": [
+                    {"image_label": {"name": "source"}},
+                    {"image_label": {"name": "source"}},
+                ],
+            }
+            for label in ("reels", "default")
+        ],
+        "asset_customization_rules": [
+            {
+                "customization_spec": meta_reels.REELS,
+                "carousel_label": {"name": "reels"},
+            },
+            {"customization_spec": {}, "carousel_label": {"name": "default"}},
+        ],
+    }
+    checked = meta_reels.validate(
+        OWNER, ACCOUNT, AD, [meta_reels.ReelsImage(card=1, image_hash=NEW_IMAGE)]
+    )
+    assert checked["status"] == "creative_spec_validated" and not checked["applied"]
+    request = editor_meta.calls[-1]
+    assert request[:3] == ("POST", "/adcreatives", None)
+    assert request[4]["execution_options"] == '["validate_only"]'
+    after = json.loads(request[4]["asset_feed_spec"])
+    assert after["carousels"][1] == original["asset_feed_spec"]["carousels"][1]
+    assert (
+        after["carousels"][0]["child_attachments"][1]
+        == original["asset_feed_spec"]["carousels"][0]["child_attachments"][1]
+    )
+    assert (
+        after["carousels"][0]["child_attachments"][0]
+        != original["asset_feed_spec"]["carousels"][0]["child_attachments"][0]
+    )
+    with pytest.raises(WriteBlocked, match="9:16"):
+        meta_ad_creatives.require_ratios(
+            meta_reporting.personal(OWNER, ACCOUNT), {OLD_IMAGE: (9, 16)}
+        )
+
+
+def test_format_pair_is_validated_before_the_paused_ad_plan(editor_meta):
+    editor_meta.objects[SET]["destination_type"] = "WEBSITE"
+    proposal = meta_ad_editor.preview_create(
+        OWNER,
+        ACCOUNT,
+        "ad",
+        meta_ad_specs.Ad(
+            name="Kvadrat och stående",
+            ad_set_id=SET,
+            website_creative={
+                "page_id": "222",
+                "url": "https://example.test/product",
+                "primary_text": "Text",
+                "call_to_action": "SHOP_NOW",
+                "image_hash": OLD_IMAGE,
+                "portrait_image_hash": NEW_IMAGE,
+            },
+        ),
+    )
+    posts = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert len(posts) == 1 and posts[0][4]["execution_options"] == '["validate_only"]'
+    assert proposal["status"] == "pending_approval"
+    approve(editor_meta, proposal)
+    assert meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "verified"
+    sent = json.loads(editor_meta.calls[-3][4]["creative"])
+    rules = sent["asset_feed_spec"]["asset_customization_rules"]
+    assert rules[-1]["image_label"]["name"] == "viks_square"
+    assert rules[1]["customization_spec"]["instagram_positions"] == ["story", "reels"]
 
 
 def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):

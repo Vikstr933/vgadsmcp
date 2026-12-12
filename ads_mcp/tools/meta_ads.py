@@ -12,6 +12,7 @@ from ads_mcp import (
     meta_ad_editor as editor,
     meta_ad_specs as specs,
     meta_images,
+    meta_reels,
     meta_reporting as reporting,
     meta_workflow as workflow,
 )
@@ -25,6 +26,7 @@ MetaId = Annotated[str, Field(pattern=f"^{meta_images.ACCOUNT_ID}$")]
 PlanId = Annotated[str, Field(pattern=f"^{meta_images.PLAN_ID}$")]
 Limit = Annotated[int, Field(ge=1, le=50)]
 Cursor = Annotated[str, Field(min_length=1, max_length=4096)]
+ReelsImages = Annotated[list[meta_reels.ReelsImage], Field(min_length=1, max_length=10)]
 
 
 def call(operation, *args, **kwargs):
@@ -167,7 +169,7 @@ def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
-    """Preview a new paused Meta ad in an existing ad set, with either an account-owned creative ID or a new website single-image or carousel creative. Use confirmed image hashes. Share the Viks approval link."""
+    """Preview a new paused Meta ad in an existing ad set. For a website single-image ad with 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. A carousel or account-owned creative ID is also supported. Use confirmed image hashes and share the Viks approval link."""
     return call(editor.preview_create, account_id, "ad", ad)
 
 
@@ -196,6 +198,28 @@ def preview_edit_ad_creative(
 ) -> dict:
     """Preview edits to copy or images of the same Meta ad. For carousel cards and asset-feed variants, use one-based positions from get_ad_creative. Approval covers creating replacement creative and attaching it to this ad at its current status."""
     return call(editor.preview_creative, account_id, ad_id, edits)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def inspect_reels_carousel(account_id: MetaId, ad_id: MetaId) -> dict:
+    """Read card numbers and image hashes for the ad's dedicated Instagram Reels carousel variant. Requires a separate default carousel."""
+    return call(meta_reels.inspect, account_id, ad_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def validate_reels_carousel_images(
+    account_id: MetaId, ad_id: MetaId, replacements: ReelsImages
+) -> dict:
+    """Check original 9:16 ratios and send a Meta validate_only request for replacements on the existing Instagram Reels carousel. No changes are made. A passed check is creative spec validation, not a rendering or delivery test."""
+    return call(meta_reels.validate, account_id, ad_id, replacements)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_edit_reels_carousel(
+    account_id: MetaId, ad_id: MetaId, replacements: ReelsImages
+) -> dict:
+    """Validate dedicated Instagram Reels carousel image replacements and prepare a Viks approval link. Keep fallback card images and other placement rules. Applying the plan replaces the creative on the same ad."""
+    return call(meta_reels.preview, account_id, ad_id, replacements)
 
 
 @meta_ads_mcp.tool(annotations=WRITE)

@@ -9,6 +9,7 @@ from google.auth.credentials import AnonymousCredentials
 
 from ads_mcp import search_edits as edits
 from ads_mcp.search_edits_schema import (
+    AddKeywordsEdit,
     BiddingEdit,
     NegativeListEdit,
     KeywordMatchEdit,
@@ -37,7 +38,8 @@ def change(edit):
 
 def campaigns(*ids):
     return {
-        i: {"name": f"Campaign {i}", "channel": "SEARCH", "status": "ENABLED"} for i in ids
+        i: {"name": f"Campaign {i}", "channel": "SEARCH", "status": "ENABLED"}
+        for i in ids
     }
 
 
@@ -46,6 +48,77 @@ def account(state):
         "account": {"id": CID, "currency": "SEK", "time_zone": "Europe/Stockholm"},
         "search_state": state,
     }
+
+
+def test_add_keywords_existing_group_validate_approve_and_verify(api):
+    edit = change(
+        AddKeywordsEdit(
+            campaign_id="42",
+            ad_group_id="51",
+            status="ENABLED",
+            keywords=[
+                {"text": "Befintlig fras", "match_type": "PHRASE"},
+                {"text": "ny exakt", "match_type": "EXACT"},
+                {"text": "ny bred", "match_type": "BROAD"},
+            ],
+        )
+    )
+    group = {
+        "resource": f"customers/{CID}/adGroups/51",
+        "name": "Byrå",
+        "status": "ENABLED",
+        "cpc_bid_micros": 7000000,
+        "strategy": "MANUAL_CPC",
+    }
+    original = {
+        "resource": f"customers/{CID}/adGroupCriteria/51~88",
+        "status": "PAUSED",
+        "text": "befintlig fras",
+        "match_type": "PHRASE",
+    }
+    state = {"campaigns": campaigns("42"), "group": group, "keywords": [original]}
+    api.snapshot = Mock(side_effect=lambda _: account(deepcopy(state)))
+
+    def mutate(request, **kwargs):
+        assert not request.partial_failure
+        ops = [
+            item.ad_group_criterion_operation.create
+            for item in request.mutate_operations
+        ]
+        assert [(op.keyword.text, op.keyword.match_type.name) for op in ops] == [
+            ("ny exakt", "EXACT"),
+            ("ny bred", "BROAD"),
+        ]
+        assert all(
+            op.ad_group == group["resource"]
+            and op.status.name == "ENABLED"
+            and not op.negative
+            and op.cpc_bid_micros == 0
+            for op in ops
+        )
+        if not request.validate_only:
+            for index, op in enumerate(ops, 90):
+                state["keywords"].append(
+                    {
+                        "resource": f"customers/{CID}/adGroupCriteria/51~{index}",
+                        "status": op.status.name,
+                        "text": op.keyword.text,
+                        "match_type": op.keyword.match_type.name,
+                    }
+                )
+
+    api.service.mutate.side_effect = mutate
+    store = MemoryStore()
+    flow = WriteWorkflow(policy(), store, lambda _: api)
+    proposal = flow.preview(edit, "member")
+    plan_id = proposal["plan_id"]
+    assert "Byrå" in render_review(store.get(plan_id))
+    with pytest.raises(WriteBlocked):
+        flow.execute(plan_id, "member")
+    store.transition(plan_id, "pending_approval", "approved", owner="member")
+    assert flow.execute(plan_id, "member")["status"] == "verified"
+    assert state["keywords"][0] == original
+    assert api.service.mutate.call_count == 3
 
 
 def bid_state():
@@ -76,12 +149,15 @@ def test_combined_click_ceiling_and_mobile_atomic_workflow(api):
         first, second = request.mutate_operations
         assert request.partial_failure is False and kwargs["retry"] is None
         assert (
-            first.campaign_operation.update.target_spend.cpc_bid_ceiling_micros == 9_000_000
+            first.campaign_operation.update.target_spend.cpc_bid_ceiling_micros
+            == 9_000_000
         )
         assert list(first.campaign_operation.update_mask.paths) == [
             "target_spend.cpc_bid_ceiling_micros"
         ]
-        assert second.campaign_criterion_operation.update.bid_modifier == pytest.approx(0.7)
+        assert second.campaign_criterion_operation.update.bid_modifier == pytest.approx(
+            0.7
+        )
         if not request.validate_only:
             state.update(
                 strategy="TARGET_SPEND",
@@ -102,7 +178,8 @@ def test_combined_click_ceiling_and_mobile_atomic_workflow(api):
     assert api.service.mutate.call_count == 3
     store.plans[pid]["status"], store.lock = "unknown", pid
     assert (
-        flow.reconcile_campaign_plan(pid, "member", "edit_search")["status"] == "verified"
+        flow.reconcile_campaign_plan(pid, "member", "edit_search")["status"]
+        == "verified"
     )
     assert api.service.mutate.call_count == 3
 
@@ -144,8 +221,9 @@ def test_device_rules(api):
     create = edits.operations(api, edit, account(state))[
         0
     ].campaign_criterion_operation.create
-    assert create.device.type_.name == "MOBILE" and create.bid_modifier == pytest.approx(
-        0.7
+    assert (
+        create.device.type_.name == "MOBILE"
+        and create.bid_modifier == pytest.approx(0.7)
     )
     with pytest.raises(ValueError):
         BiddingEdit(campaign_id="42", mobile_adjustment_percent=-99)
@@ -193,7 +271,8 @@ def test_shared_list_create_then_readback_and_reuse(api):
     }
     ops = edits.operations(api, change(reuse), account(state))
     assert (
-        len(ops) == 2 and ops[0].shared_criterion_operation.create.keyword.text == "top 10"
+        len(ops) == 2
+        and ops[0].shared_criterion_operation.create.keyword.text == "top 10"
     )
     assert "Campaign 43" in str(edits.review(change(reuse), account(state)))
     link_only = NegativeListEdit(
@@ -202,7 +281,9 @@ def test_shared_list_create_then_readback_and_reuse(api):
     (link,) = edits.operations(api, change(link_only), account(state))
     assert link.campaign_shared_set_operation.create.campaign.endswith("/42")
     edits.verify(
-        change(link_only), account(state), account({**state, "linked": ["41", "42", "43"]})
+        change(link_only),
+        account(state),
+        account({**state, "linked": ["41", "42", "43"]}),
     )
     with pytest.raises(ValueError):
         NegativeListEdit(campaign_ids=["42"], list_name="Ny")
@@ -235,8 +316,12 @@ def test_match_preserves_settings_and_prevents_merge(api):
     }
     create, label, pause = edits.operations(api, edit, account(state))
     keyword = create.ad_group_criterion_operation.create
-    assert keyword.keyword.match_type.name == "EXACT" and keyword.status.name == "ENABLED"
-    assert keyword.cpc_bid_micros == old["cpc"] and list(keyword.final_urls) == old["urls"]
+    assert (
+        keyword.keyword.match_type.name == "EXACT" and keyword.status.name == "ENABLED"
+    )
+    assert (
+        keyword.cpc_bid_micros == old["cpc"] and list(keyword.final_urls) == old["urls"]
+    )
     assert (
         keyword.final_url_suffix == old["suffix"]
         and keyword.url_custom_parameters[0].value == "b"
@@ -265,7 +350,9 @@ def test_match_preserves_settings_and_prevents_merge(api):
         "cpc": 123,
     }
     existing = {**state, "destination": dest}
-    reuse = change(edit.search_edit.model_copy(update={"keep_existing_criterion_id": "18"}))
+    reuse = change(
+        edit.search_edit.model_copy(update={"keep_existing_criterion_id": "18"})
+    )
     (pause,) = edits.operations(api, reuse, account(existing))
     assert pause.ad_group_criterion_operation.update.resource_name == old["resource"]
     assert pause.ad_group_criterion_operation.update.status.name == "PAUSED"
@@ -362,9 +449,9 @@ def test_reads_existing_list_including_other_campaigns(api):
     state = edits.snapshot(api, change(edit))
     assert state["linked"] == ["43"] and set(state["campaigns"]) == {"42", "43"}
     ops = edits.operations(api, change(edit), account(state))
-    assert len(ops) == 1 and ops[0].campaign_shared_set_operation.create.campaign.endswith(
-        "/42"
-    )
+    assert len(ops) == 1 and ops[
+        0
+    ].campaign_shared_set_operation.create.campaign.endswith("/42")
 
 
 def test_keyword_snapshot_and_scoped_queries(api):
@@ -387,3 +474,38 @@ def test_keyword_snapshot_and_scoped_queries(api):
     queries = [item.args[1] for item in api.rows.call_args_list]
     assert all("campaign.id = 42" in q and "ad_group.id = 11" in q for q in queries[:2])
     assert edits.quote("by's") in queries[1]
+
+
+def test_add_keywords_snapshot_matches_group_and_paused_duplicate(api):
+    edit = AddKeywordsEdit(
+        campaign_id="42",
+        ad_group_id="11",
+        status="PAUSED",
+        keywords=[{"text": "ny exakt", "match_type": "EXACT"}],
+    )
+    group = api.client.get_type("GoogleAdsRow")
+    group.ad_group.resource_name = f"customers/{CID}/adGroups/11"
+    group.ad_group.name = "Byrå"
+    group.ad_group.type_ = "SEARCH_STANDARD"
+    group.ad_group.status = "ENABLED"
+    group.campaign.bidding_strategy_type = "MANUAL_CPC"
+    criterion = api.client.get_type("GoogleAdsRow").ad_group_criterion
+    criterion.resource_name = f"customers/{CID}/adGroupCriteria/11~17"
+    criterion.keyword.text = "Ny  exakt"
+    criterion.keyword.match_type = "EXACT"
+    criterion.status = "PAUSED"
+    criterion_row = api.client.get_type("GoogleAdsRow")
+    criterion_row.ad_group_criterion = criterion
+    campaign = api.client.get_type("GoogleAdsRow")
+    campaign.campaign.id = 42
+    campaign.campaign.status = "ENABLED"
+    campaign.campaign.advertising_channel_type = "SEARCH"
+    api.rows = Mock(side_effect=[[group], [criterion_row], [campaign]])
+
+    state = edits.snapshot(api, change(edit))
+    assert state["group"]["strategy"] == "MANUAL_CPC"
+    assert state["keywords"][0]["status"] == "PAUSED"
+    assert not edits.new_keywords(edit, state)
+    queries = [item.args[1] for item in api.rows.call_args_list]
+    assert all("campaign.id = 42 AND ad_group.id = 11" in q for q in queries[:2])
+    assert "ad_group_criterion.negative = FALSE" in queries[1]

@@ -11,7 +11,7 @@ from mcp.types import ToolAnnotations
 from ads_mcp.write_policy import Change, WriteBlocked, WritePolicy, principal
 from ads_mcp.write_workflow import WriteWorkflow
 from ads_mcp.conversion_writes import ConversionSettings
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
+from ads_mcp.search_edits_schema import AddKeywordsEdit, BiddingEdit, NegativeListEdit, KeywordMatchEdit, SearchPartnersEdit
 from ads_mcp.search_campaign_schema import SearchCampaign
 from ads_mcp.pmax_campaign_schema import PMaxCampaign, RetailPMaxCampaign
 from ads_mcp.pmax_text_schema import PMaxTextEdit
@@ -59,6 +59,7 @@ def policy_status() -> dict:
         "existing_search_campaign_previews": {
             "strategy_and_base_bids_or_mobile_adjustment": "writes_preview_search_bidding",
             "change_keyword_match_type_or_keep_existing_variant": "writes_preview_keyword_match",
+            "add_positive_keywords_to_existing_ad_group": "writes_preview_add_keywords",
             "create_or_attach_shared_negative_keyword_list": "writes_preview_shared_negatives",
             "include_or_exclude_google_search_partners": "writes_preview_search_partners",
             "individual_bid_when_already_on_manual_cpc": "writes_preview_cpc_bid",
@@ -106,6 +107,12 @@ def preview_shared_negatives(customer_id: str, edit: NegativeListEdit, login_cus
 @writes_mcp.tool(annotations=PREVIEW)
 def preview_keyword_match(customer_id: str, edit: KeywordMatchEdit, login_customer_id: str | None = None) -> dict:
     """Preview changing a positive keyword's match type. If the destination already exists in the same group, inspect it and supply keep_existing_criterion_id to keep that enabled keyword and pause the original. Otherwise clone the source with the new match type and pause the original."""
+    return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
+
+
+@writes_mcp.tool(annotations=PREVIEW)
+def preview_add_keywords(customer_id: str, edit: AddKeywordsEdit, login_customer_id: str | None = None) -> dict:
+    """Validate adding positive keywords to one existing standard Search ad group. Use exact campaign and ad group IDs, bare text, explicit match type and ENABLED or PAUSED. Terms already present with the same match type are retained. New keywords use the group's existing ads and bidding settings. Share the Viks approval link before applying."""
     return preview(Change(action="edit_search", customer_id=customer_id, login_customer_id=login_customer_id, search_edit=edit))
 
 

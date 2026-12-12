@@ -3,7 +3,12 @@
 from decimal import Decimal
 from html import escape
 
-from ads_mcp.search_edits_schema import BiddingEdit, NegativeListEdit, SearchPartnersEdit
+from ads_mcp.search_edits_schema import (
+    AddKeywordsEdit,
+    BiddingEdit,
+    NegativeListEdit,
+    SearchPartnersEdit,
+)
 from ads_mcp.write_policy import WriteBlocked
 
 
@@ -245,11 +250,89 @@ def read_bidding(api, cid, edit):
     return state
 
 
+def added_keyword_key(text, match_type):
+    return " ".join(text.split()).casefold(), match_type
+
+
+def read_add_keywords(api, cid, edit):
+    where = (
+        f" WHERE campaign.id = {edit.campaign_id} AND ad_group.id = {edit.ad_group_id}"
+    )
+    group_row = only(
+        api.rows(
+            cid,
+            "SELECT ad_group.name, ad_group.resource_name, ad_group.status, ad_group.type, "
+            "ad_group.cpc_bid_micros, campaign.bidding_strategy_type FROM ad_group"
+            + where,
+        ),
+        "Select the existing ad group in the specified campaign.",
+    )
+    group = group_row.ad_group
+    if (
+        group.resource_name != f"customers/{cid}/adGroups/{edit.ad_group_id}"
+        or group.type_.name != "SEARCH_STANDARD"
+        or group.status.name not in ("ENABLED", "PAUSED")
+    ):
+        raise WriteBlocked("Select an enabled or paused standard Search ad group.")
+    wanted = {added_keyword_key(item.text, item.match_type) for item in edit.keywords}
+    rows = api.rows(
+        cid,
+        "SELECT ad_group_criterion.resource_name, ad_group_criterion.keyword.text, "
+        "ad_group_criterion.keyword.match_type, ad_group_criterion.status "
+        "FROM ad_group_criterion"
+        + where
+        + " AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE "
+        "AND ad_group_criterion.status IN ('ENABLED','PAUSED') LIMIT 5001",
+    )
+    if len(rows) > 5000:
+        raise WriteBlocked(
+            "The ad group is too large to confirm duplicates in one safe review."
+        )
+    matches = []
+    for row in rows:
+        item = row.ad_group_criterion
+        if added_keyword_key(item.keyword.text, item.keyword.match_type.name) in wanted:
+            matches.append(
+                {
+                    "resource": item.resource_name,
+                    "status": item.status.name,
+                    "text": item.keyword.text,
+                    "match_type": item.keyword.match_type.name,
+                }
+            )
+    return {
+        "campaigns": campaigns(api, cid, {edit.campaign_id}),
+        "group": {
+            "resource": group.resource_name,
+            "name": group.name,
+            "status": group.status.name,
+            "cpc_bid_micros": group.cpc_bid_micros,
+            "strategy": group_row.campaign.bidding_strategy_type.name,
+        },
+        "keywords": sorted(matches, key=lambda item: item["resource"]),
+    }
+
+
+def new_keywords(edit, state):
+    existing = {
+        added_keyword_key(item["text"], item["match_type"])
+        for item in state["keywords"]
+    }
+    return [
+        item
+        for item in edit.keywords
+        if added_keyword_key(item.text, item.match_type) not in existing
+    ]
+
+
 def snapshot(api, change):
     edit, cid = change.search_edit, change.customer_id
     if isinstance(edit, NegativeListEdit):
         state = read_list(api, cid, edit)
         selected = edit.campaign_ids
+    elif isinstance(edit, AddKeywordsEdit):
+        selected = [edit.campaign_id]
+        state = read_add_keywords(api, cid, edit)
     elif isinstance(edit, SearchPartnersEdit):
         selected = [edit.campaign_id]
         row = only(
@@ -300,7 +383,11 @@ def list_ops(api, cid, edit, state, ops):
     if not ref:
         ref = f"customers/{cid}/sharedSets/-1"
         obj = op(api, ops, "shared_set").create
-        obj.resource_name, obj.name, obj.type_ = ref, edit.list_name, "NEGATIVE_KEYWORDS"
+        obj.resource_name, obj.name, obj.type_ = (
+            ref,
+            edit.list_name,
+            "NEGATIVE_KEYWORDS",
+        )
     added = missing_terms(edit, state)
     if len(added) + len(state["terms"]) > 500:
         raise WriteBlocked("The resulting list exceeds the 500-term approval view.")
@@ -362,7 +449,9 @@ def bidding_ops(api, cid, edit, state, ops):
     campaign = f"customers/{cid}/campaigns/{edit.campaign_id}"
     manual = edit.strategy == "MANUAL_CPC"
     target = (
-        ("MANUAL_CPC" if manual else "TARGET_SPEND") if edit.strategy else state["strategy"]
+        ("MANUAL_CPC" if manual else "TARGET_SPEND")
+        if edit.strategy
+        else state["strategy"]
     )
     if edit.strategy and state["portfolio"]:
         raise WriteBlocked(
@@ -427,6 +516,15 @@ def operations(api, change, before):
         list_ops(api, change.customer_id, edit, state, ops)
     elif isinstance(edit, BiddingEdit):
         bidding_ops(api, change.customer_id, edit, state, ops)
+    elif isinstance(edit, AddKeywordsEdit):
+        for keyword in new_keywords(edit, state):
+            criterion = op(api, ops, "ad_group_criterion").create
+            criterion.ad_group, criterion.status = (
+                state["group"]["resource"],
+                edit.status,
+            )
+            criterion.keyword.text = " ".join(keyword.text.split())
+            criterion.keyword.match_type = keyword.match_type
     elif isinstance(edit, SearchPartnersEdit):
         if edit.include_search_partners != state["search_partners"]:
             operation = op(api, ops, "campaign")
@@ -447,7 +545,9 @@ def operations(api, change, before):
 def verify(change, before, actual):
     edit = change.search_edit
     old, new = before["search_state"], actual["search_state"]
-    good = new["campaigns"] == old["campaigns"] and before["account"] == actual["account"]
+    good = (
+        new["campaigns"] == old["campaigns"] and before["account"] == actual["account"]
+    )
     if isinstance(edit, NegativeListEdit):
         terms = {term_key(k) for k in old["terms"]} | {
             term_key(k.model_dump()) for k in edit.keywords
@@ -464,7 +564,8 @@ def verify(change, before, actual):
             "MAXIMIZE_CLICKS": "TARGET_SPEND",
         }.get(edit.strategy, old["strategy"])
         good &= (
-            new["strategy"] == expected_strategy and new["portfolio"] == old["portfolio"]
+            new["strategy"] == expected_strategy
+            and new["portfolio"] == old["portfolio"]
         )
         if edit.strategy == "MAXIMIZE_CLICKS":
             good &= new["ceiling"] == edit.max_cpc_micros
@@ -475,12 +576,38 @@ def verify(change, before, actual):
             }
         if edit.mobile_adjustment_percent is not None:
             good &= (
-                abs(new["mobile_modifier"] - (100 + edit.mobile_adjustment_percent) / 100)
+                abs(
+                    new["mobile_modifier"]
+                    - (100 + edit.mobile_adjustment_percent) / 100
+                )
                 < 1e-6
             )
             good &= old["mobile_overrides"] == new["mobile_overrides"]
     elif isinstance(edit, SearchPartnersEdit):
         good &= new["search_partners"] == edit.include_search_partners
+    elif isinstance(edit, AddKeywordsEdit):
+        old_by_resource = {item["resource"]: item for item in old["keywords"]}
+        new_by_resource = {item["resource"]: item for item in new["keywords"]}
+        added = [
+            item for ref, item in new_by_resource.items() if ref not in old_by_resource
+        ]
+        expected = {
+            added_keyword_key(item.text, item.match_type)
+            for item in new_keywords(edit, old)
+        }
+        prefix = f"customers/{change.customer_id}/adGroupCriteria/{edit.ad_group_id}~"
+        good &= new["group"] == old["group"] and all(
+            new_by_resource.get(ref) == item for ref, item in old_by_resource.items()
+        )
+        good &= all(
+            item["status"] == edit.status and item["resource"].startswith(prefix)
+            for item in added
+        )
+        good &= (
+            len(added) == len(expected)
+            and {added_keyword_key(item["text"], item["match_type"]) for item in added}
+            == expected
+        )
     elif edit.keep_existing_criterion_id:
         good &= new["source"] == {**old["source"], "status": "PAUSED"}
         good &= new["destination"] == old["destination"]
@@ -516,9 +643,14 @@ def review(change, before):
     for cid, campaign in sorted(state["campaigns"].items()):
         add("Berörd kampanj", f"{campaign['name']} ({cid}, {campaign['status']})")
     if isinstance(edit, NegativeListEdit):
-        add("Delad negativlista", f"{edit.list_name} ({edit.shared_set_id or 'ny lista'})")
+        add(
+            "Delad negativlista",
+            f"{edit.list_name} ({edit.shared_set_id or 'ny lista'})",
+        )
         for cid in sorted(set(edit.campaign_ids) - set(state["linked"])):
-            add("Ny koppling till listan", state["campaigns"][cid]["name"] + " · " + cid)
+            add(
+                "Ny koppling till listan", state["campaigns"][cid]["name"] + " · " + cid
+            )
         for k in state["terms"]:
             add("Redan i listan", f"{k['text']} · {k['match_type']}")
         for k in missing_terms(edit, state):
@@ -538,7 +670,10 @@ def review(change, before):
                     else edit.max_cpc_micros
                 )
                 if after != bid:
-                    add("Max-CPC · " + ref.split("/")[-1], f"{money(bid)} → {money(after)}")
+                    add(
+                        "Max-CPC · " + ref.split("/")[-1],
+                        f"{money(bid)} → {money(after)}",
+                    )
         if edit.mobile_adjustment_percent is not None:
             add(
                 "Mobilbud på kampanjnivå",
@@ -557,6 +692,22 @@ def review(change, before):
             "Googles sökpartners",
             f"{labels[state['search_partners']]} → {labels[edit.include_search_partners]}",
         )
+    elif isinstance(edit, AddKeywordsEdit):
+        group = state["group"]
+        add("Annonsgrupp", f"{group['name']} · {edit.ad_group_id} · {group['status']}")
+        add("Status för nya sökord", edit.status)
+        add("Budstrategi", group["strategy"])
+        if group["strategy"] == "MANUAL_CPC" and group["cpc_bid_micros"]:
+            add("Annonsgruppens max-CPC", money(group["cpc_bid_micros"]))
+        for item in state["keywords"]:
+            add(
+                "Befintligt sökord",
+                f"{item['text']} · {item['match_type']} · {item['status']}",
+            )
+        for item in new_keywords(edit, state):
+            add(
+                "Lägg till sökord", f"{' '.join(item.text.split())} · {item.match_type}"
+            )
     else:
         old = state["source"]
         add("Annonsgrupp", edit.ad_group_id)

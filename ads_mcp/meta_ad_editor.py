@@ -189,6 +189,15 @@ def build_ad(conn, account, spec):
                 "Annonsuppsättningen använder en annan destination än webbplats."
             )
         content = creatives.build(spec.website_creative, spec.name)
+        if spec.website_creative.portrait_image_hash:
+            creatives.require_ratios(
+                conn,
+                {
+                    spec.website_creative.image_hash: (1, 1),
+                    spec.website_creative.portrait_image_hash: (9, 16),
+                },
+            )
+            creatives.validate_only(conn, content)
     return (
         {
             "name": spec.name,
@@ -317,12 +326,18 @@ def preview_targeting(
 
 
 def preview_creative(owner, account_id, ad_id, spec):
-    from ads_mcp.meta_workflow import save_plan
-
     settings, conn, account = context(owner, account_id)
     row = scope(conn, "ad", ad_id)
     current = creatives.read(conn, creatives.creative_id(row))
     before, after = creatives.change_assets(current, spec)
+    return save_creative_edit(
+        settings, owner, conn, account, row, current, before, after
+    )
+
+
+def save_creative_edit(settings, owner, conn, account, row, current, before, after):
+    from ads_mcp.meta_workflow import save_plan
+
     desired_images = creatives.image_hashes(after)
     change = base_change(conn, account, "ad", "creative", row["name"], row)
     change.update(
