@@ -271,6 +271,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
                 'id="google-konton"',
                 'action="/anslutningar/google/koppla-bort"',
                 'id="meta-konton"',
+                'src="/icons/meta-ads-manager.png"',
             )
         )
         assert 'href="/admin"' not in active

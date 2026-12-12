@@ -13,7 +13,8 @@ PRODUCTS = {
     "google": ("Google Ads", "google-ads.webp", "image/webp"),
     # https://brand.linkedin.com/downloads — in-logo.zip, LI-In-Bug.png
     "linkedin": ("LinkedIn Ads", "linkedin-in.png", "image/png"),
-    "meta": ("Meta Ads", None, None),
+    # https://play.google.com/store/apps/details?id=com.facebook.adsmanager
+    "meta": ("Meta Ads", "meta-ads-manager.png", "image/png"),
     # https://www.gstatic.com/analytics-suite/header/suite/v2/ic_tag_manager.svg
     "gtm": ("Google Tag Manager", "google-tag-manager.svg", "image/svg+xml"),
 }
