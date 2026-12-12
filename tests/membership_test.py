@@ -179,6 +179,7 @@ def test_ads_grant_requires_separate_consent_and_is_encrypted(monkeypatch):
 
 def test_portal_navigation_and_channel_setup_are_role_aware():
     from ads_mcp import connections as hub
+    from ads_mcp.product_icons import PRODUCTS
     from ads_mcp.public_site import homepage
 
     client = TestClient(
@@ -225,6 +226,12 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         )
         assert landing.headers["cache-control"] == "no-store"
         assert "/produktmapp.js" not in landing.text
+        product_overview = landing.text.split('id="produkter"', 1)[1].split("</section>", 1)[0]
+        assert product_overview.count("<article>") == len(PRODUCTS)
+        assert all(f"{title}</h3>" in product_overview for title, _, _ in PRODUCTS.values())
+        assert "#produkter" in landing.text
+        assert 'href="/privacy.html"' in landing.text
+        assert 'href="/terms.html"' in landing.text
         head = landing.text.split("<head>", 1)[1].split("</head>", 1)[0]
         assert (
             '<meta name="google-site-verification" '

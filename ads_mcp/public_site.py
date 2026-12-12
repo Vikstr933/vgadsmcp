@@ -5,7 +5,7 @@ from importlib.resources import files
 
 from starlette.responses import Response
 
-from ads_mcp.product_icons import PRODUCTS, product_icon_assets
+from ads_mcp.product_icons import PRODUCTS, product_icon, product_icon_assets
 
 PORTAL_CSS = """
 :root { color-scheme: light; --ink:#192e28; --muted:#4b6257; --paper:#f5f7f2; --line:#d7e2d9; --accent:#17523d; font: 16px/1.55 system-ui,sans-serif; }
@@ -13,7 +13,7 @@ PORTAL_CSS = """
 body { margin:0; color:var(--ink); background:var(--paper); }
 .shell { width:min(70rem, calc(100% - 2.5rem)); margin-inline:auto; }
 header { background:#fff; border-bottom:1px solid var(--line); }
-.top, nav, footer, .brand, .identity, .copy, .hero-channels div { display:flex; align-items:center; gap:0.85rem; flex-wrap:wrap; }
+.top, nav, footer, .brand, .identity, .copy { display:flex; align-items:center; gap:0.85rem; flex-wrap:wrap; }
 .top { justify-content:space-between; min-height:4.7rem; padding-block:.7rem; }
 .brand { font-weight:750; text-decoration:none; color:var(--ink); }
 .mark { display:inline-grid; place-items:center; width:2.2rem; height:2.2rem; border-radius:.6rem; font-weight:800; color:white; background:var(--accent); }
@@ -31,9 +31,11 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .hero h1 { font-size:clamp(2.35rem,5.75vw,4.25rem); max-width:13ch; }
 .hero p { max-width:40ch; color:#d5e8dc; }
 .hero .btn { background:#cdf8c6; color:#123728; margin-top:.4rem; }
-.hero .btn + p { font-size:.875rem; margin-bottom:0; }
-.hero-channels { display:grid; gap:.625rem; }
-.hero-channels div { border:1px solid #527165; border-radius:.75rem; background:#224036; padding:.7rem; }
+.hero a:not(.btn) { color:inherit; }
+.hero .signup-note { font-size:.875rem; margin-bottom:0; }
+.hero-workflow { border:1px solid #527165; border-radius:.75rem; background:#224036; padding:1.25rem; }
+.hero-workflow h2 { font-size:1.15rem; }
+.hero-workflow p { margin-bottom:0; }
 .product-icon { display:inline-grid; place-items:center; flex:0 0 auto; width:2.65rem; height:2.65rem; border:1px solid #dce8df; border-radius:.7rem; background:#fff; }
 .product-icon img { display:block; object-fit:contain; }
 .channel-trademarks { display:block; color:var(--muted); font-size:.75rem; margin-top:.75rem; }
@@ -80,6 +82,11 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .getting-started { background:transparent; border:0; padding:1.5rem 0 0; }
 .getting-started ol { padding-left:1.6rem; column-gap:3rem; }
 .getting-started li::marker { font-weight:700; color:var(--accent); }
+.product-overview { background:transparent; border:0; padding:1.5rem 0 0; }
+.product-overview > p { color:var(--muted); }
+.product-overview article { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
+.product-overview h3 { display:flex; align-items:center; gap:.7rem; min-height:2.65rem; margin:0 0 .6rem; font-size:1.12rem; }
+.product-overview article p { color:var(--muted); margin:0; }
 .btn, button { display:inline-block; background:var(--accent); color:#fff; border:0; border-radius:.55rem; padding:.65rem .95rem; font:inherit; font-weight:650; cursor:pointer; text-decoration:none; }
 .btn:hover, button:hover { filter:brightness(1.13); }
 .subtle { background:transparent; color:var(--accent); padding:.25rem .4rem; }
@@ -227,11 +234,13 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     till ditt Viks-konto. Viks använder den för att läsa namn och ID på dina tillgängliga
     annonskonton och verifiera målkontot för ändringar och uppladdningar. Kontolistan kan visas i
     din översikt. Viks kan också hämta kampanjer, annonsuppsättningar, annonser, resultat och
-    tillgängligt kreativmaterial. Uppgifter som du begär kan visas i din AI-klient.
+    tillgängligt annonsmaterial samt läsa webbplatsspårningen på en annons, inklusive
+    pixelidentifierare. Uppgifter som du begär kan visas i din AI-klient.
     När du förhandsgranskar en ändring kan Viks spara kontot, berörda objekt och deras
-    inställningar före och efter ändringen för godkännande och uppföljning. För vissa bildbyten
-    skickas den föreslagna annonskonfigurationen till Meta för teknisk validering vid
-    förhandsgranskningen. För tillgängliga annonskonton kan du välja och godkänna
+    inställningar före och efter ändringen för godkännande och uppföljning. Det kan till exempel
+    vara målgrupp, placering, annonsernas texter, medieidentifierare eller pixelinställningar.
+    Vissa förhandskontroller skickar den föreslagna konfigurationen till Meta för teknisk
+    validering. För tillgängliga annonskonton kan du välja och godkänna
     bildfiler i Viks uppladdningskort i Claude eller i webbläsaren. Filerna skickas till
     det valda annonskontots bildbibliotek. Godkända privata Drive-filer kan också överföras
     till kontots bild- eller videobibliotek. Viks behandlar filerna tillfälligt under
@@ -246,8 +255,9 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
 Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns eller Metas API.</p>
 <p>Behöriga Viks-administratörer kan se sparad anslutningsstatus, resultatkategorier från
 anslutningstest, verktygsnamn, felkategori, svarstid, avvikande fältnamn och support- eller
-förslags-ID för felsökning. Supportposterna kan kopplas till medlemmen. Chattinnehåll,
-övriga verktygsargument, annonsmaterial och åtkomsttoken sparas inte i supportposterna.
+förslags-ID för felsökning. Supportposterna kan kopplas till medlemmen och är separata
+från den sammanräknade användningsstatistiken. Chattinnehåll, fältvärden från
+avstämningen, övriga verktygsargument, annonsmaterial och åtkomsttoken sparas inte i supportposterna.
 Ändringar av verktygsåtkomst och pilotroller loggas med ansvarig administratör.</p>
 <p>Verktygsresultat och de uppgifter som behövs för att utföra anrop behandlas av den AI-klient
 du ansluter. Om du använder Claude kan uppgifterna behandlas av Anthropic och finnas kvar i
@@ -290,9 +300,11 @@ operatören.</p>
 <p>Välj <strong>Koppla bort</strong> under Meta Ads i <a href="/mitt-konto#meta-konton">Min översikt</a>
 för att ta bort din sparade Meta-anslutning i Viks. Du kan återkalla tillståndet i
 <a href="https://www.facebook.com/settings?tab=business_tools">Metas företagsintegrationer</a>.
-Om du också vill begära radering av sparade uppladdningsunderlag hos Viks, mejla
+Om du också vill begära radering av uppgifter från Meta-anslutningen som Viks har sparat,
+till exempel uppladdningsunderlag, ändringsförslag eller supportposter, mejla
 <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a> från adressen du använder i Viks.
-Bilder i Metas bildbibliotek hanteras i respektive annonskonto.</p>
+Ange vilka uppgifter begäran gäller. Bilder, videor och annonser hos Meta hanteras i
+respektive annonskonto.</p>
 
 <h2>6. Vilka rättigheter har du?</h2>
 <p>Du kan begära tillgång, rättelse, radering, begränsning eller, när villkoren är uppfyllda,
@@ -301,9 +313,10 @@ dataportabilitet. Du kan invända mot behandling som grundas på berättigat int
 Ange vilket konto och vilka uppgifter begäran gäller. Skicka aldrig lösenord eller token.
 Du kan klaga hos <a href="https://www.imy.se/">Integritetsskyddsmyndigheten</a>.</p>
 
-<h2>7. Sessioner på Viks webbplats</h2>
+<h2 id="kakor">7. Kakor och sessioner på Viks webbplats</h2>
 <p>Webbplatsen använder nödvändiga kakor för inloggning och för att skydda anslutningsflödet.
-Webbsessionen gäller i upp till åtta timmar och avslutas när du loggar ut.</p>
+Webbsessionen gäller i upp till åtta timmar och avslutas när du loggar ut. Viks räknar
+verktygsanrop på servern för den användningsstatistik som beskrivs ovan.</p>
 """
 
 
@@ -320,9 +333,10 @@ uppgifter som du har rätt att dela med de valda tjänsterna.</p>
 
 <h2>2. Förhandsvisning, godkännande och genomförande</h2>
 <p>Granska kontot, det berörda objektet, belopp, valuta och de visade ändringarna innan du
-godkänner ett förslag. En förhandsvisning kan spara ett förslag i Viks. Ändringen skickas till
-plattformen först efter det godkännande som Viks kräver för den aktuella åtgärden.
-Godkännandet är knutet till den användare som tog fram förslaget.</p>
+godkänner ett förslag. En förhandsvisning kan spara ett förslag i Viks. Ändringen genomförs
+först efter det godkännande som Viks kräver för den aktuella åtgärden.
+Godkännandet är knutet till den användare som tog fram förslaget. Där plattformen erbjuder
+teknisk förhandskontroll kan Viks skicka konfigurationen för validering inför godkännandet.</p>
 <ul>
   <li><strong>Google Ads.</strong> Kampanjer som skapas med Viks kampanjbyggare skapas pausade.
     Aktivering är en separat ändring som kan starta leverans och annonskostnader. Budget- och
@@ -335,11 +349,14 @@ Godkännandet är knutet till den användare som tog fram förslaget.</p>
   <li><strong>Meta Ads.</strong> Nya kampanjer, annonsuppsättningar och annonser skapas
     pausade efter godkännande. En separat Meta-aktivering kan starta leverans och annonskostnader.
     Granska budgeten och alla berörda objekt innan du godkänner aktiveringen.
-    Granska ändringar av budget, målgrupper, placeringar och
-    annonsmaterial innan du godkänner dem. Ett godkänt bildbyte i en befintlig Instagram
+    Granska ändringar av budget, målgrupper, placeringar, webbplatsspårning och
+    annonsmaterial innan du godkänner dem. När Viks verifierar en pixel kontrollerar
+    Viks vilken pixel Meta anger på annonsen. Händelser och konverteringsoptimering
+    behöver kontrolleras separat. Ett godkänt bildbyte i en befintlig Instagram
     Reels-karusell kan skickas till Meta förutsatt att annonsen har en separat Reels-variant.
     Ändringar av material i befintliga annonser kan utlösa ny annonsgranskning hos Meta.
-    När du godkänner en uppladdning överförs valda filer till det visade Meta-kontot.</li>
+    När du godkänner en uppladdning överförs valda filer till det visade Meta-kontot.
+    Det omfattar filer som du valt i uppladdningskortet eller i en ansluten Drive-mapp.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
@@ -351,11 +368,12 @@ Godkännandet är knutet till den användare som tog fram förslaget.</p>
 <p>Rapporter och AI-genererade förslag kan innehålla fel och behöver bedömas utifrån källdata,
 konto och period. Du ansvarar för de instruktioner, annonser och ändringar du godkänner och
 för kostnaderna i de konton du förvaltar. Skydda inloggning och godkännandelänkar.
-Om en åtgärd får ett oklart resultat kontrollerar du status och utfallet på plattformen
-innan du skickar in en ny ändring.</p>
+Om en åtgärd får ett oklart resultat använder du Viks status och kontrollerar utfallet
+på plattformen innan du skickar in en ny ändring.</p>
 
 <h2>4. Tillgänglighet och tredjepartstjänster</h2>
 <p>Funktioner kan påverkas av plattformarnas tillgänglighet, API-regler och behörigheter.
+Viks administratörer kan styra medlems- och verktygsåtkomst samt pausa enskilda verktyg.
 Viks garanterar varken obruten drift eller ett visst annonsresultat. Villkoren begränsar
 inga rättigheter som enligt tillämplig lag inte får avtalas bort.
 <a href="/privacy.html">Integritetspolicyn</a> beskriver hur uppgifter behandlas.</p>
@@ -405,6 +423,38 @@ ASSETS = {
 }
 
 
+PRODUCT_OVERVIEW = {
+    "google": (
+        "Analysera kampanjer och sökord. Bygg pausade sökkampanjer och Performance Max "
+        "med Merchant Center-flöde. Förhandsgranska bland annat nya sökord, bud, budgetar "
+        "och textbyten i befintliga Performance Max-kampanjer."
+    ),
+    "meta": (
+        "Rapportera och felsök leverans. Bygg pausade kampanjer, annonsuppsättningar och "
+        "annonser. Förhandsgranska ändringar av budget, målgrupp, placering och annonsmaterial, "
+        "inklusive bildbyten i karuseller som stöds. Kontrollera och lägg till webbplatspixel där Meta tillåter det."
+    ),
+    "linkedin": (
+        "Läs kampanjresultat. Skapa pausade kampanjer och bildannonser eller använd ett "
+        "befintligt videoinlägg från företagssidan i ett annonsutkast, där behörigheten räcker."
+    ),
+    "merchant": (
+        "Spåra produktfel till datakällan. Förhandsgranska stödda rättningar av produkter, "
+        "frakt eller befintliga textceller i en verifierad Sheets-källa. Begär ny flödesinläsning."
+    ),
+    "gtm": (
+        "Granska taggar, triggers och variabler. Gör godkända ändringar i en arbetsyta "
+        "och publicera dem efter granskning i Google Tag Manager."
+    ),
+    "ga4": "Läs aggregerade rapporter om trafik, landningssidor och nyckelhändelser.",
+    "gsc": "Läs organisk sökdata, kontrollera indexeringsstatus och se webbplatskartor.",
+    "drive": (
+        "Hitta och förhandsgranska material i privata Drive-mappar som du har länkat. "
+        "Överför valda bilder eller videor till rätt Meta-annonskonto efter ditt godkännande."
+    ),
+}
+
+
 async def homepage(request):
     from starlette.concurrency import run_in_threadpool
     from ads_mcp.connections import page, session
@@ -417,23 +467,36 @@ async def homepage(request):
         '<a class="btn" href="/mitt-konto">Öppna min översikt</a>'
         if user
         else '<a class="btn" href="/anslutningar/google?till=/mitt-konto">Skapa konto</a>'
-        "<p>För dig som söker extern åtkomst granskar vi din ansökan efter registrering.</p>"
+    )
+    signup_note = (
+        "" if user else '<p class="signup-note">Vi granskar ansökningar om extern åtkomst efter registrering.</p>'
+    )
+    products = "".join(
+        f"<article><h3>{product_icon(key)}{PRODUCTS[key][0]}</h3><p>{description}</p></article>"
+        for key, description in PRODUCT_OVERVIEW.items()
     )
     return page(
         '<section class="hero"><div><h1>Annonser och spårning i Claude</h1>'
-        "<p>Analysera kampanjer i Google Ads och LinkedIn Ads. Skapa pausade Performance Max-kampanjer med produktflöden från Merchant Center efter godkännande. Felsök spårningen i Google Tag Manager, analysera organisk sökdata i Search Console och rätta produktfel i Merchant Center.</p>"
+        "<p>Analysera annonser, felsök spårningen och förbered ändringar i samma chatt. "
+        "Viks använder dina behörigheter i de konton du ansluter.</p>"
         + action
-        + '</div><div class="hero-channels">'
-        + "".join(
-            f"<div><strong>{title}</strong></div>"
-            for key, (title, _, _) in PRODUCTS.items()
-            if key != "drive"
-        )
-        + '</div></section><section class="getting-started"><h2>Så kommer du igång</h2>'
+        + signup_note
+        + '<p><a href="#produkter">Se alla kopplingar</a></p></div>'
+        '<aside class="hero-workflow"><h2>Granska innan en ändring genomförs</h2>'
+        '<p>Be Claude ta fram en förhandsvisning. I Viks ser du vilket konto och vilka '
+        'inställningar som berörs. Efter ditt godkännande kan Claude genomföra ändringen '
+        'och kontrollera resultatet där plattformen stöder det.</p></aside></section>'
+        '<section class="product-overview" id="produkter"><h2>Vad du kan göra i Viks</h2>'
+        '<p>Verktygen som visas för dig beror på dina anslutningar och behörigheter.</p>'
+        f'<div class="grid">{products}</div></section>'
+        '<section class="getting-started"><h2>Så kommer du igång</h2>'
         '<ol class="grid admin-grid"><li><strong>Logga in med Google</strong><p>Använd ditt Google-konto för att skapa ett konto hos Viks eller logga in.</p></li>'
         "<li><strong>Anslut dina produkter</strong><p>Välj de produkter du vill använda från din översikt.</p></li>"
         "<li><strong>Lägg till verktyget i Claude</strong><p>Kopiera adressen från din översikt. Skriv sedan Testa vADS i Claude för att kontrollera dina anslutningar.</p></li></ol>"
-        "</section>",
+        "</section>"
+        "<section><h2>För Viks-administratörer</h2>"
+        "<p>Se var användare fastnar och felsök anslutningar från adminvyn. Där kan du också "
+        "hantera medlemmar, pilotåtkomst och vilka verktyg som är tillgängliga.</p></section>",
         title="Annonser och spårning i Claude",
         user=user,
         landing=True,

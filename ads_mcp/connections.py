@@ -535,7 +535,7 @@ async def dashboard(request):
                 '<a class="btn" href="/anslutningar/google?till=/mitt-konto">Öppna eller skapa Mitt konto</a></section>'
                 "<section><h2>LinkedIn Ads</h2><p>Välj ditt Google-konto och fortsätt sedan till LinkedIn.</p>"
                 '<a class="btn" href="/anslutningar/google?kanal=linkedin">Anslut LinkedIn</a></section>'
-                '<small>Administratörerna kan se aktiva dagar och antal verktygsanrop per användare. <a href="/privacy.html">Integritetspolicy</a></small>'
+                '<small>Behöriga administratörer kan se användningsstatistik och felsökningsuppgifter. <a href="/privacy.html">Integritetspolicy</a></small>'
             )
         if await run_in_threadpool(member_state, user) != "active":
             return RedirectResponse(ACCOUNT, 303, headers=HEAD)
