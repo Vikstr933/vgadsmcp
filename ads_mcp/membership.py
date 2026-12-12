@@ -308,6 +308,8 @@ async def admin_page(request):
                 user=user,
             )
         if not listing:
+            from ads_mcp.admin_portal import ACCESS, AUDIT, SUPPORT, TOOLS
+
             cards = (
                 ("Ansökningar", "Granska nya ansökningar om åtkomst.", ADMIN),
                 (
@@ -320,6 +322,10 @@ async def admin_page(request):
                     "Se användarnas totala aktivitet och produktuppdelning.",
                     "/admin/aktivitet",
                 ),
+                ("Felsökning", "Hitta återkommande stopp och följ upp ett support-ID.", SUPPORT),
+                ("Verktyg och utrullning", "Se aktiv version och styr åtkomst till MCP-verktygen.", TOOLS),
+                ("Anslutningar och behörigheter", "Se sparade anslutningar och hantera medlemmarnas pilotroller.", ACCESS),
+                ("Ändringshistorik", "Se vem som ändrade verktygsåtkomst eller pilotroller.", AUDIT),
             )
             content = (
                 '<div class="grid admin-grid">'

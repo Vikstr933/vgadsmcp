@@ -178,5 +178,7 @@ def initialize_and_mount_tools(parent_mcp: FastMCP) -> dict[str, str]:
 mounted_tools = initialize_and_mount_tools(mcp)
 if _CLIENT_ID and _CLIENT_SECRET:
     from ads_mcp.activity import ActivityCounts
+    from ads_mcp.admin_state import AdminControl
 
     mcp.add_middleware(ActivityCounts(mounted_tools))
+    mcp.add_middleware(AdminControl(mounted_tools))

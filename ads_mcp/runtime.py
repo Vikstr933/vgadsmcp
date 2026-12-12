@@ -2,9 +2,10 @@
 
 import os
 
+from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.12.9"
+RELEASE = "2026.12.12.10"
 
 WORKFLOWS = {
     "google_search_keywords": ("writes_preview_add_keywords",),
@@ -41,7 +42,10 @@ async def version_page(_request):
 
 
 async def tool_catalog(server):
-    names = {tool.name for tool in await server.list_tools()}
+    # Local stdio has no user. OAuth sessions use exactly the same filtering
+    # as tools/list, including the member's rollout role.
+    tools = await server.list_tools(run_middleware=get_access_token() is not None)
+    names = {tool.name for tool in tools}
     return {
         "release": RELEASE,
         "revision": os.getenv("K_REVISION") or None,

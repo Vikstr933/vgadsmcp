@@ -17,8 +17,9 @@
 import os
 
 from starlette.middleware import Middleware
-from ads_mcp.coordinator import mcp
+from ads_mcp.coordinator import mcp, mounted_tools
 from ads_mcp.connections import DashboardCallback, register_dashboard
+from ads_mcp.admin_portal import register_admin_portal
 from ads_mcp.public_site import register_public_site_routes
 from ads_mcp.write_approval import register_approval_routes
 from ads_mcp.linkedin_auth import register_linkedin_routes
@@ -34,6 +35,7 @@ from ads_mcp.gtm_review_card import register_gtm_review_card
 from ads_mcp.linkedin_upload import register_upload_route
 
 register_dashboard(mcp)
+register_admin_portal(mcp, mounted_tools)
 register_approval_routes(mcp)
 register_public_site_routes(mcp)
 

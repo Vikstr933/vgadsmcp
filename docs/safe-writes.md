@@ -240,3 +240,27 @@ autentiserade MCP-verktygsanrop, även om verktyget sedan returnerar ett fel.
 Vid lagringsfel fortsätter verktyget och anrop kan saknas i statistiken.
 Vyn visar 30 dagar. För automatisk fysisk radering, aktivera Firestore TTL för
 fältet `delete_after` i samlingsgruppen `viks_activity_days`.
+
+## Adminöversikten
+
+- **Felsökning** visar de senaste 150 rapporterade stoppen från sju dagar,
+  grupperade på verktyg och felkategori. Vid ett stopp kan verktygssvaret
+  bära ett support-ID. Sök också på ett fullständigt förslags-ID för status
+  och senast sparat steg. Supportposten sparar avvikande fältnamn utan
+  annonsvärden, chattinnehåll eller autentiseringsuppgifter.
+- **Verktyg och utrullning** visar aktiv Viks-version, Cloud Run-revision
+  och vilka namn servern har monterat. Första observationsdatum börjar
+  registreras från den här versionen. För varje verktyg kan en administratör
+  välja alla aktiva medlemmar, pilot eller paus. Både verktygslistan och
+  anrop kontrolleras. Inställningar kan vara cachade i fem sekunder.
+  Anslutningstest och verktygskatalog ingår i alla lägen. Ändringen gäller
+  MCP-verktyget, medan befintliga godkännanden och plattformsroller hanteras separat.
+- **Anslutningar och behörigheter** visar sparade anslutningar och de resultat som
+  medlemmen senast fick via `status_check_connections`. Administratörer kan ge en
+  aktiv medlem tillgång till pilotverktyg utan att ändra behörigheter hos
+  Google, LinkedIn eller Meta.
+- **Ändringshistorik** visar vem som ändrade en pilotroll eller ett verktygs
+  åtkomst. Supportposter och anslutningstest får `delete_after` efter 30 dagar,
+  och åtkomsthistoriken efter 90 dagar. Firestore kan radera markerade poster
+  automatiskt med TTL på `viks_admin_runs`, `viks_admin_connection_checks`
+  och `viks_admin_audit`.

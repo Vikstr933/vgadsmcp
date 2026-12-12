@@ -144,6 +144,8 @@ def crypto():
 
 
 async def google_start(request, *, sheet_ticket=None):
+    from ads_mcp.admin_portal import NAVIGATION as ADMIN_NAVIGATION
+
     try:
         settings = config(storage_only=True)
         state = PREFIX + secrets.token_urlsafe(32)
@@ -158,7 +160,7 @@ async def google_start(request, *, sheet_ticket=None):
             ADMIN_HOME,
             MEMBERS,
             MERCHANT_CHECK,
-        ) and not re.fullmatch(
+        ) and target not in ADMIN_NAVIGATION and not re.fullmatch(
             r"/(?:(?:(?:linkedin|gtm|merchant|meta)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
             target,
         ):

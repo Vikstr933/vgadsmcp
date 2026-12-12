@@ -18,7 +18,7 @@ header { background:#fff; border-bottom:1px solid var(--line); }
 .brand { font-weight:750; text-decoration:none; color:var(--ink); }
 .mark { display:inline-grid; place-items:center; width:2.2rem; height:2.2rem; border-radius:.6rem; font-weight:800; color:white; background:var(--accent); }
 a { color:var(--accent); text-underline-offset:.18em; }
-a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline:3px solid #287b63; outline-offset:3px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:3px solid #287b63; outline-offset:3px; }
 .skip { position:absolute; top:-5rem; }
 .skip:focus { top:0; background:#fff; padding:.75rem; z-index:1; }
 main { min-height:62vh; padding-block:2.5rem; }
@@ -39,6 +39,13 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .channel-trademarks { display:block; color:var(--muted); font-size:.75rem; margin-top:.75rem; }
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 .admin-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.admin-links { gap:.4rem .8rem; margin:.75rem 0 1.4rem; }
+.admin-links [aria-current] { padding:.28rem .65rem; border-radius:.5rem; background:#e6efe4; }
+.admin-filter,.admin-setting { display:flex; flex-wrap:wrap; align-items:end; gap:.45rem; }
+.admin-filter { margin:1rem 0 1.4rem; }
+.admin-filter label { display:grid; gap:.25rem; }
+.admin-filter input,.admin-setting select { min-height:2.55rem; max-width:100%; padding:.45rem .6rem; border:1px solid #9dae9f; border-radius:.45rem; background:#fff; color:var(--ink); font:inherit; }
+.admin-setting button { padding:.45rem .7rem; }
 .grid section { margin:0; }
 .channel-card { display:flex; flex-direction:column; gap:.9rem; min-width:0; padding:1.25rem; }
 .channel-card__heading { display:grid; gap:.75rem; justify-items:start; }
@@ -237,6 +244,11 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
 <p>Servern körs i Google Cloud. Firestore används för att spara bland annat anslutningar,
 ändringsunderlag och användningsstatistik. Separata produktbehörigheter lagras krypterat.
 Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns eller Metas API.</p>
+<p>Behöriga Viks-administratörer kan se sparad anslutningsstatus, resultatkategorier från
+anslutningstest, verktygsnamn, felkategori, svarstid, avvikande fältnamn och support- eller
+förslags-ID för felsökning. Supportposterna kan kopplas till medlemmen. Chattinnehåll,
+övriga verktygsargument, annonsmaterial och åtkomsttoken sparas inte i supportposterna.
+Ändringar av verktygsåtkomst och pilotroller loggas med ansvarig administratör.</p>
 <p>Verktygsresultat och de uppgifter som behövs för att utföra anrop behandlas av den AI-klient
 du ansluter. Om du använder Claude kan uppgifterna behandlas av Anthropic och finnas kvar i
 chatten enligt avtalet och inställningarna för ditt Claude-konto. Viks säljer inte Google-data,
@@ -264,6 +276,10 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
     lagringstider. Om du vill radera tidigare uppgifter från en chatt använder du
     AI-klientens egen funktion för det. Historik i annonskonton och hos andra anslutna
     tjänster hanteras där.</li>
+  <li><strong>Support och åtkomsthistorik.</strong> Supportposter och anslutningstest
+    markeras för radering efter 30 dagar. Ändringshistorik för verktygsåtkomst och
+    pilotroller markeras efter 90 dagar. Markeringen används av Firestores tidsstyrda
+    radering där den är aktiverad.</li>
 </ul>
 <p>Du kan koppla bort produkter från <a href="/mitt-konto">Min översikt</a> och återkalla
 Google-åtkomst i <a href="https://myaccount.google.com/connections">ditt Google-konto</a>.
