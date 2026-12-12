@@ -53,7 +53,7 @@ SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
     "Use meta_ads_list_assets for account assets, and read the current ad creative or ad set targeting before using its preview edit tool. Show the Viks approval link for each change. "
     "Meta activation is a separate preview and owner approval. Show the budget and affected ads from meta_ads_preview_activation, then distinguish verified configured status from any delivery observed. "
     "For dedicated Instagram Reels carousels use meta_ads_inspect_reels_carousel and meta_ads_validate_reels_carousel_images before an approved replacement. "
-    "Use meta_ads_reconcile_plan after an uncertain result and never replay an uncertain write. "
+    "Use meta_ads_reconcile_plan to read back the existing object after an uncertain result. If the plan ID is missing, use the exact account ID and saved created object ID. Report verification_differences by field and keep independent approvals for other plans. Never replay an uncertain write. "
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "
     "To replace text in an existing Performance Max asset group, including one using a product feed, use writes_preview_pmax_text_replacements. "
     "To create a new paused Performance Max Shopping campaign with a Merchant Center feed, use writes_preview_create_retail_pmax_campaign. Confirm the exact linked Merchant account, feed label, market and product selection before preview. Never substitute a standard Performance Max campaign for retail. "

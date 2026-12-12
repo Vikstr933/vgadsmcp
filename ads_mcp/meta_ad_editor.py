@@ -596,94 +596,120 @@ def verify(conn, change, progress):
         else str(change["object"]["id"])
     )
     if not entity_id:
-        return None
+        return verification_result(
+            None,
+            {},
+            [creatives.field_difference("created_object_id", "Bekräftat Meta-ID", None)],
+        )
     row = reporting.entity(
         conn, level, entity_id, extra_fields=LEVEL_FIELDS[level]
     )
     expected_status = (
         "PAUSED" if op == "create" else change["baseline"]["configured_status"]
     )
-    if row.get("configured_status") != expected_status:
-        return None
+    differences = list(
+        creatives.differences(
+            row.get("configured_status"), expected_status, "configured_status"
+        )
+    )
     if op == "create":
-        if row.get("name") != body["name"] or any(
-            str(row.get(key)) != str(body[key])
-            for key in (
-                "campaign_id",
-                "adset_id",
-                "objective",
-                "optimization_goal",
-            )
-            if key in body
-        ):
-            return None
-        for key in ("daily_budget", "lifetime_budget"):
-            if (
-                key in body
-                and reporting.provider_budget(row.get(key)) != body[key]
-            ):
-                return None
-        for key in ("start_time", "end_time"):
-            if key in body and (
-                not row.get(key)
-                or datetime.fromisoformat(row[key])
-                != datetime.fromisoformat(body[key])
-            ):
-                return None
-        for key in (
-            "destination_type",
-            "billing_event",
-            "dsa_payor",
-            "dsa_beneficiary",
-        ):
-            if key in body and row.get(key) != body[key]:
-                return None
-        if "special_ad_categories" in body:
-            given = set(body["special_ad_categories"])
-            actual = set(row.get("special_ad_categories") or []) - {"NONE"}
-            if actual != given or (
-                body.get("special_ad_category_country")
-                and set(row.get("special_ad_category_country") or [])
-                != set(body["special_ad_category_country"])
-            ):
-                return None
-        if "targeting" in body and not targeting.matches(
-            row.get("targeting"), body["targeting"]
-        ):
-            return None
-        if "promoted_object" in body and not creatives.contains(
-            row.get("promoted_object"), body["promoted_object"]
-        ):
-            return None
-        if "creative" in body:
-            actual_creative = creatives.creative_id(row)
-            expected = body["creative"]
-            if expected.get("creative_id"):
-                if actual_creative != expected["creative_id"]:
-                    return None
-            elif not creatives.contains(
-                creatives.read(conn, actual_creative), expected
-            ):
-                return None
+        differences.extend(created_object_differences(conn, row, body))
     elif op == "targeting":
-        if not targeting.matches(row.get("targeting"), body, change["before"]):
-            return None
-        if any(
-            row.get(key) != value
-            for key, value in change.get("disclosure", {}).items()
-        ):
-            return None
+        differences.extend(
+            targeting.differences(row.get("targeting"), body, change["before"])
+        )
+        for field, value in change.get("disclosure", {}).items():
+            differences.extend(creatives.differences(row.get(field), value, field))
     else:
         new_creative = progress.get("created_creative_id")
-        if (
-            not new_creative
-            or creatives.creative_id(row) != new_creative
-            or not creatives.contains(creatives.read(conn, new_creative), body)
-        ):
-            return None
+        if not new_creative:
+            differences.append(
+                creatives.field_difference(
+                    "created_creative_id", "Bekräftat Meta-ID", None
+                )
+            )
+        else:
+            differences.extend(
+                creative_differences(conn, row, {"creative_id": new_creative}, body)
+            )
+    return verification_result(entity_id, row, differences)
+
+
+def verification_result(entity_id, row, differences):
     return {
         "entity_id": entity_id,
-        "configured_status": row["configured_status"],
+        "configured_status": row.get("configured_status"),
         "effective_status": row.get("effective_status"),
-        "matches_approved_value": True,
+        "matches_approved_value": not differences,
+        **({"verification_differences": differences} if differences else {}),
     }
+
+
+def created_object_differences(conn, row, body):
+    for field in (
+        "name", "campaign_id", "adset_id", "objective", "optimization_goal",
+        "daily_budget", "lifetime_budget", "start_time", "end_time",
+        "destination_type", "billing_event", "dsa_payor", "dsa_beneficiary",
+        "special_ad_categories", "special_ad_category_country",
+    ):
+        if field not in body or (
+            field == "special_ad_category_country" and not body[field]
+        ):
+            continue
+        actual, expected = row.get(field), body[field]
+        if field in {"campaign_id", "adset_id", "objective", "optimization_goal"}:
+            actual = str(actual) if actual is not None else None
+            expected = str(expected)
+        elif field in {"daily_budget", "lifetime_budget"}:
+            try:
+                actual = reporting.provider_budget(actual)
+            except WriteBlocked:
+                yield creatives.field_difference(field, expected, actual)
+                continue
+        elif field in {"start_time", "end_time"}:
+            try:
+                if datetime.fromisoformat(actual) == datetime.fromisoformat(expected):
+                    continue
+            except (TypeError, ValueError):
+                yield creatives.field_difference(field, expected, actual)
+                continue
+        elif field in {"special_ad_categories", "special_ad_category_country"}:
+            actual = set(actual or [])
+            if field == "special_ad_categories":
+                actual.discard("NONE")
+            actual = sorted(actual)
+            expected = sorted(set(expected))
+        yield from creatives.differences(actual, expected, field)
+
+    if "targeting" in body:
+        yield from targeting.differences(row.get("targeting"), body["targeting"])
+    if "promoted_object" in body:
+        yield from creatives.differences(
+            row.get("promoted_object"), body["promoted_object"], "promoted_object"
+        )
+    if "creative" in body:
+        yield from creative_differences(conn, row, body["creative"])
+
+
+def creative_differences(conn, row, expected, material=None):
+    raw = row.get("creative")
+    current_id = str((raw.get("id") if isinstance(raw, dict) else None) or "")
+    if not re.fullmatch(meta_images.ACCOUNT_ID, current_id):
+        yield creatives.field_difference(
+            "creative.id",
+            expected.get("creative_id", "Bekräftat Meta-ID"),
+            current_id or None,
+        )
+        return
+    if expected.get("creative_id"):
+        if current_id != expected["creative_id"]:
+            yield creatives.field_difference(
+                "creative.id", expected["creative_id"], current_id
+            )
+            return
+    else:
+        material = expected
+    if material is not None:
+        yield from creatives.differences(
+            creatives.read(conn, current_id), material, "creative"
+        )

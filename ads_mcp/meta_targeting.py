@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from ads_mcp.meta_ad_creatives import field_difference
 from ads_mcp.write_policy import WriteBlocked
 
 PLACEMENT_FIELDS = {
@@ -52,16 +53,25 @@ def normalized(data):
     return data
 
 
-def matches(actual, desired, previous=None):
+def differences(actual, desired, previous=None):
+    if not isinstance(actual, dict):
+        yield field_difference("targeting", desired, actual)
+        return
     now, expected = normalized(actual), normalized(desired)
     # Meta can omit an emptied field and add defaults on create.
     for key, value in expected.items():
-        if now.get(key, [] if isinstance(value, list) else None) != value:
-            return False
-    for key in PLACEMENT_KEYS & (previous or {}).keys() - expected.keys():
+        actual_value = now.get(key, [] if isinstance(value, list) else None)
+        if actual_value != value:
+            yield {
+                "field": f"targeting.{key}", "expected": value, "actual": actual_value
+            }
+    for key in sorted(PLACEMENT_KEYS & (previous or {}).keys() - expected.keys()):
         if now.get(key):
-            return False
-    return True
+            yield {"field": f"targeting.{key}", "expected": None, "actual": now[key]}
+
+
+def matches(actual, desired, previous=None):
+    return next(differences(actual, desired, previous), None) is None
 
 
 def merge(before, audience=None, placements=None, *, creating=False):

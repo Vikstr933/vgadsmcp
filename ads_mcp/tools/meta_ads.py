@@ -293,7 +293,9 @@ def plan_status(plan_id: PlanId) -> dict:
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def reconcile_plan(
-    plan_id: PlanId, created_object_id: MetaId | None = None
+    plan_id: PlanId | None = None,
+    created_object_id: MetaId | None = None,
+    account_id: MetaId | None = None,
 ) -> dict:
-    """Read back Meta after an uncertain change and update the proposal's verification state. If Meta did not return the ID of a newly created object, provide its ID only after finding it in Ads Manager. Never submits a change to Meta."""
-    return call(workflow.reconcile, plan_id, created_object_id)
+    """Recheck an uncertain Meta change by plan_id, or find the locked plan by account_id and its saved created_object_id. Returns field-level expected and actual differences. Reads the existing Meta object and clears its lock only after a match. Does not create, edit or re-submit ads and does not approve any other plan."""
+    return call(workflow.reconcile, plan_id, created_object_id, account_id=account_id)

@@ -41,6 +41,10 @@ def meta(monkeypatch):
         def get(self, plan_id):
             return deepcopy(self.records.get(plan_id))
 
+        def get_locked_plan_id(self, customer_id):
+            assert customer_id == ACCOUNT
+            return self.locked
+
         def record_progress(self, plan_id, owner, receipt):
             assert self.locked == plan_id
             assert self.records[plan_id]["owner"] == owner
@@ -52,7 +56,8 @@ def meta(monkeypatch):
             plan = self.records[plan_id]
             assert plan["owner"] == owner and plan["status"] == expected
             if target == "executing":
-                assert self.locked is None
+                if self.locked is not None:
+                    raise WriteBlocked("Kontot har redan en osäker ändring.")
                 self.locked = plan_id
             if target in {"verified", "failed"}:
                 assert self.locked == plan_id
@@ -659,6 +664,115 @@ def test_creates_full_hierarchy_paused_only_after_each_approval(editor_meta):
         == result["entity_id"]
     )
     assert editor_meta.calls[-1][0] == "GET"
+
+
+def test_reconcile_existing_carousel_reports_each_difference_without_replay(
+    editor_meta, monkeypatch
+):
+    def carousel(name):
+        return meta_ad_editor.preview_create(
+            OWNER,
+            ACCOUNT,
+            "ad",
+            meta_ad_specs.Ad(
+                name=name,
+                ad_set_id=SET,
+                website_creative={
+                    "page_id": "222",
+                    "primary_text": name,
+                    "url": "https://example.test/produkt",
+                    "call_to_action": "LEARN_MORE",
+                    "carousel_cards": [
+                        {
+                            "image_hash": image,
+                            "headline": f"Kort {index}",
+                            "url": "https://example.test/produkt",
+                        }
+                        for index, image in enumerate(
+                            (OLD_IMAGE, NEW_IMAGE, OLD_IMAGE), start=1
+                        )
+                    ],
+                },
+            ),
+        )
+
+    graph = meta_images.graph
+
+    def meta_readback(conn, method, edge="", *, params=None, object_id=None, data=None):
+        result = graph(conn, method, edge, params=params, object_id=object_id, data=data)
+        if method == "POST" and edge == "/ads":
+            ad = editor_meta.objects[result["id"]]
+            ad["effective_status"] = "IN_PROCESS"
+            creative = editor_meta.objects[ad["creative"]["id"]]
+            link_data = creative["object_story_spec"]["link_data"]
+            original_cards.extend(link_data.pop("child_attachments"))
+        return result
+
+    original_cards = []
+    monkeypatch.setattr(meta_images, "graph", meta_readback)
+    svagertorp = carousel("Svågertorp")
+    ystad = carousel("Ystad")
+    svagertorp_plan = svagertorp["plan_id"]
+    ystad_plan = ystad["plan_id"]
+    approve(editor_meta, svagertorp)
+    execution = meta_workflow.execute(OWNER, svagertorp_plan)
+    ad_id = execution["created_object_id"]
+    assert execution["status"] == "unknown"
+    assert execution["entity_id"] == ad_id
+    assert execution["configured_status"] == "PAUSED"
+    assert execution["verification_differences"] == [{
+        "field": "creative.object_story_spec.link_data.child_attachments",
+        "expected": {"type": "array", "length": 3},
+        "actual": None,
+    }]
+    assert meta_workflow.status(OWNER, svagertorp_plan)["verification_differences"]
+    assert editor_meta.store.locked == svagertorp_plan
+
+    # Simulate later Meta read-back and an old, expired approval.
+    ad = editor_meta.objects[ad_id]
+    ad["effective_status"] = "PENDING_REVIEW"
+    creative = editor_meta.objects[ad["creative"]["id"]]
+    link_data = creative["object_story_spec"]["link_data"]
+    link_data["child_attachments"] = deepcopy(original_cards)
+    link_data["child_attachments"][1]["image_hash"] = OLD_IMAGE
+    link_data["child_attachments"][0]["description"] = "Extra provider field"
+    creative["name"] = "Meta returned a different name"
+    editor_meta.store.records[svagertorp_plan]["expires_at"] = 0
+    before = len(editor_meta.calls)
+    with pytest.raises(WriteBlocked, match="stämmer inte"):
+        meta_workflow.reconcile(OWNER, account_id=ACCOUNT, created_object_id=AD)
+    with pytest.raises(WriteBlocked, match="din användare"):
+        meta_workflow.reconcile("other", account_id=ACCOUNT, created_object_id=ad_id)
+    assert len(editor_meta.calls) == before
+
+    checked = meta_workflow.reconcile(
+        OWNER, account_id=ACCOUNT, created_object_id=ad_id
+    )
+    assert checked["plan_id"] == svagertorp_plan and checked["status"] == "unknown"
+    assert checked["effective_status"] == "PENDING_REVIEW"
+    assert checked["matches_approved_value"] is False
+    assert checked["verification_differences"] == [
+        {"field": "creative.name", "expected": "Svågertorp", "actual": creative["name"]},
+        {
+            "field": "creative.object_story_spec.link_data.child_attachments[2].image_hash",
+            "expected": NEW_IMAGE,
+            "actual": OLD_IMAGE,
+        },
+    ]
+    assert editor_meta.store.locked == svagertorp_plan
+    creative["name"] = "Svågertorp"
+    link_data["child_attachments"][1]["image_hash"] = NEW_IMAGE
+    recovered = meta_workflow.reconcile(
+        OWNER, account_id=ACCOUNT, created_object_id=ad_id
+    )
+    assert recovered["reconciled"] and recovered["status"] == "verified"
+    assert recovered["entity_id"] == ad_id
+    assert editor_meta.store.locked is None
+    assert meta_workflow.status(OWNER, ystad_plan)["status"] == "pending_approval"
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, ystad_plan)
+    assert all(call[0] == "GET" for call in editor_meta.calls[before:])
+    assert [call[1] for call in editor_meta.calls if call[0] == "POST"] == ["/ads"]
 
 
 def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(

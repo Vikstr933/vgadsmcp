@@ -51,8 +51,12 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   granskat objekttillstånd fortfarande stämmer. **Verifierad** kräver att Meta
   visar det godkända värdet vid återläsning. Använd `meta_ads_plan_status` för
   sparad status och `meta_ads_reconcile_plan` för att kontrollera en osäker
-  körning. Återläsning skriver aldrig till Meta. Om värdet fortfarande avviker
-  behöver körningen utredas innan nästa ändring på kontot.
+  körning. Avstämningen hämtar det befintliga objektet i Meta och visar
+  avvikande fält, godkänt värde och Metas värde i `verification_differences`.
+  Numreringen av till exempel karusellkort börjar på 1. Om Meta ännu inte har
+  läst tillbaka hela ändringen kan Claude stämma av igen via samma verktyg.
+  Kontospärren släpps när värdena matchar. Andra förslag kräver sina egna
+  godkännanden.
 
 ## Skapa pausade annonser och redigera befintliga
 
@@ -86,9 +90,12 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   partnerannonser och vissa avancerade placeringstillgångar behöver ett
   separat flöde. Metas annonsgranskning och befintliga inläggsreaktioner kan
   påverkas av ett materialbyte.
-- Om Meta inte svarar säkert på skapandet, kontrollera först Ads Manager.
-  `meta_ads_reconcile_plan` kan verifiera ett objekts ID mot det godkända
-  förslaget. En avstämning skickar ingen ny ändring till Meta.
+- Stäm av en osäker skapning med `meta_ads_reconcile_plan` och förslags-ID:t.
+  Om Claude saknar förslags-ID:t kan det ange `account_id` och det sparade
+  `created_object_id` för att hitta rätt körning. Om Meta aldrig lämnade ett
+  objekts-ID kan Claude slå upp objektet i Meta och ange dess ID tillsammans
+  med det ursprungliga förslags-ID:t. Avstämningen ändrar bara förslagets
+  verifieringsstatus i Viks när resultatet matchar.
 
 Driften använder Viks befintliga godkännandesignering och Firestore.
 `META_MCP_WRITE_MODE=dry_run` stänger av förslag och ändringar. Auktorisering

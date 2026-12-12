@@ -411,17 +411,36 @@ def preview_url(row):
     return url
 
 
-def contains(actual, expected):
+def field_difference(path, expected, actual):
+    def value(item):
+        if isinstance(item, dict):
+            return {"type": "object"}
+        if isinstance(item, list):
+            return {"type": "array", "length": len(item)}
+        return item
+
+    return {"field": path, "expected": value(expected), "actual": value(actual)}
+
+
+def differences(actual, expected, path):
+    """Compare approved creative fields and preserve the order of its lists."""
     if isinstance(expected, dict):
-        return isinstance(actual, dict) and all(
-            contains(actual.get(key), value) for key, value in expected.items()
-        )
-    if isinstance(expected, list):
-        return (
-            isinstance(actual, list)
-            and len(actual) == len(expected)
-            and all(
-                contains(left, right) for left, right in zip(actual, expected)
-            )
-        )
-    return actual == expected
+        if not isinstance(actual, dict):
+            yield field_difference(path, expected, actual)
+            return
+        for key, value in expected.items():
+            yield from differences(actual.get(key), value, f"{path}.{key}")
+    elif isinstance(expected, list):
+        if not isinstance(actual, list):
+            yield field_difference(path, expected, actual)
+            return
+        if len(actual) != len(expected):
+            yield field_difference(f"{path}.length", len(expected), len(actual))
+        for index, (left, right) in enumerate(zip(actual, expected), start=1):
+            yield from differences(left, right, f"{path}[{index}]")
+    elif actual != expected:
+        yield field_difference(path, expected, actual)
+
+
+def contains(actual, expected):
+    return next(differences(actual, expected, ""), None) is None

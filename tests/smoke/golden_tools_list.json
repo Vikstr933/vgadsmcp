@@ -5545,10 +5545,22 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Read back Meta after an uncertain change and update the proposal's verification state. If Meta did not return the ID of a newly created object, provide its ID only after finding it in Ads Manager. Never submits a change to Meta.",
+      "description": "Recheck an uncertain Meta change by plan_id, or find the locked plan by account_id and its saved created_object_id. Returns field-level expected and actual differences. Reads the existing Meta object and clears its lock only after a match. Does not create, edit or re-submit ads and does not approve any other plan.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "created_object_id": {
             "anyOf": [
               {
@@ -5562,13 +5574,18 @@
             "default": null
           },
           "plan_id": {
-            "pattern": "^[a-f0-9]{32}$",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
-        "required": [
-          "plan_id"
-        ],
         "type": "object"
       },
       "name": "meta_ads_reconcile_plan",

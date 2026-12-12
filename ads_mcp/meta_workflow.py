@@ -323,15 +323,7 @@ def execute(owner, plan_id):
             )
             editor.response_success(response)
             actual, delivery = current_value(conn, change)
-            result = (
-                verified_value(change, delivery)
-                if actual == change["after"]
-                else None
-            )
-        if result is None:
-            raise WriteBlocked(
-                "Meta visar ännu inte hela det godkända resultatet. Kontrollera status före nytt försök."
-            )
+            result = check_current_value(change, actual, delivery)
     except WriteBlocked as exc:
         # A known creative ID with no attachment attempted cannot have changed the ad.
         unattached = (
@@ -358,7 +350,12 @@ def execute(owner, plan_id):
             "message": "Meta-körningen kunde inte bekräftas. Kontrollera förslagets status."
         }
     else:
-        final = "verified"
+        final = "verified" if result["matches_approved_value"] else "unknown"
+        if final == "unknown":
+            result["message"] = (
+                "Meta visar ännu inte hela det godkända resultatet. "
+                "Stäm av samma förslag utan att köra ändringen igen."
+            )
     updated = store.transition(plan_id, "executing", final, owner=owner, result=result)
     return summary(updated, settings)
 
@@ -375,13 +372,62 @@ def verified_value(change, effective_status):
     return result
 
 
-def reconcile(owner, plan_id, created_object_id=None):
+def check_current_value(change, actual, delivery):
+    if actual == change["after"]:
+        return verified_value(change, delivery)
+    field = change["field"]
+
+    def display_value(value):
+        if field == "status":
+            return value
+        return reporting.budget_amount(value, change["account"]["currency"])
+
+    return {
+        "matches_approved_value": False,
+        "current_value": display_value(actual),
+        "effective_status": delivery,
+        "verification_differences": [
+            {
+                "field": "configured_status" if field == "status" else field,
+                "expected": display_value(change["after"]),
+                "actual": display_value(actual),
+            }
+        ],
+    }
+
+
+def reconcile(owner, plan_id=None, created_object_id=None, *, account_id=None):
     settings = policy()
     store = MetaPlanStore(settings)
+    if (plan_id is None) == (account_id is None):
+        raise WriteBlocked("Ange antingen ett förslags-ID eller ett annonskonto-ID.")
+    if account_id is not None:
+        if not created_object_id:
+            raise WriteBlocked("Ange även Meta-ID:t för objektet som skapades.")
+        plan_id = store.get_locked_plan_id(account_id)
+        if not plan_id:
+            raise WriteBlocked("Meta-förslaget finns inte för din användare.")
     plan = load_plan(store, owner, plan_id)
+    change = plan["change"]
+    progress = dict(plan.get("progress", {}))
+    if account_id is not None and (
+        account_id != change["customer_id"]
+        or progress.get("created_object_id") != created_object_id
+    ):
+        raise WriteBlocked(
+            "Det angivna Meta-ID:t stämmer inte med kontots sparade körning."
+        )
+    if created_object_id is not None:
+        if change.get("operation") != "create" or progress.get(
+            "created_object_id"
+        ) not in (None, created_object_id):
+            raise WriteBlocked(
+                "Det angivna ID:t stämmer inte med den sparade Meta-körningen."
+            )
+        progress["created_object_id"] = created_object_id
     if plan["status"] == "executing":
         stale_before = time.time() - STALE_EXECUTION
-        attempted = plan.get("progress", {}).get("mutation_attempted", False)
+        attempted = progress.get("mutation_attempted", False)
         plan = store.transition(
             plan_id,
             "executing",
@@ -392,49 +438,21 @@ def reconcile(owner, plan_id, created_object_id=None):
         )
     if plan["status"] != "unknown":
         return summary(plan, settings)
-    change = plan["change"]
     conn = reporting.personal(owner, change["customer_id"])
     if reporting.account(conn)["currency"] != change["account"]["currency"]:
         raise WriteBlocked("Kontots valuta stämmer inte med det godkända förslaget.")
     if "operation" in change:
-        progress = dict(plan.get("progress", {}))
-        if created_object_id is not None:
-            if change["operation"] != "create" or progress.get(
-                "created_object_id"
-            ) not in (None, created_object_id):
-                raise WriteBlocked(
-                    "Det angivna ID:t stämmer inte med den sparade Meta-körningen."
-                )
-            progress["created_object_id"] = created_object_id
         result = editor.verify(conn, change, progress)
-        if result is None:
-            return {**summary(plan, settings), "matches_approved_value": False}
-        verified = store.transition(
-            plan_id,
-            "unknown",
-            "verified",
-            owner=owner,
-            result={**result, "reconciled": True},
-        )
-        return summary(verified, settings)
-    actual, delivery = current_value(conn, change)
-    if actual != change["after"]:
-        field = change["field"]
-        return {
-            **summary(plan, settings),
-            "matches_approved_value": False,
-            "current_value": (
-                actual
-                if field == "status"
-                else reporting.budget_amount(actual, change["account"]["currency"])
-            ),
-            "effective_status": delivery,
-        }
+    else:
+        actual, delivery = current_value(conn, change)
+        result = check_current_value(change, actual, delivery)
+    if not result["matches_approved_value"]:
+        return {**summary(plan, settings), **result}
     verified = store.transition(
         plan_id,
         "unknown",
         "verified",
         owner=owner,
-        result={**verified_value(change, delivery), "reconciled": True},
+        result={**result, "reconciled": True},
     )
     return summary(verified, settings)
