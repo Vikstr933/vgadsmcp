@@ -10,6 +10,12 @@ Claude ska kunna hitta. Kör `status_check_connections` med exakt annonskonto
 för att kontrollera läsåtkomst och vilken annonsroll Meta visar. En rollkontroll
 är inte ett skrivtest.
 
+Om Meta inte visar en annonsroll i rollfältet kontrollerar Viks att den
+personliga anslutningen har `ads_management` och att Meta tillåter en
+kontospecifik läsning som kräver `ADVERTISE` eller `MANAGE`. Det kan ge stöd
+för partneråtkomst även när rollfältet är ofullständigt. Den faktiska åtgärden
+kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
+
 ## Rapportering
 
 - `meta_ads_list_campaigns`, `meta_ads_list_ad_sets` och `meta_ads_list_ads`

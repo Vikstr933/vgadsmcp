@@ -106,10 +106,23 @@ def meta(monkeypatch):
         store=store,
         connection_id="connection",
         fail_post=False,
+        ads_scope_status="granted",
+        role_field_denied=False,
+        proof_account_id=ACCOUNT,
     )
 
     def graph(conn, method, edge="", *, params=None, object_id=None, data=None):
         state.calls.append((method, edge, object_id, params, data))
+        if edge == "/permissions":
+            assert method == "GET" and not conn.account_id
+            return {
+                "data": [
+                    {
+                        "permission": "ads_management",
+                        "status": state.ads_scope_status,
+                    }
+                ]
+            }
         assert conn.account_id == ACCOUNT
         if method == "POST":
             assert (
@@ -127,6 +140,20 @@ def meta(monkeypatch):
             return {"success": True}
         if edge:
             return deepcopy(state.page)
+        if object_id is None and (fields := (params or {}).get("fields", "")):
+            if state.role_field_denied and "user_tasks" in fields:
+                raise meta_images.MetaRejected(
+                    "Rollfältet är inte tillgängligt.", code=200
+                )
+            if (
+                "is_prepay_account" in fields
+                and state.proof_account_id != ACCOUNT
+            ):
+                return {
+                    **account,
+                    "id": f"act_{state.proof_account_id}",
+                    "account_id": state.proof_account_id,
+                }
         return deepcopy(account if object_id is None else objects[object_id])
 
     def connection(owner, account_id):
@@ -342,6 +369,80 @@ def test_budget_currency_role_and_campaign_budget_control(meta):
     meta.account["user_tasks"] = ["ANALYZE"]
     with pytest.raises(WriteBlocked, match="hantera annonser"):
         meta_workflow.preview(OWNER, ACCOUNT, "ad", AD, "status")
+    assert all(call[0] == "GET" for call in meta.calls)
+
+
+@pytest.mark.parametrize("role_state", ["missing", "only_analyze", "rejected"])
+def test_meta_partner_can_preview_pause_with_second_account_permission_check(
+    meta, role_state
+):
+    from ads_mcp.tools.status import meta_check
+
+    meta.account.pop("user_tasks")
+    if role_state == "only_analyze":
+        meta.account["user_tasks"] = ["ANALYZE"]
+    if role_state == "rejected":
+        meta.role_field_denied = True
+    meta.account["is_prepay_account"] = False
+    setup = meta_check(OWNER, ACCOUNT)["write_setup"]
+    assert setup == {
+        "result": "account_role_visible",
+        "target": ACCOUNT,
+        "evidence": "restricted_account_field",
+    }
+
+    proposal = meta_workflow.preview(
+        OWNER, ACCOUNT, "campaign", CAMPAIGN, "status"
+    )
+    assert proposal["status"] == "pending_approval"
+    assert proposal["before"] == "ACTIVE" and proposal["after"] == "PAUSED"
+    assert "is_prepay_account" not in proposal["account"]
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert all(call[0] == "GET" for call in meta.calls)
+    meta.store.transition(
+        proposal["plan_id"], "pending_approval", "approved", owner=OWNER
+    )
+    assert (
+        meta_workflow.execute(OWNER, proposal["plan_id"])["status"]
+        == "verified"
+    )
+    assert len([call for call in meta.calls if call[0] == "POST"]) == 1
+
+
+def test_partner_write_check_requires_current_scope_and_exact_account(meta):
+    from ads_mcp.tools.status import meta_check
+
+    meta.account.pop("user_tasks")
+    meta.account["is_prepay_account"] = False
+    meta.ads_scope_status = "declined"
+    setup = meta_check(OWNER, ACCOUNT)["write_setup"]
+    assert setup["result"] == "scope_not_confirmed"
+    assert not any(
+        "is_prepay_account" in (call[3] or {}).get("fields", "")
+        for call in meta.calls
+    )
+    meta.ads_scope_status = "granted"
+    meta.proof_account_id = "321"
+    with pytest.raises(WriteBlocked, match="valda annonskontot"):
+        meta_workflow.preview(OWNER, ACCOUNT, "campaign", CAMPAIGN, "status")
+    assert not meta.store.records
+    assert all(call[0] == "GET" for call in meta.calls)
+
+
+def test_partner_role_is_checked_again_after_approval(meta):
+    meta.account.pop("user_tasks")
+    meta.account["is_prepay_account"] = False
+    proposal = meta_workflow.preview(
+        OWNER, ACCOUNT, "campaign", CAMPAIGN, "status"
+    )
+    meta.store.transition(
+        proposal["plan_id"], "pending_approval", "approved", owner=OWNER
+    )
+    meta.ads_scope_status = "expired"
+    assert (
+        meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "failed"
+    )
     assert all(call[0] == "GET" for call in meta.calls)
 
 

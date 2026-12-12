@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import replace
 from datetime import date
 from typing import Literal
 
@@ -31,7 +32,18 @@ INSIGHT_LEVEL_FIELDS = {
     "ad": ",campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name",
 }
 # Meta's Marketing API uses whole units for these account currencies.
-WHOLE_UNIT_CURRENCIES = frozenset("CLP COP CRC HUF ISK IDR JPY KRW PYG TWD VND".split())
+WHOLE_UNIT_CURRENCIES = frozenset(
+    "CLP COP CRC HUF ISK IDR JPY KRW PYG TWD VND".split()
+)
+ACCOUNT_FIELDS = "id,account_id,name,currency,timezone_name"
+AD_TASKS = frozenset({"ADVERTISE", "MANAGE"})
+OPTIONAL_FIELD_ERRORS = {10, 100, 200}
+
+
+class MetaWriteAccessError(WriteBlocked):
+    def __init__(self, result, message):
+        super().__init__(message)
+        self.result = result
 
 
 def personal(owner, account_id):
@@ -39,28 +51,100 @@ def personal(owner, account_id):
         raise WriteBlocked("Ogiltigt Meta-annonskonto-ID.")
     conn = meta_images.personal_connection(owner, account_id)
     if conn is None:
-        raise WriteBlocked("Anslut ditt eget Meta-konto under Min översikt i Viks.")
+        raise WriteBlocked(
+            "Anslut ditt eget Meta-konto under Min översikt i Viks."
+        )
     return conn
 
 
 def account(conn, *, require_write=False):
-    fields = "id,account_id,name,currency,timezone_name"
     if require_write:
-        fields += ",user_tasks"
-    data = meta_images.graph(conn, "GET", params={"fields": fields})
+        details, _ = account_write_access(conn)
+        return details
+    data = meta_images.graph(conn, "GET", params={"fields": ACCOUNT_FIELDS})
+    return account_snapshot(conn, data)
+
+
+def account_snapshot(conn, data):
     result = meta_images.account_details(data, conn.account_id)
     currency = data.get("currency")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise WriteBlocked("Meta bekräftade inte annonskontots valuta.")
-    if require_write:
+    return {
+        **result,
+        "currency": currency,
+        "timezone": data.get("timezone_name"),
+    }
+
+
+def require_ads_management(conn):
+    user = replace(conn, account_id="")
+    try:
+        rows = meta_images.graph(
+            user, "GET", "/permissions", params={"limit": 100}
+        ).get("data")
+    except meta_images.MetaRejected as exc:
+        if exc.code != 190:
+            raise
+        raise MetaWriteAccessError(
+            "reconnect_required",
+            "Förnya Meta-inloggningen under Min översikt i Viks.",
+        ) from None
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) for row in rows
+    ):
+        raise MetaWriteAccessError(
+            "permission_check_unavailable",
+            "Meta lämnade inget giltigt svar om Viks annonsbehörighet.",
+        )
+    grants = [
+        row.get("status")
+        for row in rows
+        if row.get("permission") == "ads_management"
+    ]
+    if grants != ["granted"]:
+        raise MetaWriteAccessError(
+            "scope_not_confirmed",
+            "Meta bekräftade inte ads_management för Viks. Kontrollera behörigheten i Meta-inloggningen.",
+        )
+
+
+def account_write_access(conn):
+    try:
+        data = meta_images.graph(
+            conn, "GET", params={"fields": ACCOUNT_FIELDS + ",user_tasks"}
+        )
+    except meta_images.MetaRejected as exc:
+        if exc.code not in OPTIONAL_FIELD_ERRORS:
+            raise
+        data = None
+    if data is not None:
+        details = account_snapshot(conn, data)
         tasks = data.get("user_tasks")
-        if not isinstance(tasks, list) or not any(
-            task in tasks for task in ("MANAGE", "ADVERTISE")
-        ):
-            raise WriteBlocked(
-                "Meta bekräftade inte att du får hantera annonser på kontot."
-            )
-    return {**result, "currency": currency, "timezone": data.get("timezone_name")}
+        if isinstance(tasks, list) and any(task in tasks for task in AD_TASKS):
+            return details, "user_tasks"
+
+    # Meta documents this boolean as readable only with ADVERTISE or MANAGE
+    # on the queried account. Its value is irrelevant, including False.
+    require_ads_management(conn)
+    try:
+        proof = meta_images.graph(
+            conn,
+            "GET",
+            params={"fields": ACCOUNT_FIELDS + ",is_prepay_account"},
+        )
+    except meta_images.MetaRejected as exc:
+        if exc.code not in OPTIONAL_FIELD_ERRORS:
+            raise
+        proof = None
+    if proof is not None:
+        details = account_snapshot(conn, proof)
+        if type(proof.get("is_prepay_account")) is bool:
+            return details, "restricted_account_field"
+    raise MetaWriteAccessError(
+        "account_role_unconfirmed",
+        "Meta bekräftade inte att du får hantera annonser på kontot. Kontrollera annonsbehörigheten för just kontot, även via eventuell partneråtkomst.",
+    )
 
 
 def currency_offset(currency):

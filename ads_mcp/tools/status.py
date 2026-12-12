@@ -225,10 +225,21 @@ def meta_check(owner, account_id):
         policy()
         if account_id is None:
             return {"result": "target_required"}
-        account = meta_reporting.account(
-            meta_reporting.personal(owner, account_id), require_write=True
-        )
-        return {"result": "account_role_visible", "target": account["id"]}
+        try:
+            account, evidence = meta_reporting.account_write_access(
+                meta_reporting.personal(owner, account_id)
+            )
+        except meta_reporting.MetaWriteAccessError as exc:
+            return {
+                "result": exc.result,
+                "target": account_id,
+                "message": str(exc),
+            }
+        return {
+            "result": "account_role_visible",
+            "target": account["id"],
+            "evidence": evidence,
+        }
 
     return {"read": safe_check(read), "write_setup": safe_check(write_setup)}
 

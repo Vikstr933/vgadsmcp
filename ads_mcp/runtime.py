@@ -4,7 +4,7 @@ import os
 
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.12.1"
+RELEASE = "2026.12.12.2"
 
 WORKFLOWS = {
     "google_search_keywords": ("writes_preview_add_keywords",),
