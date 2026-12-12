@@ -1013,6 +1013,92 @@ def test_variant_and_carousel_edits_keep_labels_and_other_cards():
     )
 
 
+@pytest.mark.parametrize("meta_behavior", ["preserve", "drop_options", "reject_validation"])
+def test_carousel_replacement_validates_and_preserves_known_options_before_attach(
+    editor_meta, monkeypatch, meta_behavior
+):
+    original = editor_meta.objects["555"]
+    link = original["object_story_spec"]["link_data"]
+    del link["image_hash"]
+    link["child_attachments"] = [
+        {"name": "Första", "image_hash": OLD_IMAGE, "link": link["link"]},
+        {"name": "Andra", "image_hash": OLD_IMAGE, "link": link["link"]},
+    ]
+    original["portrait_customizations"] = {"carousel_delivery_mode": "fixed_num_cards"}
+    original["creative_sourcing_spec"] = {"duplication_source": "test creative"}
+    initial = deepcopy(original)
+    graph = meta_images.graph
+
+    def meta_readback(conn, method, edge="", *, params=None, object_id=None, data=None):
+        response = graph(conn, method, edge, params=params, object_id=object_id, data=data)
+        if method == "POST" and edge == "/adcreatives":
+            validation = "execution_options" in data
+            if validation and meta_behavior == "reject_validation":
+                return {"success": False}
+            if not validation and meta_behavior == "drop_options":
+                editor_meta.objects[response["id"]].pop("portrait_customizations")
+        return response
+
+    monkeypatch.setattr(meta_images, "graph", meta_readback)
+    edit = meta_ad_specs.CreativeEdit(
+        carousel_cards=[{"position": 2, "image_hash": NEW_IMAGE}]
+    )
+    assert meta_ad_editor.ad_material(OWNER, ACCOUNT, AD)["carousel_image_copy_blockers"] == []
+    if meta_behavior == "reject_validation":
+        with pytest.raises(WriteBlocked, match="portrait_customizations"):
+            meta_ad_editor.preview_creative(OWNER, ACCOUNT, AD, edit)
+        assert not editor_meta.store.records
+        assert editor_meta.objects[AD]["creative"] == {"id": "555"}
+        return
+
+    proposal = meta_ad_editor.preview_creative(OWNER, ACCOUNT, AD, edit)
+    [validation] = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert validation[4]["execution_options"] == '["validate_only"]'
+    assert editor_meta.objects[AD]["creative"] == {"id": "555"}
+    assert editor_meta.objects["555"] == initial
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, proposal["plan_id"])
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert editor_meta.objects["555"] == initial
+    assert editor_meta.objects[AD]["configured_status"] == "ACTIVE"
+    if meta_behavior == "drop_options":
+        assert result["status"] == "failed"
+        assert "creative.portrait_customizations" in result["message"]
+        assert editor_meta.objects[AD]["creative"] == {"id": "555"}
+        return
+
+    assert result["status"] == "verified" and result["entity_id"] == AD
+    updated = editor_meta.objects[editor_meta.objects[AD]["creative"]["id"]]
+    assert updated["portrait_customizations"] == initial["portrait_customizations"]
+    assert updated["creative_sourcing_spec"] == initial["creative_sourcing_spec"]
+    assert updated["url_tags"] == initial["url_tags"]
+    assert updated["object_story_spec"]["link_data"]["child_attachments"] == [
+        link["child_attachments"][0],
+        {**link["child_attachments"][1], "image_hash": NEW_IMAGE},
+    ]
+
+
+def test_carousel_replacement_reports_exact_catalog_and_platform_blockers(editor_meta):
+    original = editor_meta.objects["555"]
+    original["object_story_spec"]["link_data"]["child_attachments"] = [
+        {"image_hash": OLD_IMAGE}, {"image_hash": OLD_IMAGE},
+    ]
+    original["creative_sourcing_spec"] = {"associated_product_set_id": "222"}
+    original["platform_customizations"] = {"instagram": {"image_hash": OLD_IMAGE}}
+    edit = meta_ad_specs.CreativeEdit(
+        carousel_cards=[{"position": 1, "image_hash": NEW_IMAGE}]
+    )
+    details = meta_ad_editor.ad_material(OWNER, ACCOUNT, AD)
+    assert details["carousel_image_copy_blockers"] == [
+        "platform_customizations", "creative_sourcing_spec.associated_product_set_id"
+    ]
+    with pytest.raises(WriteBlocked, match="creative_sourcing_spec.associated_product_set_id"):
+        meta_ad_editor.preview_creative(OWNER, ACCOUNT, AD, edit)
+    assert not editor_meta.store.records
+    assert all(call[0] == "GET" for call in editor_meta.calls)
+
+
 def test_automatic_placements_checks_old_positions_after_write():
     before = {
         "publisher_platforms": ["instagram"],

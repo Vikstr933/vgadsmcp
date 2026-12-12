@@ -30,6 +30,15 @@ COMPLEX = (
     "source_facebook_post_id",
     "source_instagram_media_id",
 )
+CAROUSEL_OPTIONS = {
+    "portrait_customizations": {"specifications", "carousel_delivery_mode"},
+    "creative_sourcing_spec": {
+        "duplication_source",
+        "dynamic_site_links_spec",
+        "site_links_data_consented",
+        "site_links_spec",
+    },
+}
 VARIANTS = {
     "primary_text": ("bodies", "text"),
     "headline": ("titles", "text"),
@@ -182,16 +191,72 @@ def placement_feed(spec):
     }
 
 
-def clone_fields(creative):
-    if any(creative.get(key) for key in COMPLEX):
-        raise WriteBlocked(
-            "Annonsen använder en katalog-, partner- eller annan avancerad kreativtyp."
+def carousel_option_scope(creative):
+    story = creative.get("object_story_spec")
+    link = story.get("link_data") if isinstance(story, dict) else None
+    if not isinstance(link, dict):
+        return False
+    cards = link.get("child_attachments")
+    return (
+        not creative.get("object_story_id")
+        and not creative.get("asset_feed_spec")
+        and isinstance(cards, list)
+        and 2 <= len(cards) <= 10
+        and all(
+            isinstance(card, dict)
+            and (card.get("image_hash") or card.get("picture"))
+            and not (card.get("video_id") or card.get("static_card"))
+            for card in cards
         )
-    return {key: value for key in WRITABLE if (value := creative.get(key))}
+    )
+
+
+def copy_blockers(creative, *, preserve_carousel_options=False):
+    for key in COMPLEX:
+        value = creative.get(key)
+        if not value:
+            continue
+        if (
+            preserve_carousel_options
+            and key in CAROUSEL_OPTIONS
+            and isinstance(value, dict)
+        ):
+            yield from (
+                f"{key}.{field}" for field in sorted(value.keys() - CAROUSEL_OPTIONS[key])
+            )
+        else:
+            yield key
+
+
+def clone_fields(creative, *, preserve_carousel_options=False):
+    blockers = list(copy_blockers(
+        creative, preserve_carousel_options=preserve_carousel_options
+    ))
+    if blockers:
+        raise WriteBlocked(
+            "Viks kan inte bevara följande kreativa fält i den här ändringen. "
+            + ", ".join(blockers)
+            + "."
+        )
+    fields = (*WRITABLE, *CAROUSEL_OPTIONS) if preserve_carousel_options else WRITABLE
+    return {key: value for key in fields if (value := creative.get(key))}
 
 
 def change_assets(creative, edits):
-    before = clone_fields(creative)
+    basic = edits.model_dump(
+        exclude={"carousel_cards", "variants"}, exclude_none=True
+    )
+    preserve_options = (
+        bool(edits.carousel_cards)
+        and not basic
+        and not edits.variants
+        and all(
+            card.image_hash and card.headline is None and card.description is None
+            for card in edits.carousel_cards
+        )
+        and carousel_option_scope(creative)
+    )
+    before = clone_fields(creative, preserve_carousel_options=preserve_options)
     after = deepcopy(before)
     story = after.get("object_story_spec") or {}
     if not story.get("page_id") or any(
@@ -206,9 +271,6 @@ def change_assets(creative, edits):
         raise WriteBlocked(
             "Annonsen behöver ett redigerbart länkinlägg eller en videospecifikation."
         )
-    basic = edits.model_dump(
-        exclude={"carousel_cards", "variants"}, exclude_none=True
-    )
     feed = after.get("asset_feed_spec")
     if feed:
         if basic or edits.carousel_cards or not edits.variants:
@@ -442,5 +504,17 @@ def differences(actual, expected, path):
         yield field_difference(path, expected, actual)
 
 
-def contains(actual, expected):
-    return next(differences(actual, expected, ""), None) is None
+def replacement_differences(actual, expected):
+    yield from differences(actual, expected, "creative")
+    if CAROUSEL_OPTIONS.keys() & expected.keys():
+        for field in copy_blockers(actual, preserve_carousel_options=True):
+            root, _, child = field.partition(".")
+            value = actual[root].get(child) if child else actual[root]
+            yield field_difference(f"creative.{field}", None, value)
+        for field, supported_keys in CAROUSEL_OPTIONS.items():
+            wanted = expected.get(field) or {}
+            received = actual.get(field)
+            if isinstance(received, dict):
+                extra = (received.keys() & supported_keys) - wanted.keys()
+                for key in sorted(extra):
+                    yield field_difference(f"creative.{field}.{key}", None, received[key])

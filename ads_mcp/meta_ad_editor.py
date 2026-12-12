@@ -411,6 +411,18 @@ def save_creative_edit(
             ),
         }
     )
+    carousel_options = creatives.CAROUSEL_OPTIONS.keys() & after.keys()
+    if carousel_options:
+        try:
+            creatives.validate_only(
+                conn, {**after, "name": change["replacement_creative_name"]}
+            )
+        except WriteBlocked as exc:
+            raise WriteBlocked(
+                "Bildbytet kunde inte förhandsvalideras med "
+                + ", ".join(sorted(carousel_options))
+                + f". {exc}"
+            ) from None
     return save_plan(settings, owner, change)
 
 
@@ -418,10 +430,14 @@ def ad_material(owner, account_id, ad_id):
     conn = reporting.personal(owner, account_id)
     account = reporting.account(conn)
     row = scope(conn, "ad", ad_id)
+    creative = creatives.read(conn, creatives.creative_id(row))
     return {
         "account": account,
         "ad": row,
-        "creative": creatives.read(conn, creatives.creative_id(row)),
+        "creative": creative,
+        "carousel_image_copy_blockers": list(creatives.copy_blockers(
+            creative, preserve_carousel_options=creatives.carousel_option_scope(creative)
+        )),
     }
 
 
@@ -559,11 +575,12 @@ def apply(conn, change, send, record):
         )
         new_id = response_id(response)
         record(created_creative_id=new_id)
-        if not creatives.contains(
+        difference = next(creatives.replacement_differences(
             creatives.read(conn, new_id), change["after"]
-        ):
+        ), None)
+        if difference:
             raise WriteBlocked(
-                "Meta visade annat innehåll än det godkända i det nya kreativmaterialet."
+                f"Meta visade ett annat värde för {difference['field']} i det nya kreativmaterialet."
             )
         recheck(conn, change)
         response = send(
@@ -716,7 +733,10 @@ def creative_differences(conn, row, expected, material=None):
             actual.get("name"), material.get("name")
         ):
             actual = {**actual, "name": material["name"]}
-        yield from creatives.differences(actual, material, "creative")
+        if expected_id:
+            yield from creatives.replacement_differences(actual, material)
+        else:
+            yield from creatives.differences(actual, material, "creative")
 
 
 def has_inline_name_suffix(actual, approved):

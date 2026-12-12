@@ -93,6 +93,13 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   partnerannonser och vissa avancerade placeringstillgångar behöver ett
   separat flöde. Metas annonsgranskning och befintliga inläggsreaktioner kan
   påverkas av ett materialbyte.
+- För manuella bildkaruseller kan ett bildbyte på befintliga kort bevara
+  Metas porträttinställningar och stödda inställningar för webbplatslänkar.
+  Viks validerar hela ersättningen med Meta före godkännandet och kontrollerar
+  kreativmaterialet innan det kopplas till samma annons. Om en inställning
+  stoppar kopieringen visar `meta_ads_get_ad_creative` vilka fält som står
+  i vägen i `carousel_image_copy_blockers`. Förhandsgranskningen visar dem
+  också när Viks inte kan bevara dem i den begärda ändringen.
 - Stäm av en osäker skapning med `meta_ads_reconcile_plan` och förslags-ID:t.
   Om Claude saknar förslags-ID:t kan det ange `account_id` och det sparade
   `created_object_id` för att hitta rätt körning. Om Meta aldrig lämnade ett
