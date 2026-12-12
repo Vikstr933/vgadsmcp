@@ -35,6 +35,7 @@ def start_server_process() -> subprocess.Popen:
         stderr=sys.stderr,
         env=env,
         text=True,
+        encoding="utf-8",
         bufsize=0,  # Unbuffered
     )
 

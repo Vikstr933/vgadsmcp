@@ -74,7 +74,7 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "List the Drive root folders linked by this member in chat or Min \u00c3\u00b6versikt.",
+      "description": "List the Drive root folders linked by this member in chat or Min \u00f6versikt.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
