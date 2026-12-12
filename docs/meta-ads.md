@@ -57,6 +57,9 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   läst tillbaka hela ändringen kan Claude stämma av igen via samma verktyg.
   Kontospärren släpps när värdena matchar. Andra förslag kräver sina egna
   godkännanden.
+  När Meta lägger till datum och tekniskt ID efter det godkända interna
+  kreativnamnet vid annonsskapande matchar Viks namnet utan det suffixet.
+  Annonsens namn och kreativets innehåll jämförs fortfarande.
 
 ## Skapa pausade annonser och redigera befintliga
 

@@ -701,15 +701,27 @@ def creative_differences(conn, row, expected, material=None):
             current_id or None,
         )
         return
-    if expected.get("creative_id"):
-        if current_id != expected["creative_id"]:
+    expected_id = expected.get("creative_id")
+    if expected_id:
+        if current_id != expected_id:
             yield creatives.field_difference(
-                "creative.id", expected["creative_id"], current_id
+                "creative.id", expected_id, current_id
             )
             return
     else:
         material = expected
     if material is not None:
-        yield from creatives.differences(
-            creatives.read(conn, current_id), material, "creative"
-        )
+        actual = creatives.read(conn, current_id)
+        if not expected_id and has_inline_name_suffix(
+            actual.get("name"), material.get("name")
+        ):
+            actual = {**actual, "name": material["name"]}
+        yield from creatives.differences(actual, material, "creative")
+
+
+def has_inline_name_suffix(actual, approved):
+    """Recognize the dated internal name returned for an inline creative."""
+    if not isinstance(actual, str) or not isinstance(approved, str) or not approved:
+        return False
+    suffix = r" [0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{32}"
+    return re.fullmatch(re.escape(approved) + suffix, actual) is not None

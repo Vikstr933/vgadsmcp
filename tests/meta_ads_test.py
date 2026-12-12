@@ -710,7 +710,8 @@ def test_reconcile_existing_carousel_reports_each_difference_without_replay(
 
     original_cards = []
     monkeypatch.setattr(meta_images, "graph", meta_readback)
-    svagertorp = carousel("Svågertorp")
+    approved_name = "Karusell | Leicht Westchester | Copy 1"
+    svagertorp = carousel(approved_name)
     ystad = carousel("Ystad")
     svagertorp_plan = svagertorp["plan_id"]
     ystad_plan = ystad["plan_id"]
@@ -736,7 +737,8 @@ def test_reconcile_existing_carousel_reports_each_difference_without_replay(
     link_data["child_attachments"] = deepcopy(original_cards)
     link_data["child_attachments"][1]["image_hash"] = OLD_IMAGE
     link_data["child_attachments"][0]["description"] = "Extra provider field"
-    creative["name"] = "Meta returned a different name"
+    suffix = " 2026-12-12-" + "f" * 32
+    creative["name"] = "Annat namn" + suffix
     editor_meta.store.records[svagertorp_plan]["expires_at"] = 0
     before = len(editor_meta.calls)
     with pytest.raises(WriteBlocked, match="stämmer inte"):
@@ -752,7 +754,7 @@ def test_reconcile_existing_carousel_reports_each_difference_without_replay(
     assert checked["effective_status"] == "PENDING_REVIEW"
     assert checked["matches_approved_value"] is False
     assert checked["verification_differences"] == [
-        {"field": "creative.name", "expected": "Svågertorp", "actual": creative["name"]},
+        {"field": "creative.name", "expected": approved_name, "actual": creative["name"]},
         {
             "field": "creative.object_story_spec.link_data.child_attachments[2].image_hash",
             "expected": NEW_IMAGE,
@@ -760,8 +762,25 @@ def test_reconcile_existing_carousel_reports_each_difference_without_replay(
         },
     ]
     assert editor_meta.store.locked == svagertorp_plan
-    creative["name"] = "Svågertorp"
+    creative["name"] = approved_name + suffix
+    checked = meta_workflow.reconcile(
+        OWNER, svagertorp_plan, created_object_id=ad_id
+    )
+    assert checked["status"] == "unknown"
+    assert [
+        item["field"] for item in checked["verification_differences"]
+    ] == ["creative.object_story_spec.link_data.child_attachments[2].image_hash"]
     link_data["child_attachments"][1]["image_hash"] = NEW_IMAGE
+    ad["name"] = creative["name"]
+    checked = meta_workflow.reconcile(
+        OWNER, svagertorp_plan, created_object_id=ad_id
+    )
+    assert checked["status"] == "unknown"
+    assert checked["verification_differences"] == [
+        {"field": "name", "expected": approved_name, "actual": ad["name"]},
+    ]
+    assert editor_meta.store.locked == svagertorp_plan
+    ad["name"] = approved_name
     recovered = meta_workflow.reconcile(
         OWNER, account_id=ACCOUNT, created_object_id=ad_id
     )
@@ -772,7 +791,9 @@ def test_reconcile_existing_carousel_reports_each_difference_without_replay(
     with pytest.raises(WriteBlocked, match="Godkänn"):
         meta_workflow.execute(OWNER, ystad_plan)
     assert all(call[0] == "GET" for call in editor_meta.calls[before:])
-    assert [call[1] for call in editor_meta.calls if call[0] == "POST"] == ["/ads"]
+    posts = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert [call[1] for call in posts] == ["/ads"]
+    assert json.loads(posts[0][4]["creative"])["name"] == approved_name
 
 
 def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(
