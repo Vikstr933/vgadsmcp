@@ -61,6 +61,22 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   kreativnamnet vid annonsskapande matchar Viks namnet utan det suffixet.
   Annonsens namn och kreativets innehåll jämförs fortfarande.
 
+## Kontrollera webbplatspixel på flera annonser
+
+Använd `meta_ads_check_website_pixels` med annonskontots ID, upp till tio
+exakta annons-ID:n och `expected_pixel_id`. Verktyget läser
+`ad.tracking_specs` och returnerar de webbplatspixlar Meta uttryckligen listar
+för varje annons. Hämta annons-ID:n med `meta_ads_list_ads` vid behov.
+
+- `match` betyder att pixeln finns i svaret. Eventuella ytterligare pixlar
+  framgår av listan.
+- `different_pixel` och `not_listed` beskriver pixel-ID:n i de
+  annonsinställningar Meta returnerade.
+- `unavailable` betyder att Viks saknar ett tillräckligt svar från Meta.
+
+Kontrollen gäller konfigurationen på annonsen. Händelser på webbplatsen,
+konverteringsmätning och annonsuppsättningens optimering kontrolleras separat.
+
 ## Skapa pausade annonser och redigera befintliga
 
 - Använd `meta_ads_preview_create_campaign`, sedan

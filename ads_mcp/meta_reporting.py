@@ -2,6 +2,7 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
 from typing import Literal
@@ -188,6 +189,87 @@ def entity(conn, level, entity_id, *, extra_fields=""):
     if not data.get(identity_field):
         raise WriteBlocked("Meta bekräftade inte den valda objektnivån.")
     return {key: data[key] for key in fields.split(",") if key in data}
+
+
+def website_pixel_ids(specs):
+    """Extract explicit website pixels and flag incomplete tracking specs."""
+    pixels = set()
+    if not isinstance(specs, list):
+        return pixels, False
+    complete = True
+    for spec in specs:
+        if not isinstance(spec, dict):
+            complete = False
+            continue
+        actions = spec.get("action.type")
+        if isinstance(actions, str):
+            actions = [actions]
+        if not isinstance(actions, list) or not actions or not all(
+            isinstance(action, str) and action for action in actions
+        ):
+            complete = False
+            continue
+        if "offsite_conversion" not in actions:
+            if "fb_pixel" in spec:
+                complete = False
+            continue
+        values = spec.get("fb_pixel")
+        if not isinstance(values, list):
+            values = [values]
+        if not values:
+            complete = False
+        for value in values:
+            if type(value) in (str, int) and re.fullmatch(meta_images.ACCOUNT_ID, str(value)):
+                pixels.add(str(value))
+            else:
+                complete = False
+    return pixels, complete
+
+
+def ad_website_pixel(conn, ad_id, expected_pixel_id):
+    try:
+        row = entity(conn, "ad", ad_id, extra_fields="tracking_specs")
+    except meta_images.MetaRejected as exc:
+        return {
+            "ad_id": ad_id, "status": "unavailable",
+            "reason": "meta_rejected", "meta_code": exc.code,
+        }
+    except WriteBlocked:
+        return {"ad_id": ad_id, "status": "unavailable", "reason": "ad_read_failed"}
+
+    specs = row.get("tracking_specs")
+    pixels, complete = website_pixel_ids(specs)
+    item = {
+        "ad_id": ad_id,
+        "name": row.get("name"),
+        "ad_set_id": str(row["adset_id"]),
+        "pixel_ids_in_tracking_specs": sorted(pixels),
+    }
+    if expected_pixel_id in pixels:
+        return {**item, "status": "match"}
+    if not complete:
+        return {
+            **item,
+            "status": "unavailable",
+            "reason": "tracking_specs_unreturned" if specs is None else "tracking_specs_incomplete",
+        }
+    return {**item, "status": "different_pixel" if pixels else "not_listed"}
+
+
+def check_website_pixels(owner, account_id, ad_ids, expected_pixel_id):
+    conn = personal(owner, account_id)
+    info = account(conn)
+    requested = list(dict.fromkeys(ad_ids))
+    with ThreadPoolExecutor(max_workers=min(5, len(requested))) as executor:
+        items = list(executor.map(
+            lambda ad_id: ad_website_pixel(conn, ad_id, expected_pixel_id), requested
+        ))
+    return {
+        "account": info,
+        "expected_pixel_id": expected_pixel_id,
+        "source": "ad.tracking_specs",
+        "items": items,
+    }
 
 
 def page(body, account_id, limit):

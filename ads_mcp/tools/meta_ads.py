@@ -205,6 +205,16 @@ def get_ad_creative(account_id: MetaId, ad_id: MetaId) -> dict:
 
 
 @meta_ads_mcp.tool(annotations=READ)
+def check_website_pixels(
+    account_id: MetaId,
+    ad_ids: Annotated[list[MetaId], Field(min_length=1, max_length=10)],
+    expected_pixel_id: MetaId,
+) -> dict:
+    """Check up to ten exact Meta ad IDs for a website pixel in ad-level tracking_specs. Match means the expected ID is explicitly listed. not_listed and different_pixel describe the returned specs only. unavailable means Meta did not expose a complete answer. Does not verify event delivery or ad-set optimization."""
+    return call(reporting.check_website_pixels, account_id, ad_ids, expected_pixel_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
 def get_ad_set_targeting(account_id: MetaId, ad_set_id: MetaId) -> dict:
     """Read the selected Meta ad set's audience and configured placements before preparing a targeted edit."""
     return call(editor.ad_targeting, account_id, ad_set_id)

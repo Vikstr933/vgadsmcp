@@ -3527,6 +3527,51 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Check up to ten exact Meta ad IDs for a website pixel in ad-level tracking_specs. Match means the expected ID is explicitly listed. not_listed and different_pixel describe the returned specs only. unavailable means Meta did not expose a complete answer. Does not verify event delivery or ad-set optimization.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_ids": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,24}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "expected_pixel_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_ids",
+          "expected_pixel_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_check_website_pixels",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Check Website Pixels"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Explain Meta delivery signals for one scoped campaign, ad set or ad and its parents. Optionally provide both dates to read observed impressions. Show provider-reported blockers separately from unknown reasons for zero delivery.",
       "inputSchema": {
         "additionalProperties": false,

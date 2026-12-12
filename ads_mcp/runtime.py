@@ -4,7 +4,7 @@ import os
 
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.12.7"
+RELEASE = "2026.12.12.8"
 
 WORKFLOWS = {
     "google_search_keywords": ("writes_preview_add_keywords",),
@@ -27,6 +27,7 @@ WORKFLOWS = {
         "meta_ads_estimate_reach",
     ),
     "meta_activation": ("meta_ads_preview_activation",),
+    "meta_pixel_tracking": ("meta_ads_check_website_pixels",),
 }
 
 

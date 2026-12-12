@@ -195,6 +195,7 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
         "list_ad_sets",
         "list_ads",
         "insights",
+        "check_website_pixels",
         "plan_status",
     ):
         assert tools["meta_ads_" + tool].annotations.read_only_hint
@@ -218,6 +219,75 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
     assert "status" not in meta_ad_specs.Campaign.model_fields
     assert "status" not in meta_ad_specs.AdSet.model_fields
     assert "status" not in meta_ad_specs.Ad.model_fields
+
+
+@pytest.mark.anyio
+async def test_website_pixel_check_reads_exact_ads_with_partial_results(meta, monkeypatch):
+    from ads_mcp.tools import meta_ads
+
+    pixel = "334261564656219"
+    other_pixel = "89345"
+    template = meta.objects[AD]
+    samples = {
+        "101": {"tracking_specs": [
+            {"action.type": ["offsite_conversion"], "fb_pixel": [pixel]},
+            {"action.type": "offsite_conversion", "fb_pixel": int(other_pixel)},
+        ]},
+        "102": {"tracking_specs": [
+            {"action.type": "offsite_conversion", "fb_pixel": other_pixel},
+        ]},
+        "103": {"tracking_specs": []},
+        "104": {},
+        "105": {"tracking_specs": [{"action.type": "offsite_conversion", "fb_pixel": True}]},
+        "106": {"account_id": "234", "name": "Other account", "tracking_specs": [
+            {"action.type": "offsite_conversion", "fb_pixel": pixel},
+        ]},
+        "108": {"tracking_specs": [
+            {"action.type": ["post_engagement"], "post": pixel},
+        ]},
+        "109": {"tracking_specs": [
+            {"action.type": ["offsite_conversion"], "conversion_id": "456789"},
+        ]},
+        "110": {"tracking_specs": [
+            {"action.type": "offsite_conversion", "fb_pixel": int(pixel)},
+            {"action.type": "offsite_conversion"},
+        ]},
+    }
+    for ad_id, data in samples.items():
+        meta.objects[ad_id] = {**template, "id": ad_id, **data}
+    graph = meta_images.graph
+
+    def selectively_reject(conn, method, edge="", *, params=None, object_id=None, data=None):
+        if object_id == "107":
+            assert method == "GET" and "tracking_specs" in params["fields"]
+            raise meta_images.MetaRejected("Meta avvisade fältet.", code=200)
+        return graph(conn, method, edge, params=params, object_id=object_id, data=data)
+
+    monkeypatch.setattr(meta_images, "graph", selectively_reject)
+    monkeypatch.setattr(meta_ads, "principal", lambda: OWNER)
+    ad_ids = [str(number) for number in range(101, 111)]
+    async with Client(mcp) as client:
+        response = await client.call_tool(
+            "meta_ads_check_website_pixels",
+            {"account_id": ACCOUNT, "ad_ids": ad_ids, "expected_pixel_id": pixel},
+        )
+    result = response.structured_content
+    assert result["expected_pixel_id"] == pixel
+    assert result["source"] == "ad.tracking_specs"
+    items = result["items"]
+    assert [item["ad_id"] for item in items] == ad_ids
+    assert [item["status"] for item in items] == [
+        "match", "different_pixel", "not_listed", "unavailable",
+        "unavailable", "unavailable", "unavailable", "not_listed", "unavailable", "match",
+    ]
+    assert items[0]["pixel_ids_in_tracking_specs"] == [pixel, other_pixel]
+    assert items[3]["reason"] == "tracking_specs_unreturned"
+    assert items[4]["reason"] == "tracking_specs_incomplete"
+    assert items[5] == {"ad_id": "106", "status": "unavailable", "reason": "ad_read_failed"}
+    assert items[6]["meta_code"] == 200
+    assert items[-1]["pixel_ids_in_tracking_specs"] == [pixel]
+    assert all(call[0] == "GET" for call in meta.calls)
+    assert all("tracking_specs" in call[3]["fields"] for call in meta.calls if call[2])
 
 
 def test_reports_are_scoped_and_never_expose_provider_paging_url(meta):
