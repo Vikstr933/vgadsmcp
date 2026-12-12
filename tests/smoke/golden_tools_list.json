@@ -3522,6 +3522,2168 @@
       "_meta": {
         "fastmcp": {
           "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Explain Meta delivery signals for one scoped campaign, ad set or ad and its parents. Optionally provide both dates to read observed impressions. Show provider-reported blockers separately from unknown reasons for zero delivery.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "entity_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adset",
+              "ad"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "entity_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_diagnose_delivery",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Diagnose Delivery"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Request a provider estimate for the exact targeting on an existing Meta ad set. This reads the account and does not change targeting.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_set_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_estimate_reach",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Estimate Reach"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Apply one Meta Ads plan after its owner approves it in Viks. New campaigns, ad sets and ads are created paused. The plan is single-use. Report verified only after Meta read-back; reconcile unknown results instead of repeating them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_execute_approved_plan",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Execute Approved Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Inspect one Meta ad's current creative, including copy, carousel cards, image hashes and variant positions, before proposing an edit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_get_ad_creative",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Get Ad Creative"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read the selected Meta ad set's audience and configured placements before preparing a targeted edit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_set_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_get_ad_set_targeting",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Get Ad Set Targeting"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read Meta Ads performance by account, campaign, ad set or ad for inclusive YYYY-MM-DD dates. Optionally specify one entity at the chosen level. Metrics include spend, reach, clicks, actions, action values and purchase ROAS. Preserve Meta's action types and attribution, and follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "level": {
+            "enum": [
+              "account",
+              "campaign",
+              "adset",
+              "ad"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "since": {
+            "format": "date",
+            "type": "string"
+          },
+          "until": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "since",
+          "until"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_insights",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Insights"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read card numbers and image hashes for the ad's dedicated Instagram Reels carousel variant. Requires a separate default carousel.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_inspect_reels_carousel",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Inspect Reels Carousel"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Meta ad sets in the selected ad account, optionally under one campaign. Follow next_cursor to continue.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "campaign_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_ad_sets",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Ad Sets"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Meta ads with campaign and ad set IDs and their configured and effective statuses. Optionally select one campaign or one ad set.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "campaign_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_ads",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Ads"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Find pages, images, pixels, audiences or existing creatives available to the selected Meta account. Follow next_cursor. Use image hashes for paused ad creation or creative edits.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "asset_type": {
+            "enum": [
+              "pages",
+              "images",
+              "pixels",
+              "audiences",
+              "creatives"
+            ],
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "asset_type"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_assets",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Assets"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Meta campaigns with IDs, objective, status and budgets. Discover the exact ad account with meta_images_list_accounts. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_campaigns",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Campaigns"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read the status and stored verification of the signed-in member's Meta proposal.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_plan_status",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Plan Status"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "entity_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adset",
+              "ad"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "entity_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_activation",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Activation"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Propose an absolute change to an existing Meta campaign or ad set budget. Use the existing daily or lifetime period and a major-unit decimal string, e.g. '800.00' in SEK. Show the before/after amounts and approval URL. Preview reads Meta and does not change it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^[0-9]{1,12}(?:\\.[0-9]{1,2})?$",
+            "type": "string"
+          },
+          "budget_period": {
+            "enum": [
+              "daily",
+              "lifetime"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "entity_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adset"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "entity_id",
+          "budget_period",
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_budget",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Budget"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a new paused Meta ad in an existing ad set. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad": {
+            "additionalProperties": false,
+            "properties": {
+              "ad_set_id": {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              "creative_id": {
+                "anyOf": [
+                  {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "website_creative": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call_to_action": {
+                        "enum": [
+                          "SHOP_NOW",
+                          "LEARN_MORE",
+                          "SIGN_UP",
+                          "CONTACT_US",
+                          "BOOK_TRAVEL",
+                          "GET_OFFER",
+                          "BUY_NOW"
+                        ],
+                        "type": "string"
+                      },
+                      "carousel_cards": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "description": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 2048,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "headline": {
+                                  "maxLength": 2048,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "image_hash": {
+                                  "pattern": "^[a-f0-9]{32}$",
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "maxLength": 2000,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "image_hash",
+                                "headline"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 10,
+                            "minItems": 2,
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "maxLength": 2048,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "headline": {
+                        "anyOf": [
+                          {
+                            "maxLength": 2048,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "image_hash": {
+                        "anyOf": [
+                          {
+                            "pattern": "^[a-f0-9]{32}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "instagram_user_id": {
+                        "anyOf": [
+                          {
+                            "pattern": "^[1-9][0-9]{0,24}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "page_id": {
+                        "pattern": "^[1-9][0-9]{0,24}$",
+                        "type": "string"
+                      },
+                      "portrait_image_hash": {
+                        "anyOf": [
+                          {
+                            "pattern": "^[a-f0-9]{32}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "primary_text": {
+                        "maxLength": 2048,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "url": {
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "url_tags": {
+                        "anyOf": [
+                          {
+                            "maxLength": 1024,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "video": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "thumbnail_image_hash": {
+                                "pattern": "^[a-f0-9]{32}$",
+                                "type": "string"
+                              },
+                              "upload_plan_id": {
+                                "pattern": "^[a-f0-9]{32}$",
+                                "type": "string"
+                              },
+                              "video_id": {
+                                "pattern": "^[1-9][0-9]{0,24}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "video_id",
+                              "upload_plan_id",
+                              "thumbnail_image_hash"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "page_id",
+                      "primary_text",
+                      "call_to_action"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "name",
+              "ad_set_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_create_ad",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Create Ad"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Share the Viks approval link.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set": {
+            "additionalProperties": false,
+            "properties": {
+              "beneficiary": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "budget": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "amount": {
+                        "pattern": "^[0-9]{1,12}(?:\\.[0-9]{1,2})?$",
+                        "type": "string"
+                      },
+                      "currency": {
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                      },
+                      "period": {
+                        "default": "daily",
+                        "enum": [
+                          "daily",
+                          "lifetime"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "campaign_id": {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              "conversion_event": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "PURCHASE",
+                      "ADD_TO_CART",
+                      "INITIATED_CHECKOUT",
+                      "CONTENT_VIEW",
+                      "LEAD",
+                      "COMPLETE_REGISTRATION",
+                      "CONTACT"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "end_time": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "optimization_goal": {
+                "enum": [
+                  "LINK_CLICKS",
+                  "LANDING_PAGE_VIEWS",
+                  "OFFSITE_CONVERSIONS",
+                  "REACH",
+                  "IMPRESSIONS"
+                ],
+                "type": "string"
+              },
+              "payer": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "pixel_id": {
+                "anyOf": [
+                  {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "placements": {
+                "additionalProperties": false,
+                "properties": {
+                  "audience_network": {
+                    "items": {
+                      "enum": [
+                        "classic",
+                        "rewarded_video"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "facebook": {
+                    "items": {
+                      "enum": [
+                        "feed",
+                        "story",
+                        "facebook_reels",
+                        "marketplace",
+                        "video_feeds",
+                        "right_hand_column",
+                        "search"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "instagram": {
+                    "items": {
+                      "enum": [
+                        "stream",
+                        "story",
+                        "reels",
+                        "explore",
+                        "explore_home",
+                        "profile_feed",
+                        "ig_search"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "messenger": {
+                    "items": {
+                      "enum": [
+                        "story",
+                        "messenger_home"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "mode": {
+                    "enum": [
+                      "automatic",
+                      "manual"
+                    ],
+                    "type": "string"
+                  },
+                  "threads": {
+                    "items": {
+                      "const": "threads_feed",
+                      "type": "string"
+                    },
+                    "maxItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object"
+              },
+              "start_time": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "targeting": {
+                "additionalProperties": false,
+                "properties": {
+                  "age_max": {
+                    "anyOf": [
+                      {
+                        "maximum": 65,
+                        "minimum": 18,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "age_min": {
+                    "anyOf": [
+                      {
+                        "maximum": 65,
+                        "minimum": 18,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "countries": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[A-Z]{2}$",
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "custom_audience_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_custom_audience_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "genders": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "enum": [
+                            1,
+                            2
+                          ],
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "interest_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "name",
+              "campaign_id",
+              "optimization_goal",
+              "targeting",
+              "placements"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_set"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_create_ad_set",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Create Ad Set"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a new paused Meta auction campaign. Confirm the user's objective and Special Ad Category selection, including an explicit empty list when appropriate. An optional daily budget is at campaign level. Share the Viks approval link before any creation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "campaign": {
+            "additionalProperties": false,
+            "properties": {
+              "budget": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "amount": {
+                        "pattern": "^[0-9]{1,12}(?:\\.[0-9]{1,2})?$",
+                        "type": "string"
+                      },
+                      "currency": {
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                      },
+                      "period": {
+                        "default": "daily",
+                        "enum": [
+                          "daily",
+                          "lifetime"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "objective": {
+                "enum": [
+                  "OUTCOME_TRAFFIC",
+                  "OUTCOME_SALES",
+                  "OUTCOME_LEADS",
+                  "OUTCOME_AWARENESS"
+                ],
+                "type": "string"
+              },
+              "special_ad_categories": {
+                "items": {
+                  "enum": [
+                    "HOUSING",
+                    "EMPLOYMENT",
+                    "CREDIT",
+                    "FINANCIAL_PRODUCTS_SERVICES",
+                    "ISSUES_ELECTIONS_POLITICS",
+                    "ONLINE_GAMBLING_AND_GAMING"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              "special_ad_category_countries": {
+                "items": {
+                  "pattern": "^[A-Z]{2}$",
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "objective",
+              "special_ad_categories"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "campaign"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_create_campaign",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Create Campaign"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview edits to copy or images of the same Meta ad. For carousel cards and asset-feed variants, use one-based positions from get_ad_creative. Approval covers creating replacement creative and attaching it to this ad at its current status.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "edits": {
+            "additionalProperties": false,
+            "properties": {
+              "carousel_cards": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "anyOf": [
+                        {
+                          "maxLength": 2048,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "headline": {
+                      "anyOf": [
+                        {
+                          "maxLength": 2048,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "image_hash": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[a-f0-9]{32}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "position": {
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "position"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "headline": {
+                "anyOf": [
+                  {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "image_hash": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-f0-9]{32}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "primary_text": {
+                "anyOf": [
+                  {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "variants": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_type": {
+                      "enum": [
+                        "primary_text",
+                        "headline",
+                        "description",
+                        "image"
+                      ],
+                      "type": "string"
+                    },
+                    "position": {
+                      "maximum": 50,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "value": {
+                      "maxLength": 2048,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "position",
+                    "asset_type",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 25,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id",
+          "edits"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_edit_ad_creative",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Edit Ad Creative"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first, preserve other settings, then show the exact changes and Viks approval link.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "age_max": {
+                    "anyOf": [
+                      {
+                        "maximum": 65,
+                        "minimum": 18,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "age_min": {
+                    "anyOf": [
+                      {
+                        "maximum": 65,
+                        "minimum": 18,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "countries": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[A-Z]{2}$",
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "custom_audience_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_custom_audience_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "genders": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "enum": [
+                            1,
+                            2
+                          ],
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "interest_ids": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[1-9][0-9]{0,24}$",
+                          "type": "string"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "disclosure": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "beneficiary": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "payer": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "payer",
+                  "beneficiary"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "placements": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "audience_network": {
+                    "items": {
+                      "enum": [
+                        "classic",
+                        "rewarded_video"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "facebook": {
+                    "items": {
+                      "enum": [
+                        "feed",
+                        "story",
+                        "facebook_reels",
+                        "marketplace",
+                        "video_feeds",
+                        "right_hand_column",
+                        "search"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "instagram": {
+                    "items": {
+                      "enum": [
+                        "stream",
+                        "story",
+                        "reels",
+                        "explore",
+                        "explore_home",
+                        "profile_feed",
+                        "ig_search"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "messenger": {
+                    "items": {
+                      "enum": [
+                        "story",
+                        "messenger_home"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "mode": {
+                    "enum": [
+                      "automatic",
+                      "manual"
+                    ],
+                    "type": "string"
+                  },
+                  "threads": {
+                    "items": {
+                      "const": "threads_feed",
+                      "type": "string"
+                    },
+                    "maxItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_set_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_edit_ad_set_targeting",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Edit Ad Set Targeting"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Validate dedicated Instagram Reels carousel image replacements and prepare a Viks approval link. Keep fallback card images and other placement rules. Applying the plan replaces the creative on the same ad.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "replacements": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "card": {
+                  "maximum": 10,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "image_hash": {
+                  "pattern": "^[a-f0-9]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "card",
+                "image_hash"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id",
+          "replacements"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_edit_reels_carousel",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Edit Reels Carousel"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Propose pausing exactly one Meta campaign, ad set or ad. Show the approval URL and affected object. Preview reads Meta and does not change it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "entity_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adset",
+              "ad"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "entity_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_pause",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Pause"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Read back Meta after an uncertain change and update the proposal's verification state. If Meta did not return the ID of a newly created object, provide its ID only after finding it in Ads Manager. Never submits a change to Meta.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "created_object_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_reconcile_plan",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Reconcile Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Find Meta targeting interests by name under the selected account. Use provider-returned numeric IDs and show any provider-supplied audience ranges as estimates.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 100,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_search_interests",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Search Interests"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Check original 9:16 ratios and send a Meta validate_only request for replacements on the existing Instagram Reels carousel. No changes are made. A passed check is creative spec validation, not a rendering or delivery test.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "replacements": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "card": {
+                  "maximum": 10,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "image_hash": {
+                  "pattern": "^[a-f0-9]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "card",
+                "image_hash"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id",
+          "replacements"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_validate_reels_carousel_images",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Validate Reels Carousel Images"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
         },
         "ui": {
           "visibility": [
@@ -3557,6 +5719,72 @@
       "_meta": {
         "fastmcp": {
           "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read confirmed results of the user's Drive transfer, including image hashes and video IDs with their latest processing state. Only use a ready video ID linked to this plan to preview a new paused video ad. Does not upload or retry.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_images_drive_upload_status",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Images Drive Upload Status"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Meta ad accounts available to the signed-in Viks member. Use the exact returned ID when preparing a Meta image upload. Follow next_cursor for more accounts. An active personal connection can be set up from https://app.viksannonsverktyg.se/mitt-konto.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "name": "meta_images_list_accounts",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Images List Accounts"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
         },
         "ui": {
           "resourceUri": "ui://viks/meta-images.html"
@@ -3586,6 +5814,61 @@
         "type": "object"
       },
       "title": "Meta Images Prepare Upload"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview transferring selected private JPG, PNG or MP4 files from one linked Drive folder to the exact Meta account. Use file IDs and folder path from Viks Drive tools. Share the owner-only approval link. The user approves and starts the transfer there. Does not create ads.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "file_ids": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_-]{1,200}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "root_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,200}$",
+            "type": "string"
+          },
+          "subfolder_ids": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_-]{1,200}$",
+              "type": "string"
+            },
+            "maxItems": 24,
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "root_id",
+          "subfolder_ids",
+          "file_ids"
+        ],
+        "type": "object"
+      },
+      "name": "meta_images_preview_drive_upload",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Images Preview Drive Upload"
     },
     {
       "_meta": {
@@ -3845,6 +6128,18 @@
             ],
             "default": null
           },
+          "meta_account_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "product": {
             "default": "all",
             "enum": [
@@ -3855,7 +6150,8 @@
               "ga4",
               "drive",
               "merchant",
-              "gsc"
+              "gsc",
+              "meta"
             ],
             "type": "string"
           }
@@ -3868,6 +6164,28 @@
         "type": "object"
       },
       "title": "Status Check Connections"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read the deployment version and see which Viks tools the server currently exposes for Search keywords, Meta Reels, paused creation, Drive media, delivery and activation. Use check_connections separately to check access to an exact account. This makes no changes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "status_tool_catalog",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Status Tool Catalog"
     },
     {
       "_meta": {
@@ -3996,6 +6314,104 @@
         "type": "object"
       },
       "title": "Writes Preview Activation"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Validate adding positive keywords to one existing standard Search ad group. Use exact campaign and ad group IDs, bare text, explicit match type and ENABLED or PAUSED. Terms already present with the same match type are retained. New keywords use the group's existing ads and bidding settings. Share the Viks approval link before applying.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "type": "string"
+          },
+          "edit": {
+            "additionalProperties": false,
+            "properties": {
+              "ad_group_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "campaign_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "keywords": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "match_type": {
+                      "enum": [
+                        "EXACT",
+                        "PHRASE",
+                        "BROAD"
+                      ],
+                      "type": "string"
+                    },
+                    "text": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "match_type"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              "status": {
+                "enum": [
+                  "ENABLED",
+                  "PAUSED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "ad_group_id",
+              "keywords",
+              "status"
+            ],
+            "type": "object"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_add_keywords",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Add Keywords"
     },
     {
       "_meta": {
@@ -4395,7 +6811,7 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Validate a complete PAUSED standard Performance Max campaign for purchases, registrations or leads. For a radius, set radius_targets with label, confirmed latitude/longitude and one exact radius_km (minimum 1). Ask for a map pin if the center is ambiguous. Leave geo_target_ids empty for radius-only targeting; other included areas expand reach. Select client-owned conversion actions and existing Ads asset IDs for images, logo and any YouTube videos. Discover them with search_search on asset. Supply approved text, URL, dates, targeting and one budget (1 currency unit = 1,000,000 micros). Explicitly choose whether to accept possible Google-generated video; ask the owner if no video assets are available. Disables URL expansion, text customization and specified image/video enhancements. No Merchant Center feed. After independent browser approval, execute_approved_plan creates paused and verifies the campaign. For an uncertain write with saved IDs, use reconcile_pmax_plan.",
+      "description": "Validate a complete PAUSED standard Performance Max campaign for purchases, registrations or leads. For a Merchant Center feed use writes_preview_create_retail_pmax_campaign. For a radius, set radius_targets with a label, confirmed latitude/longitude and one exact radius_km (minimum 1). Leave geo_target_ids empty for radius-only targeting. Select client-owned conversion actions and existing Ads asset IDs for images, logo and any YouTube videos. Supply approved text, URL, dates, targeting and one budget (1 currency unit = 1,000,000 micros). Ask the owner if no video assets exist before selecting possible Google-generated video. After independent browser approval, execute_approved_plan creates paused and verifies the campaign. For an uncertain write with saved IDs, use reconcile_pmax_plan.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4532,6 +6948,79 @@
                 "minItems": 1,
                 "type": "array"
               },
+              "merchant_feed": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "custom_label": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "index": {
+                                "enum": [
+                                  0,
+                                  1,
+                                  2,
+                                  3,
+                                  4
+                                ],
+                                "type": "integer"
+                              },
+                              "value": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "index",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "feed_label": {
+                        "pattern": "^[A-Z0-9_-]{1,20}$",
+                        "type": "string"
+                      },
+                      "merchant_id": {
+                        "pattern": "^[1-9][0-9]{0,18}$",
+                        "type": "string"
+                      },
+                      "product_selection": {
+                        "enum": [
+                          "all_feed_products",
+                          "custom_label"
+                        ],
+                        "type": "string"
+                      },
+                      "target_country": {
+                        "description": "Market for this inventory and the included campaign locations. The feed label is a separate setting.",
+                        "pattern": "^[A-Z]{2}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "merchant_id",
+                      "feed_label",
+                      "target_country",
+                      "product_selection"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "name": {
                 "maxLength": 100,
                 "minLength": 1,
@@ -4667,6 +7156,356 @@
         "type": "object"
       },
       "title": "Writes Preview Create Pmax Campaign"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a paused Performance Max Shopping campaign using a linked Merchant Center product feed. Provide merchant_feed with the exact merchant_id, feed_label, target_country and a confirmed product_selection: all_feed_products, or custom_label with an existing Merchant label index and value. Check Merchant sources and country-specific Shopping approval first. Confirm which products to include if multiple sources share the feed label. Set real geo target IDs in the selected country, approved local-language assets, a client-owned purchase conversion, budget and dates. Uses Google validate_only, then returns an independent browser approval link. Execute only after the owner approves. Creation, including the product group, is paused; activation requires separate approval. Use writes_reconcile_pmax_plan for uncertain writes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign": {
+            "additionalProperties": false,
+            "properties": {
+              "allow_auto_video": {
+                "type": "boolean"
+              },
+              "asset_group_name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "bidding": {
+                "enum": [
+                  "MAXIMIZE_CONVERSIONS",
+                  "MAXIMIZE_CONVERSION_VALUE"
+                ],
+                "type": "string"
+              },
+              "business_name": {
+                "maxLength": 25,
+                "minLength": 1,
+                "type": "string"
+              },
+              "conversion_action_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              "daily_budget_micros": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "descriptions": {
+                "items": {
+                  "maxLength": 90,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 2,
+                "type": "array"
+              },
+              "end_date": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              "excluded_geo_target_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              "final_url": {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              "final_url_suffix": {
+                "anyOf": [
+                  {
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "geo_target_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              "headlines": {
+                "items": {
+                  "maxLength": 30,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "minItems": 3,
+                "type": "array"
+              },
+              "landscape_image_asset_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              "language_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              "logo_asset_id": {
+                "pattern": "^[0-9]{1,20}$",
+                "type": "string"
+              },
+              "long_headlines": {
+                "items": {
+                  "maxLength": 90,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              "merchant_feed": {
+                "additionalProperties": false,
+                "properties": {
+                  "custom_label": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "enum": [
+                              0,
+                              1,
+                              2,
+                              3,
+                              4
+                            ],
+                            "type": "integer"
+                          },
+                          "value": {
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "feed_label": {
+                    "pattern": "^[A-Z0-9_-]{1,20}$",
+                    "type": "string"
+                  },
+                  "merchant_id": {
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "type": "string"
+                  },
+                  "product_selection": {
+                    "enum": [
+                      "all_feed_products",
+                      "custom_label"
+                    ],
+                    "type": "string"
+                  },
+                  "target_country": {
+                    "description": "Market for this inventory and the included campaign locations. The feed label is a separate setting.",
+                    "pattern": "^[A-Z]{2}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "merchant_id",
+                  "feed_label",
+                  "target_country",
+                  "product_selection"
+                ],
+                "type": "object"
+              },
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "radius_targets": {
+                "description": "Included in addition to named areas. For radius-only targeting leave geo_target_ids empty.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "description": "Place or venue name shown in the approval.",
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "latitude": {
+                      "description": "Confirmed WGS84 latitude in decimal degrees.",
+                      "maximum": 90,
+                      "minimum": -90,
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "description": "Confirmed WGS84 longitude in decimal degrees.",
+                      "maximum": 180,
+                      "minimum": -180,
+                      "type": "number"
+                    },
+                    "radius_km": {
+                      "description": "One exact inclusive radius in kilometers.",
+                      "minimum": 1,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "latitude",
+                    "longitude",
+                    "radius_km"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              "square_image_asset_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              "start_date": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              "total_budget_micros": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "video_asset_ids": {
+                "items": {
+                  "pattern": "^[0-9]{1,20}$",
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "bidding",
+              "start_date",
+              "end_date",
+              "language_ids",
+              "conversion_action_ids",
+              "asset_group_name",
+              "final_url",
+              "business_name",
+              "logo_asset_id",
+              "landscape_image_asset_ids",
+              "square_image_asset_ids",
+              "allow_auto_video",
+              "headlines",
+              "long_headlines",
+              "descriptions",
+              "merchant_feed"
+            ],
+            "type": "object"
+          },
+          "customer_id": {
+            "type": "string"
+          },
+          "eu_political_advertising": {
+            "enum": [
+              "contains",
+              "does_not_contain"
+            ],
+            "type": "string"
+          },
+          "login_customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "customer_id",
+          "campaign",
+          "eu_political_advertising"
+        ],
+        "type": "object"
+      },
+      "name": "writes_preview_create_retail_pmax_campaign",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Writes Preview Create Retail Pmax Campaign"
     },
     {
       "_meta": {

@@ -11,12 +11,14 @@ from pydantic import Field
 from ads_mcp import meta_images as uploads
 from ads_mcp.membership import verified_user
 from ads_mcp.meta_image_card import UPLOAD_URI
+from ads_mcp.tools.drive import Id as DriveId, Path as DrivePath
 from ads_mcp.write_policy import WriteBlocked, principal
 
 meta_images_mcp = FastMCP("meta_images")
 AccountId = Annotated[str, Field(pattern=f"^{uploads.ACCOUNT_ID}$")]
 PlanId = Annotated[str, Field(pattern=f"^{uploads.PLAN_ID}$")]
 Cursor = Annotated[str, Field(min_length=1, max_length=4096)]
+DriveFiles = Annotated[list[DriveId], Field(min_length=1, max_length=10)]
 
 
 @meta_images_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -68,3 +70,40 @@ def upload_status(plan_id: PlanId) -> dict:
         return uploads.status(principal(), plan_id)
     except WriteBlocked as exc:
         raise ToolError(str(exc)) from None
+
+
+@meta_images_mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+)
+def preview_drive_upload(
+    account_id: AccountId,
+    root_id: DriveId,
+    subfolder_ids: DrivePath,
+    file_ids: DriveFiles,
+) -> dict:
+    """Preview transferring selected private JPG, PNG or MP4 files from one linked Drive folder to the exact Meta account. Use file IDs and folder path from Viks Drive tools. Share the owner-only approval link. The user approves and starts the transfer there. Does not create ads."""
+    from ads_mcp import meta_drive
+
+    try:
+        return meta_drive.preview(
+            principal(), account_id, root_id, subfolder_ids, file_ids
+        )
+    except WriteBlocked as exc:
+        raise ToolError(str(exc)) from None
+    except Exception:
+        raise ToolError(
+            "Viks kunde inte förhandsgranska överföringen."
+        ) from None
+
+
+@meta_images_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def drive_upload_status(plan_id: PlanId) -> dict:
+    """Read confirmed results of the user's Drive transfer, including image hashes and video IDs with their latest processing state. Only use a ready video ID linked to this plan to preview a new paused video ad. Does not upload or retry."""
+    from ads_mcp import meta_drive
+
+    try:
+        return meta_drive.status(principal(), plan_id)
+    except WriteBlocked as exc:
+        raise ToolError(str(exc)) from None
+    except Exception:
+        raise ToolError("Viks kunde inte läsa överföringens status.") from None

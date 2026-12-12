@@ -15,6 +15,27 @@ delvis lyckad uppladdning kan de bekräftade bilderna användas direkt. Kontroll
 bildbiblioteket om utfallet för någon bild är oklart före ett nytt försök. Samma
 godkännande kan användas en gång. Verktygen skapar inga annonser.
 
+## Överför privat Drive-material direkt
+
+1. Anslut även Drive och länka kundens mapp i Viks. Lista filerna med
+   `drive_list_material` och välj det exakta Meta-annonskontot med
+   `meta_images_list_accounts`.
+2. Kör `meta_images_preview_drive_upload` med mappsökvägen och valda fil-ID:n.
+   Granska filnamn, versioner och annonskonto på länken i Viks. Godkännandet
+   startar överföringen. Filernas delningsinställningar behöver inte ändras.
+3. Läs `meta_images_drive_upload_status` i Claude. Använd bekräftade
+   `image_hash` från målkontot. För MP4 kan en accepterad uppladdning
+   bearbetas hos Meta. Vänta tills videoresultatet visar `processing: ready`.
+4. Förhandsgranska en pausad videoannons med `meta_ads_preview_create_ad`.
+   Ange `video_id`, överföringens `upload_plan_id` och en verifierad
+   `thumbnail_image_hash` från samma annonskonto under `website_creative.video`.
+   Videoannonsen har ett eget godkännande.
+
+Stödet omfattar upp till tio JPG/PNG per förslag, högst 5 MiB per fil och
+20 MiB totalt, eller en MP4 på högst 64 MiB i ett eget förslag. Viks kontrollerar
+att Drive-version, innehåll och målkonto matchar godkännandet. Kontrollera
+resultatet i Meta vid ett osäkert utfall innan ett nytt förslag skapas.
+
 ## Facebook Login for Business
 
 1. Äg utvecklarappen i Viks business portfolio. Välj användningsfallet för

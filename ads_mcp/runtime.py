@@ -1,0 +1,54 @@
+"""Viks deployment and MCP tool availability diagnostics."""
+
+import os
+
+from starlette.responses import JSONResponse
+
+RELEASE = "2026.12.12.1"
+
+WORKFLOWS = {
+    "google_search_keywords": ("writes_preview_add_keywords",),
+    "meta_reels_carousel": (
+        "meta_ads_inspect_reels_carousel",
+        "meta_ads_validate_reels_carousel_images",
+    ),
+    "meta_paused_creation": (
+        "meta_ads_preview_create_campaign",
+        "meta_ads_preview_create_ad_set",
+        "meta_ads_preview_create_ad",
+    ),
+    "meta_drive_media": (
+        "meta_images_preview_drive_upload",
+        "meta_images_drive_upload_status",
+    ),
+    "meta_delivery": (
+        "meta_ads_diagnose_delivery",
+        "meta_ads_search_interests",
+        "meta_ads_estimate_reach",
+    ),
+    "meta_activation": ("meta_ads_preview_activation",),
+}
+
+
+async def version_page(_request):
+    return JSONResponse(
+        {"release": RELEASE}, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def tool_catalog(server):
+    names = {tool.name for tool in await server.list_tools()}
+    return {
+        "release": RELEASE,
+        "revision": os.getenv("K_REVISION") or None,
+        "tool_count": len(names),
+        "workflows": {
+            key: {
+                "available": [name for name in expected if name in names],
+                "missing": [name for name in expected if name not in names],
+            }
+            for key, expected in WORKFLOWS.items()
+        },
+        "account_access_checked": False,
+        "connection_check_tool": "status_check_connections",
+    }

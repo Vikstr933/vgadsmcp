@@ -6,7 +6,6 @@ from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_access_token
 from google.ads.googleads.errors import GoogleAdsException
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import AuthorizedSession
@@ -14,10 +13,17 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import google_grant, google_media, gtm_drafts, merchant, meta_images
+from ads_mcp import (
+    google_grant,
+    google_media,
+    gtm_drafts,
+    merchant,
+    meta_images,
+    meta_reporting,
+    runtime,
+)
 from ads_mcp.linkedin_auth import connection_store
 from ads_mcp.linkedin_client import LinkedInAPI
-from ads_mcp.membership import verified_user
 from ads_mcp.utils import get_googleads_service, google_ads_error_codes
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, principal
 
@@ -191,16 +197,48 @@ def merchant_check(owner, account_id):
     }
 
 
-def meta_check(claims, account_id):
+def meta_check(owner, account_id):
     def read():
-        conn = meta_images.connection(verified_user(claims), account_id)
         if account_id is not None:
-            account = meta_images.target(conn)
-            return {"result": "reachable", "target": account["id"], "name": account["name"]}
+            account = meta_reporting.account(
+                meta_reporting.personal(owner, account_id)
+            )
+            return {
+                "result": "reachable",
+                "target": account["id"],
+                "name": account["name"],
+            }
+        conn = meta_images.personal_connection(owner)
+        if conn is None:
+            raise WriteBlocked(
+                "Anslut ditt eget Meta-konto under Min översikt i Viks."
+            )
         accounts = meta_images.accounts(conn)
-        return {"result": "reachable", "has_accounts": bool(accounts["accounts"])}
+        return {
+            "result": "reachable",
+            "has_accounts": bool(accounts["accounts"]),
+        }
 
-    return {"read": safe_check(read)}
+    def write_setup():
+        from ads_mcp.meta_workflow import policy
+
+        policy()
+        if account_id is None:
+            return {"result": "target_required"}
+        account = meta_reporting.account(
+            meta_reporting.personal(owner, account_id), require_write=True
+        )
+        return {"result": "account_role_visible", "target": account["id"]}
+
+    return {"read": safe_check(read), "write_setup": safe_check(write_setup)}
+
+
+@status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+async def tool_catalog() -> dict:
+    """Read the deployment version and see which Viks tools the server currently exposes for Search keywords, Meta Reels, paused creation, Drive media, delivery and activation. Use check_connections separately to check access to an exact account. This makes no changes."""
+    from ads_mcp.coordinator import mcp
+
+    return await runtime.tool_catalog(mcp)
 
 
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -241,7 +279,6 @@ async def check_connections(
         raise ToolError(
             "Ange även annonskontots ID för kontroll via ett Google Ads-förvaltarkonto."
         )
-    token = get_access_token() if product in ("all", "meta") else None
     checks = {
         "google_ads": (google_check, google_customer_id, google_manager_id),
         "ga4": (google_product_check, owner, google_grant.GA4_READ),
@@ -250,7 +287,7 @@ async def check_connections(
         "drive": (google_product_check, owner, google_grant.DRIVE_READ),
         "gtm": (gtm_check, owner, gtm_account_id, gtm_container_id),
         "linkedin": (linkedin_check, owner, linkedin_account_id),
-        "meta": (meta_check, (token.claims or {}) if token else {}, meta_account_id),
+        "meta": (meta_check, owner, meta_account_id),
     }
     selected = (
         {key: check for key, check in checks.items() if key != "drive"}

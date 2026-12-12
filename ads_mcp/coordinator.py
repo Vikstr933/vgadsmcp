@@ -44,10 +44,14 @@ DRIVE_INSTRUCTIONS = (
 )
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
+    " When a feature is missing in Claude, start with status_tool_catalog to compare the live deployment and available tools, then use status_check_connections for the exact account when needed. A readable account or visible role is not a successful write test. "
     " For Meta reporting, use meta_images_list_accounts to select the exact account, then meta_ads_list_campaigns, meta_ads_list_ad_sets, meta_ads_list_ads or meta_ads_insights. "
+    "For media in a customer folder linked to Viks, use the Viks Drive tools and meta_images_preview_drive_upload. Share the owner-only approval link and read meta_images_drive_upload_status after approval. Use the approved account's image hashes and only ready video IDs with their upload plan IDs. "
+    "Use meta_ads_diagnose_delivery for blocked or absent Meta delivery, meta_ads_search_interests for targeting IDs and meta_ads_estimate_reach for eligible estimates. Label unavailable or unknown signals. "
     "For Meta budget changes or pauses, show the exact before/after values and Viks approval link from meta_ads_preview_budget or meta_ads_preview_pause. Execute only after the owner approves in Viks. "
     "For Meta campaign creation, preview and approve the paused campaign, then the paused ad set using its verified campaign ID, then the paused ad using its verified ad set ID. "
     "Use meta_ads_list_assets for account assets, and read the current ad creative or ad set targeting before using its preview edit tool. Show the Viks approval link for each change. "
+    "Meta activation is a separate preview and owner approval. Show the budget and affected ads from meta_ads_preview_activation, then distinguish verified configured status from any delivery observed. "
     "For dedicated Instagram Reels carousels use meta_ads_inspect_reels_carousel and meta_ads_validate_reels_carousel_images before an approved replacement. "
     "Use meta_ads_reconcile_plan after an uncertain result and never replay an uncertain write. "
     " For changes to existing Google Ads Search campaigns, consult writes_policy_status for the preview tool names. "

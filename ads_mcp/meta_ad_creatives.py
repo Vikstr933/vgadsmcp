@@ -51,7 +51,14 @@ def read(conn, creative_id):
         object_id=creative_id,
         params={
             "fields": ",".join(
-                ("id", "account_id", "name", "object_story_id", *WRITABLE, *COMPLEX)
+                (
+                    "id",
+                    "account_id",
+                    "name",
+                    "object_story_id",
+                    *WRITABLE,
+                    *COMPLEX,
+                )
             )
         },
     )
@@ -59,14 +66,18 @@ def read(conn, creative_id):
         str(raw.get("account_id")) != conn.account_id
         or str(raw.get("id")) != creative_id
     ):
-        raise WriteBlocked("Kreativmaterialet tillhör inte det valda annonskontot.")
+        raise WriteBlocked(
+            "Kreativmaterialet tillhör inte det valda annonskontot."
+        )
     return raw
 
 
 def creative_id(row):
     value = str((row.get("creative") or {}).get("id") or "")
     if not re.fullmatch(meta_images.ACCOUNT_ID, value):
-        raise WriteBlocked("Meta visade inget giltigt kreativmaterial på annonsen.")
+        raise WriteBlocked(
+            "Meta visade inget giltigt kreativmaterial på annonsen."
+        )
     return value
 
 
@@ -74,7 +85,10 @@ def build(spec, name):
     link = {
         "link": spec.url,
         "message": spec.primary_text,
-        "call_to_action": {"type": spec.call_to_action, "value": {"link": spec.url}},
+        "call_to_action": {
+            "type": spec.call_to_action,
+            "value": {"link": spec.url},
+        },
     }
     if spec.headline:
         link["name"] = spec.headline
@@ -88,11 +102,32 @@ def build(spec, name):
                 "image_hash": card.image_hash,
                 "link": card.url,
                 "name": card.headline,
-                **({"description": card.description} if card.description else {}),
+                **(
+                    {"description": card.description}
+                    if card.description
+                    else {}
+                ),
             }
             for card in spec.carousel_cards
         ]
-    story = {"page_id": spec.page_id, "link_data": link}
+    if spec.video:
+        story = {
+            "page_id": spec.page_id,
+            "video_data": {
+                "video_id": spec.video.video_id,
+                "image_hash": spec.video.thumbnail_image_hash,
+                "message": spec.primary_text,
+                "call_to_action": link["call_to_action"],
+                **({"title": spec.headline} if spec.headline else {}),
+                **(
+                    {"link_description": spec.description}
+                    if spec.description
+                    else {}
+                ),
+            },
+        }
+    else:
+        story = {"page_id": spec.page_id, "link_data": link}
     if spec.instagram_user_id:
         story["instagram_user_id"] = spec.instagram_user_id
     result = {
@@ -136,7 +171,11 @@ def placement_feed(spec):
         ],
         "bodies": [{"text": spec.primary_text}],
         **({"titles": [{"text": spec.headline}]} if spec.headline else {}),
-        **({"descriptions": [{"text": spec.description}]} if spec.description else {}),
+        **(
+            {"descriptions": [{"text": spec.description}]}
+            if spec.description
+            else {}
+        ),
         "link_urls": [{"website_url": spec.url}],
         "call_to_action_types": [spec.call_to_action],
         "asset_customization_rules": rules,
@@ -167,7 +206,9 @@ def change_assets(creative, edits):
         raise WriteBlocked(
             "Annonsen behöver ett redigerbart länkinlägg eller en videospecifikation."
         )
-    basic = edits.model_dump(exclude={"carousel_cards", "variants"}, exclude_none=True)
+    basic = edits.model_dump(
+        exclude={"carousel_cards", "variants"}, exclude_none=True
+    )
     feed = after.get("asset_feed_spec")
     if feed:
         if basic or edits.carousel_cards or not edits.variants:
@@ -193,13 +234,17 @@ def change_assets(creative, edits):
                 raise WriteBlocked(
                     "Tillgångens position saknas eller har angetts flera gånger."
                 )
-            if field == "hash" and not re.fullmatch(meta_images.HASH, edit.value):
+            if field == "hash" and not re.fullmatch(
+                meta_images.HASH, edit.value
+            ):
                 raise WriteBlocked("Ange en Meta-bildhash för bildvarianten.")
             items[edit.position - 1][field] = edit.value
             changed.add(key)
     else:
         if edits.variants:
-            raise WriteBlocked("Annonsen använder inget tillgångsflöde med varianter.")
+            raise WriteBlocked(
+                "Annonsen använder inget tillgångsflöde med varianter."
+            )
         if story.get("link_data"):
             link = story["link_data"]
             cards = link.get("child_attachments") or []
@@ -213,8 +258,12 @@ def change_assets(creative, edits):
                     raise WriteBlocked(
                         "Karusellkortet saknas eller har angetts flera gånger."
                     )
-                values = card.model_dump(exclude={"position"}, exclude_none=True)
-                if "image_hash" in values and cards[card.position - 1].get("video_id"):
+                values = card.model_dump(
+                    exclude={"position"}, exclude_none=True
+                )
+                if "image_hash" in values and cards[card.position - 1].get(
+                    "video_id"
+                ):
                     raise WriteBlocked(
                         "Kortet är ett videokort. Välj ett bildkort för bildbytet."
                     )
@@ -228,7 +277,9 @@ def change_assets(creative, edits):
                 "headline": "title",
                 "description": "link_description",
             }
-            video.update({video_fields[key]: value for key, value in basic.items()})
+            video.update(
+                {video_fields[key]: value for key, value in basic.items()}
+            )
             if "image_hash" in basic:
                 video.pop("image_url", None)
         else:
@@ -236,7 +287,9 @@ def change_assets(creative, edits):
                 "Viks kunde inte identifiera annonsens text- och bildfält."
             )
     if before == after:
-        raise WriteBlocked("Förslaget innehåller ingen förändring av annonsmaterialet.")
+        raise WriteBlocked(
+            "Förslaget innehåller ingen förändring av annonsmaterialet."
+        )
     return before, after
 
 
@@ -282,7 +335,9 @@ def images(conn, hashes, *, include_url=False, required=None, original=False):
         },
     )
     rows = result.get("data")
-    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) for row in rows
+    ):
         raise WriteBlocked("Meta returnerade ingen giltig bildlista.")
     found = {
         row["hash"]: row
@@ -293,10 +348,15 @@ def images(conn, hashes, *, include_url=False, required=None, original=False):
         raise WriteBlocked(
             "Meta bekräftade inte att alla bilder finns i det valda kontots bildbibliotek."
         )
-    fields = ("hash", "name", "width", "height") + (("url",) if include_url else ())
+    fields = ("hash", "name", "width", "height") + (
+        ("url",) if include_url else ()
+    )
     if original:
         fields += ("original_width", "original_height")
-    return [{key: row.get(key) for key in fields} for _, row in sorted(found.items())]
+    return [
+        {key: row.get(key) for key in fields}
+        for _, row in sorted(found.items())
+    ]
 
 
 def require_ratios(conn, ratios):
@@ -311,7 +371,9 @@ def require_ratios(conn, ratios):
             or height <= 0
             or width * y != height * x
         ):
-            raise WriteBlocked(f"Bild {row['hash']} behöver originalformat {x}:{y}.")
+            raise WriteBlocked(
+                f"Bild {row['hash']} behöver originalformat {x}:{y}."
+            )
         result[row["hash"]] = {"width": width, "height": height}
     return result
 
@@ -358,6 +420,8 @@ def contains(actual, expected):
         return (
             isinstance(actual, list)
             and len(actual) == len(expected)
-            and all(contains(left, right) for left, right in zip(actual, expected))
+            and all(
+                contains(left, right) for left, right in zip(actual, expected)
+            )
         )
     return actual == expected

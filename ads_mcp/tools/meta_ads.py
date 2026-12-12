@@ -21,12 +21,16 @@ from ads_mcp.write_policy import WriteBlocked, principal
 meta_ads_mcp = FastMCP("meta_ads")
 READ = ToolAnnotations(readOnlyHint=True)
 PREVIEW = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
-WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True)
+WRITE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, idempotentHint=True
+)
 MetaId = Annotated[str, Field(pattern=f"^{meta_images.ACCOUNT_ID}$")]
 PlanId = Annotated[str, Field(pattern=f"^{meta_images.PLAN_ID}$")]
 Limit = Annotated[int, Field(ge=1, le=50)]
 Cursor = Annotated[str, Field(min_length=1, max_length=4096)]
-ReelsImages = Annotated[list[meta_reels.ReelsImage], Field(min_length=1, max_length=10)]
+ReelsImages = Annotated[
+    list[meta_reels.ReelsImage], Field(min_length=1, max_length=10)
+]
 
 
 def call(operation, *args, **kwargs):
@@ -75,7 +79,9 @@ def list_ads(
 ) -> dict:
     """List Meta ads with campaign and ad set IDs and their configured and effective statuses. Optionally select one campaign or one ad set."""
     if campaign_id and ad_set_id:
-        raise ToolError("Ange högst ett kampanj-ID eller annonsuppsättnings-ID.")
+        raise ToolError(
+            "Ange högst ett kampanj-ID eller annonsuppsättnings-ID."
+        )
     return call(
         reporting.list_entities,
         account_id,
@@ -99,7 +105,14 @@ def insights(
 ) -> dict:
     """Read Meta Ads performance by account, campaign, ad set or ad for inclusive YYYY-MM-DD dates. Optionally specify one entity at the chosen level. Metrics include spend, reach, clicks, actions, action values and purchase ROAS. Preserve Meta's action types and attribution, and follow next_cursor."""
     return call(
-        reporting.insights, account_id, level, since, until, entity_id, limit, cursor
+        reporting.insights,
+        account_id,
+        level,
+        since,
+        until,
+        entity_id,
+        limit,
+        cursor,
     )
 
 
@@ -132,6 +145,48 @@ def preview_pause(
     return call(workflow.preview, account_id, level, entity_id, "status")
 
 
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_activation(
+    account_id: MetaId, level: reporting.Level, entity_id: MetaId
+) -> dict:
+    """Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery."""
+    return call(workflow.preview_activation, account_id, level, entity_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def diagnose_delivery(
+    account_id: MetaId,
+    level: reporting.Level,
+    entity_id: MetaId,
+    since: date | None = None,
+    until: date | None = None,
+) -> dict:
+    """Explain Meta delivery signals for one scoped campaign, ad set or ad and its parents. Optionally provide both dates to read observed impressions. Show provider-reported blockers separately from unknown reasons for zero delivery."""
+    from ads_mcp.meta_diagnostics import diagnose_delivery as diagnose
+
+    return call(diagnose, account_id, level, entity_id, since, until)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def search_interests(
+    account_id: MetaId,
+    query: Annotated[str, Field(min_length=2, max_length=100)],
+    limit: Limit = 20,
+) -> dict:
+    """Find Meta targeting interests by name under the selected account. Use provider-returned numeric IDs and show any provider-supplied audience ranges as estimates."""
+    from ads_mcp.meta_diagnostics import search_interests as search
+
+    return call(search, account_id, query, limit)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def estimate_reach(account_id: MetaId, ad_set_id: MetaId) -> dict:
+    """Request a provider estimate for the exact targeting on an existing Meta ad set. This reads the account and does not change targeting."""
+    from ads_mcp.meta_diagnostics import estimate_reach as estimate
+
+    return call(estimate, account_id, ad_set_id)
+
+
 @meta_ads_mcp.tool(annotations=READ)
 def list_assets(
     account_id: MetaId,
@@ -156,7 +211,9 @@ def get_ad_set_targeting(account_id: MetaId, ad_set_id: MetaId) -> dict:
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
-def preview_create_campaign(account_id: MetaId, campaign: specs.Campaign) -> dict:
+def preview_create_campaign(
+    account_id: MetaId, campaign: specs.Campaign
+) -> dict:
     """Preview a new paused Meta auction campaign. Confirm the user's objective and Special Ad Category selection, including an explicit empty list when appropriate. An optional daily budget is at campaign level. Share the Viks approval link before any creation."""
     return call(editor.preview_create, account_id, "campaign", campaign)
 
@@ -169,7 +226,7 @@ def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
-    """Preview a new paused Meta ad in an existing ad set. For a website single-image ad with 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. A carousel or account-owned creative ID is also supported. Use confirmed image hashes and share the Viks approval link."""
+    """Preview a new paused Meta ad in an existing ad set. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link."""
     return call(editor.preview_create, account_id, "ad", ad)
 
 
@@ -235,6 +292,8 @@ def plan_status(plan_id: PlanId) -> dict:
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
-def reconcile_plan(plan_id: PlanId, created_object_id: MetaId | None = None) -> dict:
+def reconcile_plan(
+    plan_id: PlanId, created_object_id: MetaId | None = None
+) -> dict:
     """Read back Meta after an uncertain change and update the proposal's verification state. If Meta did not return the ID of a newly created object, provide its ID only after finding it in Ads Manager. Never submits a change to Meta."""
     return call(workflow.reconcile, plan_id, created_object_id)

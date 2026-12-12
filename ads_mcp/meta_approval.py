@@ -20,7 +20,11 @@ from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
 from ads_mcp.write_policy import WriteBlocked
 from ads_mcp.write_store import check_plan
 
-LEVEL_LABEL = {"campaign": "Kampanj", "adset": "Annonsuppsättning", "ad": "Annons"}
+LEVEL_LABEL = {
+    "campaign": "Kampanj",
+    "adset": "Annonsuppsättning",
+    "ad": "Annons",
+}
 FIELD_LABEL = {
     "daily_budget": "Dagsbudget",
     "lifetime_budget": "Livstidsbudget",
@@ -45,6 +49,8 @@ LABELS = {
     "link_description": "Beskrivning",
     "child_attachments": "Karusellkort",
     "image_hash": "Bildhash",
+    "video_id": "Video-ID",
+    "video_data": "Video",
     "hash": "Bildhash",
     "geo_locations": "Geografisk målgrupp",
     "countries": "Länder",
@@ -76,6 +82,63 @@ def display(value):
         return "—"
     value = str(value)
     return escape({"ACTIVE": "Aktiv", "PAUSED": "Pausad"}.get(value, value))
+
+
+def render_activation(activation):
+    rows = []
+    for level, items in (
+        ("adset", activation["ad_sets"]),
+        ("ad", activation["ads"]),
+    ):
+        for item in items:
+            eligible = (
+                "Ja, om Meta godkänner leverans"
+                if item["would_enable_delivery"]
+                else "Nej"
+            )
+            rows.append(
+                f"<tr><th scope='row'>{LEVEL_LABEL[level]}: {escape(item['name'])} · {escape(item['id'])}</th>"
+                f"<td>{display(item['configured_status'])}</td>"
+                f"<td>{display(item['effective_status'])}</td><td>{eligible}</td></tr>"
+            )
+    budget_rows = "".join(
+        f"<li>{LEVEL_LABEL[item['level']]}: {escape(item['name'])} · {escape(item['id'])} "
+        f"· {FIELD_LABEL[item['period']]} {display(item)}"
+        + (
+            " · Delas av kampanjens annonsuppsättningar"
+            if item["shared"]
+            else ""
+        )
+        + "</li>"
+        for item in activation["budgets"]
+    )
+    ancestors = "".join(
+        f"<li>{LEVEL_LABEL[item['level']]}: {escape(item['name'])} · {escape(item['id'])} "
+        f"· {display(item['configured_status'])}</li>"
+        for item in activation["ancestors"]
+    )
+    return (
+        "<h3>Budget</h3>"
+        + (
+            f"<ul>{budget_rows}</ul>"
+            if budget_rows
+            else "<p>Meta visade ingen budget för de här objekten.</p>"
+        )
+        + (
+            f"<h3>Överordnade objekt</h3><ul>{ancestors}</ul>"
+            if ancestors
+            else ""
+        )
+        + "<h3>Berörda objekt</h3>"
+        + (
+            "<table><thead><tr><th>Objekt</th><th>Konfigurerad status nu</th>"
+            "<th>Metas leveransstatus nu</th><th>Kan börja leverera</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
+            if rows
+            else "<p>Inga underliggande annonser hittades.</p>"
+        )
+        + f"<p>{escape(activation['note'])}</p>"
+    )
 
 
 def differences(before, after, path=()):
@@ -110,7 +173,10 @@ def render_operation(review, plan_id):
         else ""
     )
     details = (
-        ((LABELS.get(key, key), None, value) for key, value in review["after"].items())
+        (
+            (LABELS.get(key, key), None, value)
+            for key, value in review["after"].items()
+        )
         if op == "create"
         else differences(review["before"], review["after"])
     )
@@ -145,6 +211,12 @@ def render_operation(review, plan_id):
         if review.get("selected_creative")
         else ""
     )
+    video = review.get("video_source")
+    video_text = (
+        f"<p><strong>Video</strong> {escape(video['filename'])} · {escape(video['video_id'])}</p>"
+        if video
+        else ""
+    )
     return (
         f"<h2>{title}</h2><p><strong>Annonskonto</strong> {escape(account['name'])} · {escape(account['id'])}</p>"
         f"<p><strong>{target_label}</strong> {escape(target['name'])}"
@@ -153,6 +225,7 @@ def render_operation(review, plan_id):
         + parent_text
         + active
         + replacement
+        + video_text
         + "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead>"
         + f"<tbody>{rows}</tbody></table>"
         + existing
@@ -166,17 +239,27 @@ def render_review(change, plan_id=""):
         return render_operation(review, plan_id)
     account, target = review["account"], review["object"]
     field = review["field"]
+    activation = review.get("activation")
     impact = (
         "<p>Pausen påverkar även leveransen för underliggande annonser.</p>"
-        if field == "status" and target["level"] != "ad"
+        if not activation and field == "status" and target["level"] != "ad"
+        else ""
+    )
+    activation_text = (
+        "<h2>Aktivera efter godkännande</h2>"
+        "<p>Ändringen kan starta leverans och annonskostnader. Granska budgeten och vilka annonser det gäller.</p>"
+        if activation
         else ""
     )
     return (
-        f"<p><strong>Annonskonto</strong> {escape(account['name'])} · {escape(account['id'])}</p>"
+        activation_text
+        + f"<p><strong>Annonskonto</strong> {escape(account['name'])} · {escape(account['id'])}</p>"
         f"<p><strong>{LEVEL_LABEL[target['level']]}</strong> {escape(target['name'])} · {escape(target['id'])}</p>"
         "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead><tbody>"
         f"<tr><th scope='row'>{FIELD_LABEL[field]}</th><td>{display(review['before'])}</td>"
-        f"<td>{display(review['after'])}</td></tr></tbody></table>" + impact
+        f"<td>{display(review['after'])}</td></tr></tbody></table>"
+        + impact
+        + (render_activation(activation) if activation else "")
     )
 
 
@@ -189,7 +272,9 @@ async def approval_page(request):
         settings = workflow.policy()
         store = workflow.MetaPlanStore(settings)
         plan_id = request.path_params["plan_id"]
-        plan = await run_in_threadpool(workflow.load_plan, store, owner, plan_id)
+        plan = await run_in_threadpool(
+            workflow.load_plan, store, owner, plan_id
+        )
         check_plan(plan, owner)
         if plan["status"] != "pending_approval":
             raise WriteBlocked("Meta-förslaget har redan behandlats.")
@@ -204,7 +289,11 @@ async def approval_page(request):
             ):
                 raise WriteBlocked("Skriv Godkänn för att bekräfta förslaget.")
             await run_in_threadpool(
-                store.transition, plan_id, "pending_approval", "approved", owner=owner
+                store.transition,
+                plan_id,
+                "pending_approval",
+                "approved",
+                owner=owner,
             )
             return page(
                 "<p>Förslaget är godkänt. Gå tillbaka till Claude för att genomföra ändringen.</p>",
@@ -230,7 +319,9 @@ async def approval_page(request):
         return page(f"<p>{escape(str(exc))}</p>", 409, title=title)
     except Exception:
         return page(
-            "<p>Meta-förslaget kunde inte kontrolleras just nu.</p>", 503, title=title
+            "<p>Meta-förslaget kunde inte kontrolleras just nu.</p>",
+            503,
+            title=title,
         )
 
 
@@ -247,14 +338,20 @@ async def review_image(request):
         if not re.fullmatch(meta_images.HASH, image_hash):
             raise WriteBlocked("Ogiltig bild.")
         store = workflow.MetaPlanStore(workflow.policy())
-        plan = await run_in_threadpool(workflow.load_plan, store, owner, plan_id)
+        plan = await run_in_threadpool(
+            workflow.load_plan, store, owner, plan_id
+        )
         check_plan(plan, owner)
         change = plan["change"]
         if plan["status"] != "pending_approval" or not any(
             row["hash"] == image_hash for row in change.get("images", [])
         ):
-            raise WriteBlocked("Bilden hör inte till det granskningsbara förslaget.")
-        conn = await run_in_threadpool(reporting.personal, owner, change["customer_id"])
+            raise WriteBlocked(
+                "Bilden hör inte till det granskningsbara förslaget."
+            )
+        conn = await run_in_threadpool(
+            reporting.personal, owner, change["customer_id"]
+        )
         if conn.connection_id != change["connection_id"]:
             raise WriteBlocked("Meta-anslutningen har ändrats.")
         rows = await run_in_threadpool(
@@ -269,9 +366,10 @@ async def review_image(request):
 
 
 def register_meta_approval_routes(mcp):
-    mcp.custom_route(workflow.APPROVAL_PATH + "/{plan_id}", methods=["GET", "POST"])(
-        approval_page
-    )
     mcp.custom_route(
-        workflow.APPROVAL_PATH + "/{plan_id}/images/{image_hash}", methods=["GET"]
+        workflow.APPROVAL_PATH + "/{plan_id}", methods=["GET", "POST"]
+    )(approval_page)
+    mcp.custom_route(
+        workflow.APPROVAL_PATH + "/{plan_id}/images/{image_hash}",
+        methods=["GET"],
     )(review_image)

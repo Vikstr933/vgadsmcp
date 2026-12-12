@@ -5,6 +5,11 @@ samma Viks-medlemskap som i webbläsaren. Börja med `meta_images_list_accounts`
 för att identifiera annonskontot. Rapportering och ändringar använder den
 personliga Meta-anslutningen.
 
+`status_tool_catalog` visar den aktuella serverversionen och vilka verktyg
+Claude ska kunna hitta. Kör `status_check_connections` med exakt annonskonto
+för att kontrollera läsåtkomst och vilken annonsroll Meta visar. En rollkontroll
+är inte ett skrivtest.
+
 ## Rapportering
 
 - `meta_ads_list_campaigns`, `meta_ads_list_ad_sets` och `meta_ads_list_ads`
@@ -18,6 +23,10 @@ personliga Meta-anslutningen.
 - Följ `next_cursor` med samma val för att läsa nästa sida. Om Meta nekar en
   Insights-rapport på grund av behörighet, kontrollera `ads_read` i ViksMCP:s
   Facebook Login for Business-konfiguration och anslut sedan på nytt.
+- `meta_ads_diagnose_delivery` läser status och kända signaler för objektet
+  och dess överordnade annonsenheter. Ange båda datumen för att även se
+  rapporterade visningar. `meta_ads_search_interests` hittar intresse-ID:n.
+  `meta_ads_estimate_reach` läser ett estimat där Meta stödjer annonsuppsättningen.
 
 ## Ändringar
 
@@ -25,6 +34,10 @@ personliga Meta-anslutningen.
   livstidsbudget på rätt kampanj eller annonsuppsättning.
 - `meta_ads_preview_pause` visar en föreslagen paus av en kampanj,
   annonsuppsättning eller annons.
+- `meta_ads_preview_activation` är ett separat förslag som visar berörda
+  annonser och budget innan du godkänner att leverans får starta.
+  Efter genomförandet betyder en verifierad konfigurerad status **Aktiv**
+  att Meta lagrat ändringen. Leverans bedöms separat.
 - Granska konto, objekt och före- och eftervärde på godkännandesidan i Viks.
   Skriv **Godkänn** och gå sedan tillbaka till Claude för att genomföra
   förslaget med `meta_ads_execute_approved_plan`. Förslaget gäller i 30 minuter.
@@ -76,6 +89,12 @@ Driften använder Viks befintliga godkännandesignering och Firestore.
 för ändringar använder `ads_management` och den inloggade personens
 annonsbehörighet hos Meta. För externa kunder gäller appens åtkomstnivå
 och Metas App Review.
+
+`META_MCP_BUDGET_LIMITS` kan ange budgetgränser separat per Meta-annonskonto.
+Nyckeln är konto-ID. Värdet innehåller `currency` och valfria heltal för
+`max_daily_minor`, `max_lifetime_minor`, `max_increase_percent` och
+`max_decrease_percent`. Beloppsgränserna anges i Metas valutaenheter.
+För SEK motsvarar exempelvis `100000` 1 000 kr.
 
 ## 9:16-bilder i befintliga Instagram Reels-karuseller
 

@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from ads_mcp.meta_images import ACCOUNT_ID, HASH
+from ads_mcp.meta_images import ACCOUNT_ID, HASH, PLAN_ID
 
 MetaId = Annotated[str, Field(pattern=f"^{ACCOUNT_ID}$")]
 ImageHash = Annotated[str, Field(pattern=f"^{HASH}$")]
@@ -84,16 +84,16 @@ class Campaign(Spec):
     name: Name
     objective: Objective
     special_ad_categories: Annotated[list[SpecialCategory], Field(max_length=6)]
-    special_ad_category_countries: Annotated[list[Country], Field(max_length=30)] = (
-        Field(default_factory=list)
-    )
+    special_ad_category_countries: Annotated[
+        list[Country], Field(max_length=30)
+    ] = Field(default_factory=list)
     budget: Budget | None = None
 
 
 class Targeting(Spec):
-    countries: Annotated[list[Country], Field(min_length=1, max_length=50)] | None = (
-        None
-    )
+    countries: (
+        Annotated[list[Country], Field(min_length=1, max_length=50)] | None
+    ) = None
     age_min: Age | None = None
     age_max: Age | None = None
     genders: Annotated[list[Literal[1, 2]], Field(max_length=2)] | None = None
@@ -138,15 +138,17 @@ class Placements(Spec):
     audience_network: Annotated[
         list[Literal["classic", "rewarded_video"]], Field(max_length=12)
     ] = Field(default_factory=list)
-    threads: Annotated[list[Literal["threads_feed"]], Field(max_length=1)] = Field(
-        default_factory=list
+    threads: Annotated[list[Literal["threads_feed"]], Field(max_length=1)] = (
+        Field(default_factory=list)
     )
 
     @model_validator(mode="after")
     def placement_choices(self):
         has_platforms = any(self.model_dump(exclude={"mode"}).values())
         if has_platforms != (self.mode == "manual"):
-            raise ValueError("Provide specific positions for manual placements only.")
+            raise ValueError(
+                "Provide specific positions for manual placements only."
+            )
         return self
 
 
@@ -166,7 +168,9 @@ class AdSet(Spec):
     start_time: AwareDatetime | None = None
     end_time: AwareDatetime | None = None
     payer: Annotated[str, Field(min_length=1, max_length=512)] | None = None
-    beneficiary: Annotated[str, Field(min_length=1, max_length=512)] | None = None
+    beneficiary: Annotated[str, Field(min_length=1, max_length=512)] | None = (
+        None
+    )
     pixel_id: MetaId | None = None
     conversion_event: (
         Literal[
@@ -196,6 +200,12 @@ class CarouselCard(Destination):
     description: Text | None = None
 
 
+class UploadedVideo(Spec):
+    video_id: MetaId
+    upload_plan_id: Annotated[str, Field(pattern=f"^{PLAN_ID}$")]
+    thumbnail_image_hash: ImageHash
+
+
 class WebsiteCreative(Destination):
     page_id: MetaId
     instagram_user_id: MetaId | None = None
@@ -208,12 +218,21 @@ class WebsiteCreative(Destination):
     carousel_cards: (
         Annotated[list[CarouselCard], Field(min_length=2, max_length=10)] | None
     ) = None
+    video: UploadedVideo | None = None
     url_tags: Annotated[str, Field(min_length=1, max_length=1024)] | None = None
 
     @model_validator(mode="after")
     def media_choice(self):
-        if (self.image_hash is None) == (self.carousel_cards is None):
-            raise ValueError("Supply one single image or 2–10 carousel cards.")
+        if (
+            sum(
+                item is not None
+                for item in (self.image_hash, self.carousel_cards, self.video)
+            )
+            != 1
+        ):
+            raise ValueError(
+                "Supply a single image, 2–10 carousel cards, or one verified video."
+            )
         if self.portrait_image_hash and (
             not self.image_hash or self.portrait_image_hash == self.image_hash
         ):

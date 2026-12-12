@@ -8,12 +8,39 @@ from unittest.mock import patch
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
+from httpx import ASGITransport, AsyncClient
 
-from ads_mcp import google_grant, gtm_drafts
+from ads_mcp import google_grant, gtm_drafts, runtime
 from ads_mcp.gtm_review_card import REVIEW_URI
 from ads_mcp.server import mcp
 from ads_mcp.tools import gtm, status
 from ads_mcp.write_policy import digest
+
+
+@pytest.mark.anyio
+async def test_release_and_tool_discovery_match_actual_server(monkeypatch):
+    monkeypatch.setenv("K_REVISION", "test-revision")
+    async with Client(mcp) as client:
+        discovered = {tool.name for tool in await client.list_tools()}
+        reply = await client.call_tool("status_tool_catalog", {})
+        catalog = reply.structured_content
+    assert catalog["revision"] == "test-revision"
+    assert catalog["release"] == runtime.RELEASE
+    assert catalog["tool_count"] == len(discovered)
+    assert catalog["account_access_checked"] is False
+    assert all(not item["missing"] for item in catalog["workflows"].values())
+    assert all(
+        name in discovered
+        for group in catalog["workflows"].values()
+        for name in group["available"]
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=mcp.http_app()),
+        base_url="https://test.example",
+    ) as http:
+        response = await http.get("/status/version")
+    assert response.json() == {"release": runtime.RELEASE}
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_gtm_connection_check_uses_both_member_grants_and_only_get():

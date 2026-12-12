@@ -21,7 +21,11 @@ SET_META = "targeting,optimization_goal,destination_type,promoted_object,billing
 LEVEL_FIELDS = {"campaign": CAMPAIGN_META, "adset": SET_META, "ad": "creative"}
 OPTIMIZATION = {
     "OUTCOME_TRAFFIC": {"LINK_CLICKS", "LANDING_PAGE_VIEWS"},
-    "OUTCOME_SALES": {"LINK_CLICKS", "LANDING_PAGE_VIEWS", "OFFSITE_CONVERSIONS"},
+    "OUTCOME_SALES": {
+        "LINK_CLICKS",
+        "LANDING_PAGE_VIEWS",
+        "OFFSITE_CONVERSIONS",
+    },
     "OUTCOME_LEADS": {"OFFSITE_CONVERSIONS"},
     "OUTCOME_AWARENESS": {"REACH", "IMPRESSIONS"},
 }
@@ -35,8 +39,12 @@ ASSETS = {
 
 
 def scope(conn, level, entity_id):
-    row = reporting.entity(conn, level, entity_id, extra_fields=LEVEL_FIELDS[level])
-    if row.get("configured_status") not in {"ACTIVE", "PAUSED"} or not row.get("name"):
+    row = reporting.entity(
+        conn, level, entity_id, extra_fields=LEVEL_FIELDS[level]
+    )
+    if row.get("configured_status") not in {"ACTIVE", "PAUSED"} or not row.get(
+        "name"
+    ):
         raise WriteBlocked(
             "Meta bekräftade inte att den valda annonsenheten är aktiv eller pausad."
         )
@@ -67,7 +75,9 @@ def check_schedule(body):
     start = body.get("start_time")
     end = body.get("end_time")
     if start and datetime.fromisoformat(start) <= datetime.now(timezone.utc):
-        raise WriteBlocked("Starttiden har passerat. Förhandsgranska en ny starttid.")
+        raise WriteBlocked(
+            "Starttiden har passerat. Förhandsgranska en ny starttid."
+        )
     if end and datetime.fromisoformat(end) <= (
         datetime.fromisoformat(start) if start else datetime.now(timezone.utc)
     ):
@@ -82,9 +92,13 @@ def build_campaign(conn, account, spec):
             "Välj dagsbudget för kampanjen eller livstidsbudget på annonsuppsättningen."
         )
     if len(set(spec.special_ad_categories)) != len(spec.special_ad_categories):
-        raise WriteBlocked("Varje särskild annonskategori får bara anges en gång.")
+        raise WriteBlocked(
+            "Varje särskild annonskategori får bara anges en gång."
+        )
     if spec.special_ad_category_countries and not spec.special_ad_categories:
-        raise WriteBlocked("Länder för särskild annonskategori kräver en kategori.")
+        raise WriteBlocked(
+            "Länder för särskild annonskategori kräver en kategori."
+        )
     budget = budget_fields(spec.budget, account)
     body = {
         "name": spec.name,
@@ -106,10 +120,14 @@ def build_campaign(conn, account, spec):
 def build_set(conn, account, spec):
     parent = scope(conn, "campaign", spec.campaign_id)
     if parent.get("buying_type", "AUCTION") != "AUCTION":
-        raise WriteBlocked("Den nya annonsuppsättningen kräver en auktionskampanj.")
+        raise WriteBlocked(
+            "Den nya annonsuppsättningen kräver en auktionskampanj."
+        )
     objective = parent["objective"]
     if spec.optimization_goal not in OPTIMIZATION.get(objective, set()):
-        raise WriteBlocked("Optimeringsmålet måste vara kompatibelt med kampanjmålet.")
+        raise WriteBlocked(
+            "Optimeringsmålet måste vara kompatibelt med kampanjmålet."
+        )
     if spec.optimization_goal == "OFFSITE_CONVERSIONS":
         if not spec.pixel_id or not spec.conversion_event:
             raise WriteBlocked(
@@ -143,7 +161,11 @@ def build_set(conn, account, spec):
         raise WriteBlocked(
             "Ange annonsuppsättningens budget endast när kampanjen saknar egen budget."
         )
-    if spec.budget and spec.budget.period == "lifetime" and spec.end_time is None:
+    if (
+        spec.budget
+        and spec.budget.period == "lifetime"
+        and spec.end_time is None
+    ):
         raise WriteBlocked(
             "En livstidsbudget på annonsuppsättningen kräver en sluttid."
         )
@@ -197,6 +219,10 @@ def build_ad(conn, account, spec):
                     spec.website_creative.portrait_image_hash: (9, 16),
                 },
             )
+        if (
+            spec.website_creative.portrait_image_hash
+            or spec.website_creative.video
+        ):
             creatives.validate_only(conn, content)
     return (
         {
@@ -225,8 +251,12 @@ def list_assets(owner, account_id, asset_type, limit, cursor):
         params={"fields": fields, **reporting.paging_params(limit, cursor)},
     )
     data = response.get("data")
-    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
-        raise WriteBlocked("Meta returnerade ingen giltig lista med tillgångar.")
+    if not isinstance(data, list) or not all(
+        isinstance(row, dict) for row in data
+    ):
+        raise WriteBlocked(
+            "Meta returnerade ingen giltig lista med tillgångar."
+        )
     paging = response.get("paging") or {}
     cursors = paging.get("cursors") or {}
     after = cursors.get("after") if paging.get("next") else None
@@ -238,7 +268,8 @@ def list_assets(owner, account_id, asset_type, limit, cursor):
         "account": account,
         "asset_type": asset_type,
         "items": [
-            {key: row[key] for key in fields.split(",") if key in row} for row in data
+            {key: row[key] for key in fields.split(",") if key in row}
+            for row in data
         ],
         "next_cursor": after,
     }
@@ -273,6 +304,18 @@ def preview_create(owner, account_id, level, spec):
     from ads_mcp.meta_workflow import save_plan
 
     settings, conn, account = context(owner, account_id)
+    video = (
+        spec.website_creative.video
+        if level == "ad" and spec.website_creative
+        else None
+    )
+    video_source = None
+    if video:
+        from ads_mcp.meta_drive import require_uploaded_video
+
+        video_source = require_uploaded_video(
+            owner, conn, video.upload_plan_id, video.video_id
+        )
     body, parent_level, parent, creative = BUILDERS[level](conn, account, spec)
     change = base_change(conn, account, level, "create", spec.name, body)
     desired_images = creatives.image_hashes(body)
@@ -284,9 +327,16 @@ def preview_create(owner, account_id, level, spec):
             "source_creative": creative,
             "before": None,
             "after": body,
-            "images": creatives.images(conn, asset_hashes, required=desired_images),
+            "images": creatives.images(
+                conn, asset_hashes, required=desired_images
+            ),
         }
     )
+    if video_source is not None:
+        change["video_source"] = {
+            **video_source,
+            "upload_plan_id": video.upload_plan_id,
+        }
     return save_plan(settings, owner, change)
 
 
@@ -298,11 +348,16 @@ def preview_targeting(
     settings, conn, account = context(owner, account_id)
     row = scope(conn, "adset", adset_id)
     if not row.get("targeting"):
-        raise WriteBlocked("Meta visade ingen fullständig målgrupp att granska.")
+        raise WriteBlocked(
+            "Meta visade ingen fullständig målgrupp att granska."
+        )
     before = row["targeting"]
     after = targeting.merge(before, audience, placements)
     extra = (
-        {"dsa_payor": disclosure.payer, "dsa_beneficiary": disclosure.beneficiary}
+        {
+            "dsa_payor": disclosure.payer,
+            "dsa_beneficiary": disclosure.beneficiary,
+        }
         if disclosure
         else {}
     )
@@ -335,7 +390,9 @@ def preview_creative(owner, account_id, ad_id, spec):
     )
 
 
-def save_creative_edit(settings, owner, conn, account, row, current, before, after):
+def save_creative_edit(
+    settings, owner, conn, account, row, current, before, after
+):
     from ads_mcp.meta_workflow import save_plan
 
     desired_images = creatives.image_hashes(after)
@@ -399,7 +456,9 @@ def review(change):
     if change.get("disclosure"):
         before = {
             "targeting": before,
-            **{key: change["baseline"].get(key) for key in change["disclosure"]},
+            **{
+                key: change["baseline"].get(key) for key in change["disclosure"]
+            },
         }
         after = {"targeting": after, **change["disclosure"]}
     baseline = change["baseline"]
@@ -421,6 +480,11 @@ def review(change):
         "after": after,
         "parent": parent,
         "images": change["images"],
+        **(
+            {"video_source": change["video_source"]}
+            if change.get("video_source")
+            else {}
+        ),
         "configured_status": (
             "PAUSED"
             if change["operation"] == "create"
@@ -439,7 +503,7 @@ def review(change):
     }
 
 
-def recheck(conn, change):
+def recheck(conn, change, *, owner=None):
     baseline = change["baseline"]
     if baseline:
         level = change.get("parent_level") or change["level"]
@@ -453,6 +517,16 @@ def recheck(conn, change):
             "Det befintliga kreativmaterialet har ändrats. Skapa ett nytt förslag."
         )
     creatives.images(conn, creatives.image_hashes(change["after"]))
+    if video := change.get("video_source"):
+        from ads_mcp.meta_drive import require_uploaded_video
+
+        if owner is None:
+            raise WriteBlocked(
+                "Viks kunde inte verifiera videoförslagets ägare."
+            )
+        require_uploaded_video(
+            owner, conn, video["upload_plan_id"], video["video_id"]
+        )
     if change["operation"] == "create" and change["level"] == "adset":
         check_schedule(change["after"])
 
@@ -461,7 +535,9 @@ def apply(conn, change, send, record):
     op, level = change["operation"], change["level"]
     if op == "create":
         response = send(
-            "create_object", edge=CREATE_EDGES[level], data=serialize(change["after"])
+            "create_object",
+            edge=CREATE_EDGES[level],
+            data=serialize(change["after"]),
         )
         record(created_object_id=response_id(response))
     elif op == "targeting":
@@ -483,7 +559,9 @@ def apply(conn, change, send, record):
         )
         new_id = response_id(response)
         record(created_creative_id=new_id)
-        if not creatives.contains(creatives.read(conn, new_id), change["after"]):
+        if not creatives.contains(
+            creatives.read(conn, new_id), change["after"]
+        ):
             raise WriteBlocked(
                 "Meta visade annat innehåll än det godkända i det nya kreativmaterialet."
             )
@@ -499,7 +577,9 @@ def apply(conn, change, send, record):
 def response_id(response):
     entity_id = str(response.get("id") or "")
     if not re.fullmatch(meta_images.ACCOUNT_ID, entity_id):
-        raise WriteBlocked("Meta bekräftade inte ett ID för det skapade objektet.")
+        raise WriteBlocked(
+            "Meta bekräftade inte ett ID för det skapade objektet."
+        )
     return entity_id
 
 
@@ -517,7 +597,9 @@ def verify(conn, change, progress):
     )
     if not entity_id:
         return None
-    row = reporting.entity(conn, level, entity_id, extra_fields=LEVEL_FIELDS[level])
+    row = reporting.entity(
+        conn, level, entity_id, extra_fields=LEVEL_FIELDS[level]
+    )
     expected_status = (
         "PAUSED" if op == "create" else change["baseline"]["configured_status"]
     )
@@ -526,17 +608,26 @@ def verify(conn, change, progress):
     if op == "create":
         if row.get("name") != body["name"] or any(
             str(row.get(key)) != str(body[key])
-            for key in ("campaign_id", "adset_id", "objective", "optimization_goal")
+            for key in (
+                "campaign_id",
+                "adset_id",
+                "objective",
+                "optimization_goal",
+            )
             if key in body
         ):
             return None
         for key in ("daily_budget", "lifetime_budget"):
-            if key in body and reporting.provider_budget(row.get(key)) != body[key]:
+            if (
+                key in body
+                and reporting.provider_budget(row.get(key)) != body[key]
+            ):
                 return None
         for key in ("start_time", "end_time"):
             if key in body and (
                 not row.get(key)
-                or datetime.fromisoformat(row[key]) != datetime.fromisoformat(body[key])
+                or datetime.fromisoformat(row[key])
+                != datetime.fromisoformat(body[key])
             ):
                 return None
         for key in (
@@ -578,7 +669,8 @@ def verify(conn, change, progress):
         if not targeting.matches(row.get("targeting"), body, change["before"]):
             return None
         if any(
-            row.get(key) != value for key, value in change.get("disclosure", {}).items()
+            row.get(key) != value
+            for key, value in change.get("disclosure", {}).items()
         ):
             return None
     else:

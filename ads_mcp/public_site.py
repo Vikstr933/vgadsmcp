@@ -212,8 +212,10 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
   <li><strong>Google Drive.</strong> Viks har en separat Drive-anslutning som begär läsåtkomst
     till Drive-filer som ditt Google-konto kan läsa. Verktygen använder mappar du länkar till
     Viks och deras undermappar. Mappnamn och identifierare sparas. Begärda filuppgifter och
-    bildförhandsvisningar kan skickas till AI-klienten. Om du ansluter Google Drive direkt i
-    Claude hanteras den anslutningen separat.</li>
+    bildförhandsvisningar kan skickas till AI-klienten. För en överföring till Meta sparas valda
+    filers namn, identifierare, versioner och innehållskontroller i förslaget. Efter ditt
+    godkännande använder Viks filinnehållet tillfälligt och skickar det till det visade
+    Meta-kontot. Om du ansluter Google Drive direkt i Claude hanteras den anslutningen separat.</li>
   <li><strong>Meta Ads.</strong> När du ansluter Meta sparas en krypterad användartoken kopplad
     till ditt Viks-konto. Viks använder den för att läsa namn och ID på dina tillgängliga
     annonskonton och verifiera målkontot för ändringar och uppladdningar. Kontolistan kan visas i
@@ -224,10 +226,11 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     skickas den föreslagna annonskonfigurationen till Meta för teknisk validering vid
     förhandsgranskningen. För tillgängliga annonskonton kan du välja och godkänna
     bildfiler i Viks uppladdningskort i Claude eller i webbläsaren. Filerna skickas till
-    det valda annonskontots bildbibliotek. Viks behandlar filerna tillfälligt under
-    uppladdningen och sparar filnamn, mått, målkonto,
-    status och returnerade bildidentifierare i uppladdningsunderlaget. Din AI-klient kan
-    hämta status och bildidentifierare för uppladdningar som tillhör din användare.</li>
+    det valda annonskontots bildbibliotek. Godkända privata Drive-filer kan också överföras
+    till kontots bild- eller videobibliotek. Viks behandlar filerna tillfälligt under
+    uppladdningen och sparar filnamn, målkonto, filstatus, eventuella bildmått och
+    returnerade medieidentifierare. Din AI-klient kan hämta status och medieidentifierare
+    för uppladdningar som tillhör din användare.</li>
 </ul>
 
 <h2>4. Vilka tar emot uppgifter?</h2>
@@ -314,11 +317,13 @@ Godkännandet är knutet till den användare som tog fram förslaget.</p>
     leverans i LinkedIn Campaign Manager. Om du använder en separat bilduppladdningslänk
     skickas den valda bilden till LinkedIn när du skickar formuläret.</li>
   <li><strong>Meta Ads.</strong> Nya kampanjer, annonsuppsättningar och annonser skapas
-    pausade efter godkännande. Granska ändringar av budget, målgrupper, placeringar och
+    pausade efter godkännande. En separat Meta-aktivering kan starta leverans och annonskostnader.
+    Granska budgeten och alla berörda objekt innan du godkänner aktiveringen.
+    Granska ändringar av budget, målgrupper, placeringar och
     annonsmaterial innan du godkänner dem. Ett godkänt bildbyte i en befintlig Instagram
     Reels-karusell kan skickas till Meta förutsatt att annonsen har en separat Reels-variant.
     Ändringar av material i befintliga annonser kan utlösa ny annonsgranskning hos Meta.
-    När du godkänner en bilduppladdning läggs bilderna i det visade kontots bildbibliotek.</li>
+    När du godkänner en uppladdning överförs valda filer till det visade Meta-kontot.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
@@ -421,7 +426,10 @@ async def homepage(request):
 
 
 def register_public_site_routes(mcp):
+    from ads_mcp.runtime import version_page
+
     mcp.custom_route("/", methods=["GET"])(homepage)
+    mcp.custom_route("/status/version", methods=["GET"])(version_page)
     for path, (body, media_type) in ASSETS.items():
 
         def make_handler(content, content_type):

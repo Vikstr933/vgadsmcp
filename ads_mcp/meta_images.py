@@ -117,6 +117,25 @@ class MetaRejected(WriteBlocked):
 
 
 def graph(conn, method, edge="", *, params=None, object_id=None, **kwargs):
+    return _graph("graph.facebook.com", conn, method, edge, params, object_id, **kwargs)
+
+
+def graph_video_upload(conn, *, fields, files=None):
+    if not re.fullmatch(ACCOUNT_ID, conn.account_id):
+        raise WriteBlocked("Ett bekräftat Meta-annonskonto krävs för videouppladdning.")
+    return _graph(
+        "graph-video.facebook.com",
+        conn,
+        "POST",
+        "/advideos",
+        None,
+        None,
+        data=fields,
+        files=files,
+    )
+
+
+def _graph(host, conn, method, edge, params, object_id, **kwargs):
     path = f"act_{conn.account_id}" if conn.account_id else "me"
     if object_id is not None:
         if not re.fullmatch(ACCOUNT_ID, object_id):
@@ -128,7 +147,7 @@ def graph(conn, method, edge="", *, params=None, object_id=None, **kwargs):
     try:
         response = httpx.request(
             method,
-            f"https://graph.facebook.com/{meta_auth.VERSION}/{path}{edge}",
+            f"https://{host}/{meta_auth.VERSION}/{path}{edge}",
             headers={"Authorization": f"Bearer {conn.token}"},
             params=params,
             timeout=httpx.Timeout(15, connect=5),

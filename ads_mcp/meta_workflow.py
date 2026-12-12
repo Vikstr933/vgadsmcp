@@ -7,6 +7,7 @@ import uuid
 from dataclasses import replace
 from decimal import Decimal
 
+from ads_mcp import meta_activation as activation
 from ads_mcp import meta_ad_editor as editor, meta_images, meta_reporting as reporting
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
@@ -131,7 +132,55 @@ def preview(owner, account_id, level, entity_id, field, amount=None, currency=No
     return save_plan(settings, owner, change)
 
 
+def preview_activation(owner, account_id, level, entity_id):
+    settings = policy()
+    conn = reporting.personal(owner, account_id)
+    account = reporting.account(conn, require_write=True)
+    scope = activation.snapshot(conn, level, entity_id)
+    target = scope["target"]
+    if target["configured_status"] != "PAUSED":
+        raise WriteBlocked("Välj en annonsenhet som är konfigurerad som pausad.")
+    return save_plan(
+        settings,
+        owner,
+        {
+            "customer_id": account_id,
+            "account": account,
+            "level": level,
+            "object": {
+                **{
+                    key: target.get(key)
+                    for key in ("id", "name", "campaign_id", "adset_id")
+                },
+                "configured_status": target["configured_status"],
+            },
+            "connection_id": conn.connection_id,
+            "field": "status",
+            "before": "PAUSED",
+            "after": "ACTIVE",
+            "activation": scope,
+        },
+    )
+
+
+def check_budget_policy(change):
+    if "activation" in change:
+        activation.budgets(
+            change["level"], change["activation"], change["account"], enforce=True
+        )
+    elif change.get("operation") == "create":
+        activation.check_created_budget(change)
+    elif change.get("field") in activation.BUDGET_FIELDS:
+        activation.check_budget(
+            change["account"],
+            change["field"],
+            change["after"],
+            previous=change["before"],
+        )
+
+
 def save_plan(settings, owner, change):
+    check_budget_policy(change)
     plan = {
         "id": uuid.uuid4().hex,
         "owner": owner,
@@ -154,7 +203,7 @@ def review(change):
             reporting.budget_amount(value, currency) for value in (before, after)
         )
     state = change["object"]
-    return {
+    result = {
         "account": change["account"],
         "object": {
             **{key: state[key] for key in ("id", "name", "campaign_id", "adset_id")},
@@ -164,6 +213,9 @@ def review(change):
         "before": before,
         "after": after,
     }
+    if "activation" in change:
+        result["activation"] = activation.review(change)
+    return result
 
 
 def summary(plan, settings):
@@ -249,15 +301,20 @@ def execute(owner, plan_id):
             raise WriteBlocked(
                 "Kontot eller annonsenheten har ändrats. Skapa ett nytt förslag."
             )
+        check_budget_policy(change)
         if "operation" in change:
-            editor.recheck(conn, change)
+            editor.recheck(conn, change, owner=owner)
             editor.apply(conn, change, send, record)
             result = editor.verify(conn, change, progress)
         else:
-            state = snapshot(
-                conn, change["level"], change["object"]["id"], change["field"]
-            )
-            if state != change["object"]:
+            state = change["object"]
+            if "activation" in change:
+                scope = activation.snapshot(conn, change["level"], state["id"])
+                expected = change["activation"]
+            else:
+                scope = snapshot(conn, change["level"], state["id"], change["field"])
+                expected = state
+            if scope != expected:
                 raise WriteBlocked("Annonsenheten har ändrats. Skapa ett nytt förslag.")
             response = send(
                 "single_field",
@@ -267,7 +324,7 @@ def execute(owner, plan_id):
             editor.response_success(response)
             actual, delivery = current_value(conn, change)
             result = (
-                {"matches_approved_value": True, "effective_status": delivery}
+                verified_value(change, delivery)
                 if actual == change["after"]
                 else None
             )
@@ -309,6 +366,13 @@ def execute(owner, plan_id):
 def status(owner, plan_id):
     settings = policy()
     return summary(load_plan(MetaPlanStore(settings), owner, plan_id), settings)
+
+
+def verified_value(change, effective_status):
+    result = {"matches_approved_value": True, "effective_status": effective_status}
+    if "activation" in change:
+        result["configured_status"] = change["after"]
+    return result
 
 
 def reconcile(owner, plan_id, created_object_id=None):
@@ -371,10 +435,6 @@ def reconcile(owner, plan_id, created_object_id=None):
         "unknown",
         "verified",
         owner=owner,
-        result={
-            "matches_approved_value": True,
-            "effective_status": delivery,
-            "reconciled": True,
-        },
+        result={**verified_value(change, delivery), "reconciled": True},
     )
     return summary(verified, settings)

@@ -2,12 +2,14 @@
 
 import hmac
 from html import escape
+from urllib.parse import parse_qs
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.responses import JSONResponse, Response
 
+from ads_mcp import meta_drive
 from ads_mcp import meta_images as uploads
 from ads_mcp.connections import page
 from ads_mcp.write_approval import browser_user, csrf_token
@@ -15,6 +17,7 @@ from ads_mcp.write_policy import WriteBlocked
 from ads_mcp.write_store import check_plan
 
 TITLE = "Ladda upp bilder till Meta"
+DRIVE_TITLE = "Överför privata Drive-filer till Meta"
 
 
 async def read_files(request, csrf=None):
@@ -189,8 +192,122 @@ async def app_upload(request):
         )
 
 
+def drive_review(result):
+    rows = "".join(
+        "<li>"
+        f'<a href="https://drive.google.com/file/d/{escape(item["file_id"], quote=True)}/view" '
+        f'rel="noreferrer" target="_blank">{escape(item["filename"])}</a>'
+        f' · {escape(item["mime"])} · {item["size_bytes"]:,} byte'
+        f' · Drive-version {escape(item["version"])}</li>'
+        for item in result["files"]
+    )
+    account = result["account"]
+    return (
+        f'<p><strong>Meta-annonskonto</strong> {escape(account["name"])} · {escape(account["id"])}</p>'
+        f'<p><strong>Drive-mapp</strong> {escape(result["folder_name"])}</p>'
+        f"<ul>{rows}</ul>"
+    )
+
+
+async def drive_form_confirmed(request, base_url, csrf):
+    if (
+        request.headers.get("origin") != base_url
+        or request.headers.get("content-type", "").split(";")[0]
+        != "application/x-www-form-urlencoded"
+    ):
+        return False
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 1024:
+            return False
+        body.extend(chunk)
+    try:
+        fields = parse_qs(bytes(body).decode(), max_num_fields=2, strict_parsing=True)
+    except ValueError:
+        return False
+    proofs = fields.get("csrf", [])
+    confirms = fields.get("confirm", [])
+    return (
+        len(proofs) == len(confirms) == 1
+        and hmac.compare_digest(proofs[0].encode(), csrf.encode())
+        and confirms[0].strip().casefold() == "godkänn"
+    )
+
+
+def drive_result(result):
+    received = len(result.get("uploaded", []))
+    status = {
+        "expired": "Förslaget har gått ut.",
+        "executing": "Överföringen pågår.",
+        "verified": "Bilderna är bekräftade i Meta-annonskontots bibliotek.",
+        "submitted": "Meta har tagit emot videon. Begär bearbetningsstatus i Claude.",
+        "failed": "Överföringen misslyckades.",
+        "partial": "En del av överföringen bekräftades.",
+        "unknown": "Hela överföringen kunde inte bekräftas.",
+    }.get(result["status"], "Kontrollera status i Claude.")
+    return (
+        f"<p>{status}</p><p>Bekräftade filer: {received}.</p>"
+        f"<p>{escape(result.get('message', ''))}</p>"
+        "<p>Gå tillbaka till Claude och läs överföringens status för Meta-ID:n och videobearbetning.</p>"
+    )
+
+
+async def drive_upload_page(request):
+    user, login = await browser_user(request)
+    if login is not None:
+        return login
+    owner = user["owner"]
+    plan_id = request.path_params["plan_id"]
+    try:
+        settings = meta_drive.policy()
+        plan = await run_in_threadpool(
+            lambda: meta_drive.read_plan(
+                meta_drive.DriveStore(settings), owner, plan_id
+            )
+        )
+        result = meta_drive.summary(plan)
+        if result["status"] != "pending_approval":
+            return page(drive_result(result), title=DRIVE_TITLE, user=user)
+        csrf = csrf_token(plan, settings.approval_secret)
+        if request.method == "POST":
+            if not await drive_form_confirmed(request, settings.base_url, csrf):
+                return page(
+                    "Godkännandet kunde inte verifieras.",
+                    403,
+                    title=DRIVE_TITLE,
+                    user=user,
+                )
+            result = await run_in_threadpool(
+                meta_drive.submit, settings, owner, plan_id
+            )
+            return page(drive_result(result), title=DRIVE_TITLE, user=user)
+        return page(
+            "<section>"
+            + drive_review(result)
+            + "<p>Godkänn för att skicka just dessa filversioner till det valda Meta-annonskontots mediebibliotek.</p>"
+            '<form method="post">'
+            f'<input type="hidden" name="csrf" value="{csrf}">'
+            '<p><label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label></p>'
+            "<button>Godkänn och överför</button></form></section>",
+            title=DRIVE_TITLE,
+            user=user,
+        )
+    except WriteBlocked as exc:
+        return page(escape(str(exc)), 409, title=DRIVE_TITLE, user=user)
+    except Exception:
+        return page(
+            "Överföringen kunde inte bekräftas. Läs status i Claude före ett nytt försök.",
+            503,
+            title=DRIVE_TITLE,
+            user=user,
+        )
+
+
 def register_meta_image_routes(mcp):
     mcp.custom_route(uploads.PATH + "/{plan_id}", methods=["GET", "POST"])(upload_page)
     mcp.custom_route(uploads.APP_PATH + "/{plan_id}", methods=["OPTIONS", "POST"])(
         app_upload
+    )
+    mcp.custom_route(meta_drive.PATH + "/{plan_id}", methods=["GET", "POST"])(
+        drive_upload_page
     )

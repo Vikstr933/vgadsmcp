@@ -46,7 +46,9 @@ def meta(monkeypatch):
             assert self.records[plan_id]["owner"] == owner
             self.records[plan_id]["progress"] = receipt
 
-        def transition(self, plan_id, expected, target, owner, result=None, **kwargs):
+        def transition(
+            self, plan_id, expected, target, owner, result=None, **kwargs
+        ):
             plan = self.records[plan_id]
             assert plan["owner"] == owner and plan["status"] == expected
             if target == "executing":
@@ -112,7 +114,9 @@ def meta(monkeypatch):
         if method == "POST":
             assert (
                 store.locked
-                and store.records[store.locked]["progress"]["mutation_attempted"]
+                and store.records[store.locked]["progress"][
+                    "mutation_attempted"
+                ]
             )
             if state.fail_post:
                 raise WriteBlocked("Utfall oklart.")
@@ -127,7 +131,9 @@ def meta(monkeypatch):
 
     def connection(owner, account_id):
         assert owner == OWNER
-        return meta_images.Connection(account_id, "fake-token", state.connection_id)
+        return meta_images.Connection(
+            account_id, "fake-token", state.connection_id
+        )
 
     monkeypatch.setattr(meta_images, "personal_connection", connection)
     monkeypatch.setattr(meta_images, "graph", graph)
@@ -185,7 +191,12 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
 def test_reports_are_scoped_and_never_expose_provider_paging_url(meta):
     meta.page = {
         "data": [
-            {"account_id": ACCOUNT, "ad_id": AD, "spend": "120.00", "actions": []}
+            {
+                "account_id": ACCOUNT,
+                "ad_id": AD,
+                "spend": "120.00",
+                "actions": [],
+            }
         ],
         "paging": {
             "next": "https://graph.facebook.com/ads?access_token=secret",
@@ -258,7 +269,9 @@ def test_budget_approval_browser_owner_csrf_origin_and_verified_readback(
         return request.headers.get("x-test-owner", OWNER), None
 
     monkeypatch.setattr(meta_approval, "browser_identity", identity)
-    monkeypatch.setattr("ads_mcp.membership.config", lambda **_: {"base_url": BASE_URL})
+    monkeypatch.setattr(
+        "ads_mcp.membership.config", lambda **_: {"base_url": BASE_URL}
+    )
     route = Route(
         "/meta/approvals/{plan_id}",
         meta_approval.approval_page,
@@ -277,7 +290,10 @@ def test_budget_approval_browser_owner_csrf_origin_and_verified_readback(
         review = client.get(path).text
         assert "Folkness &lt;test&gt;" in review and "800.50 SEK" in review
         csrf = re.search(r'name="csrf" value="([^"]+)"', review)[1]
-        assert client.get(path, headers={"x-test-owner": "other"}).status_code == 409
+        assert (
+            client.get(path, headers={"x-test-owner": "other"}).status_code
+            == 409
+        )
         assert (
             client.post(
                 path,
@@ -342,7 +358,9 @@ def test_execution_stops_after_reconnection_or_snapshot_change(meta):
 
 
 def test_ambiguous_pause_requires_readback_and_cannot_replay(meta):
-    plan_id = meta_workflow.preview(OWNER, ACCOUNT, "ad", AD, "status")["plan_id"]
+    plan_id = meta_workflow.preview(OWNER, ACCOUNT, "ad", AD, "status")[
+        "plan_id"
+    ]
     meta.store.transition(plan_id, "pending_approval", "approved", owner=OWNER)
     meta.fail_post = True
     assert meta_workflow.execute(OWNER, plan_id)["status"] == "unknown"
@@ -408,7 +426,12 @@ def editor_meta(meta, monkeypatch):
             }
         if method == "GET":
             return base(
-                conn, method, edge, params=params, object_id=object_id, data=data
+                conn,
+                method,
+                edge,
+                params=params,
+                object_id=object_id,
+                data=data,
             )
         meta.calls.append((method, edge, object_id, params, data))
         if data.get("execution_options") == '["validate_only"]':
@@ -451,7 +474,10 @@ def editor_meta(meta, monkeypatch):
                 ]["campaign_id"]
             return {"id": entity_id}
         if "creative" in values:
-            assert current["created_creative_id"] == values["creative"]["creative_id"]
+            assert (
+                current["created_creative_id"]
+                == values["creative"]["creative_id"]
+            )
             values["creative"] = {"id": values["creative"]["creative_id"]}
         meta.objects[object_id].update(values)
         return {"success": True}
@@ -528,12 +554,15 @@ def test_creates_full_hierarchy_paused_only_after_each_approval(editor_meta):
     assert [call[1] for call in posts] == ["/campaigns", "/adsets", "/ads"]
     assert all(call[4]["status"] == "PAUSED" for call in posts)
     assert (
-        meta_workflow.execute(OWNER, ad["plan_id"])["entity_id"] == result["entity_id"]
+        meta_workflow.execute(OWNER, ad["plan_id"])["entity_id"]
+        == result["entity_id"]
     )
     assert editor_meta.calls[-1][0] == "GET"
 
 
-def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(editor_meta):
+def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(
+    editor_meta,
+):
     proposal = meta_ad_editor.preview_targeting(
         OWNER,
         ACCOUNT,
@@ -553,8 +582,13 @@ def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(editor_meta
     assert proposal["after"]["age_min"] == 25
     approve(editor_meta, proposal)
     result = meta_workflow.execute(OWNER, proposal["plan_id"])
-    assert result["status"] == "verified" and result["configured_status"] == "ACTIVE"
-    assert editor_meta.objects[SET]["targeting"]["publisher_platforms"] == ["instagram"]
+    assert (
+        result["status"] == "verified"
+        and result["configured_status"] == "ACTIVE"
+    )
+    assert editor_meta.objects[SET]["targeting"]["publisher_platforms"] == [
+        "instagram"
+    ]
     second = meta_ad_editor.preview_targeting(
         OWNER, ACCOUNT, SET, meta_ad_specs.Targeting(age_min=30), None
     )
@@ -562,6 +596,69 @@ def test_targeting_preserves_unedited_criteria_and_rechecks_snapshot(editor_meta
     approve(editor_meta, second)
     assert meta_workflow.execute(OWNER, second["plan_id"])["status"] == "failed"
     assert len([item for item in editor_meta.calls if item[0] == "POST"]) == 1
+
+
+def test_video_ad_requires_confirmed_upload_and_is_created_paused(
+    editor_meta, monkeypatch
+):
+    from ads_mcp import meta_drive
+    from ads_mcp.meta_approval import render_review
+
+    receipt = {
+        "video_id": "979",
+        "filename": "Elon <video>.mp4",
+        "processing": "ready",
+    }
+    checked = []
+
+    def require_video(owner, connection, plan_id, video_id):
+        assert (owner, connection.account_id, plan_id, video_id) == (
+            OWNER,
+            ACCOUNT,
+            "a" * 32,
+            receipt["video_id"],
+        )
+        checked.append(video_id)
+        return receipt
+
+    monkeypatch.setattr(meta_drive, "require_uploaded_video", require_video)
+    ad = meta_ad_specs.Ad(
+        name="Ny videoannons",
+        ad_set_id=SET,
+        website_creative={
+            "page_id": "222",
+            "url": "https://example.test/produkt",
+            "primary_text": "Ny text",
+            "headline": "Rubrik",
+            "description": "Beskrivning",
+            "call_to_action": "SHOP_NOW",
+            "video": {
+                "video_id": "979",
+                "upload_plan_id": "a" * 32,
+                "thumbnail_image_hash": NEW_IMAGE,
+            },
+        },
+    )
+    proposal = meta_ad_editor.preview_create(OWNER, ACCOUNT, "ad", ad)
+    assert proposal["video_source"]["video_id"] == "979"
+    review = render_review(editor_meta.store.get(proposal["plan_id"])["change"])
+    assert "Elon &lt;video&gt;.mp4" in review
+    preview_posts = [call for call in editor_meta.calls if call[0] == "POST"]
+    assert [call[1] for call in preview_posts] == ["/adcreatives"]
+    assert preview_posts[0][4]["execution_options"] == '["validate_only"]'
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, proposal["plan_id"])
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert (
+        result["status"] == "verified"
+        and result["configured_status"] == "PAUSED"
+    )
+    assert checked == ["979", "979"]
+    assert [call[1] for call in editor_meta.calls if call[0] == "POST"] == [
+        "/adcreatives",
+        "/ads",
+    ]
 
 
 def test_edit_creative_replaces_material_in_same_ad_and_leaves_other_ads_untouched(
@@ -572,7 +669,9 @@ def test_edit_creative_replaces_material_in_same_ad_and_leaves_other_ads_untouch
         OWNER,
         ACCOUNT,
         AD,
-        meta_ad_specs.CreativeEdit(primary_text="Ny text", image_hash=NEW_IMAGE),
+        meta_ad_specs.CreativeEdit(
+            primary_text="Ny text", image_hash=NEW_IMAGE
+        ),
     )
     assert (
         proposal["before"]["object_story_spec"]["link_data"]["message"]
@@ -585,15 +684,23 @@ def test_edit_creative_replaces_material_in_same_ad_and_leaves_other_ads_untouch
     assert result["status"] == "verified" and result["entity_id"] == AD
     assert result["configured_status"] == "ACTIVE"
     assert editor_meta.objects["555"] == original
-    assert editor_meta.objects[AD]["creative"]["id"] == result["created_creative_id"]
+    assert (
+        editor_meta.objects[AD]["creative"]["id"]
+        == result["created_creative_id"]
+    )
     assert (
         editor_meta.objects[result["created_creative_id"]]["url_tags"]
         == "utm_source=meta"
     )
-    assert [call[2] for call in editor_meta.calls if call[0] == "POST"] == [None, AD]
+    assert [call[2] for call in editor_meta.calls if call[0] == "POST"] == [
+        None,
+        AD,
+    ]
 
 
-def test_creative_partial_failure_retains_receipt_and_never_replays(editor_meta):
+def test_creative_partial_failure_retains_receipt_and_never_replays(
+    editor_meta,
+):
     proposal = meta_ad_editor.preview_creative(
         OWNER,
         ACCOUNT,
@@ -604,10 +711,15 @@ def test_creative_partial_failure_retains_receipt_and_never_replays(editor_meta)
     editor_meta.fail_step = "attach_creative"
     result = meta_workflow.execute(OWNER, proposal["plan_id"])
     assert result["status"] == "unknown" and result["created_creative_id"]
-    assert meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "unknown"
+    assert (
+        meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "unknown"
+    )
     assert editor_meta.objects[AD]["creative"]["id"] == "555"
     editor_meta.objects[AD]["creative"]["id"] = result["created_creative_id"]
-    assert meta_workflow.reconcile(OWNER, proposal["plan_id"])["status"] == "verified"
+    assert (
+        meta_workflow.reconcile(OWNER, proposal["plan_id"])["status"]
+        == "verified"
+    )
     assert len([call for call in editor_meta.calls if call[0] == "POST"]) == 2
 
 
@@ -651,7 +763,9 @@ def test_variant_and_carousel_edits_keep_labels_and_other_cards():
     _, changed = meta_ad_creatives.change_assets(
         feed,
         meta_ad_specs.CreativeEdit(
-            variants=[{"position": 1, "asset_type": "image", "value": NEW_IMAGE}]
+            variants=[
+                {"position": 1, "asset_type": "image", "value": NEW_IMAGE}
+            ]
         ),
     )
     assert changed["asset_feed_spec"]["images"] == [
@@ -702,9 +816,15 @@ def test_reels_validation_changes_only_the_dedicated_card(editor_meta):
         ],
     }
     checked = meta_reels.validate(
-        OWNER, ACCOUNT, AD, [meta_reels.ReelsImage(card=1, image_hash=NEW_IMAGE)]
+        OWNER,
+        ACCOUNT,
+        AD,
+        [meta_reels.ReelsImage(card=1, image_hash=NEW_IMAGE)],
     )
-    assert checked["status"] == "creative_spec_validated" and not checked["applied"]
+    assert (
+        checked["status"] == "creative_spec_validated"
+        and not checked["applied"]
+    )
     request = editor_meta.calls[-1]
     assert request[:3] == ("POST", "/adcreatives", None)
     assert request[4]["execution_options"] == '["validate_only"]'
@@ -744,14 +864,23 @@ def test_format_pair_is_validated_before_the_paused_ad_plan(editor_meta):
         ),
     )
     posts = [call for call in editor_meta.calls if call[0] == "POST"]
-    assert len(posts) == 1 and posts[0][4]["execution_options"] == '["validate_only"]'
+    assert (
+        len(posts) == 1
+        and posts[0][4]["execution_options"] == '["validate_only"]'
+    )
     assert proposal["status"] == "pending_approval"
     approve(editor_meta, proposal)
-    assert meta_workflow.execute(OWNER, proposal["plan_id"])["status"] == "verified"
+    assert (
+        meta_workflow.execute(OWNER, proposal["plan_id"])["status"]
+        == "verified"
+    )
     sent = json.loads(editor_meta.calls[-3][4]["creative"])
     rules = sent["asset_feed_spec"]["asset_customization_rules"]
     assert rules[-1]["image_label"]["name"] == "viks_square"
-    assert rules[1]["customization_spec"]["instagram_positions"] == ["story", "reels"]
+    assert rules[1]["customization_spec"]["instagram_positions"] == [
+        "story",
+        "reels",
+    ]
 
 
 def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):
@@ -767,7 +896,9 @@ def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):
     )
     routes = [
         Route(
-            "/meta/approvals/{plan_id}", meta_approval.approval_page, methods=["GET"]
+            "/meta/approvals/{plan_id}",
+            meta_approval.approval_page,
+            methods=["GET"],
         ),
         Route(
             "/meta/approvals/{plan_id}/images/{image_hash}",
@@ -780,10 +911,15 @@ def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):
         Starlette(routes=routes), base_url=BASE_URL, follow_redirects=False
     ) as client:
         review = client.get(path)
-        assert "https://*.fbcdn.net" in review.headers["Content-Security-Policy"]
+        assert (
+            "https://*.fbcdn.net" in review.headers["Content-Security-Policy"]
+        )
         assert NEW_IMAGE in review.text and OLD_IMAGE in review.text
         image = client.get(path + "/images/" + NEW_IMAGE)
-        assert image.status_code == 302 and "fbcdn.net" in image.headers["Location"]
+        assert (
+            image.status_code == 302
+            and "fbcdn.net" in image.headers["Location"]
+        )
         assert client.get(path + "/images/" + "f" * 32).status_code == 404
         assert (
             client.get(
