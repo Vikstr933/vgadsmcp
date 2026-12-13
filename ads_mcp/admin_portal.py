@@ -333,11 +333,15 @@ async def member_workspace(request, user):
         else "<p>Inga väntande ansökningar.</p>"
     )
     member_rows = [
-        (link(MEMBERS, email, medlem=owner), status_badge(status))
-        for owner, email, status in people
+        (
+            link(MEMBERS, email, medlem=owner),
+            status_badge(status),
+            text(issues[0] if issues and issues[0] else "–"),
+        )
+        for owner, email, status, *issues in people
     ]
     member_table = table(
-        ("Google-konto", "Status"),
+        ("Google-konto", "Status", "Upprepade läsproblem"),
         member_rows,
         label="Medlemmar",
         empty="Inga medlemmar att visa.",
@@ -374,7 +378,9 @@ async def member_detail(request, user, owner):
         key = PRODUCT_KEYS.get(label)
         name = (product_icon(key) if key else "") + text(label)
         tone = {
-            "Sparad anslutning": "good",
+            "Sparad anslutning": (
+                "good" if item["read"] == state.SIGNALS["reachable"] else "neutral"
+            ),
             "Behöver förnyas": "warning",
         }.get(item["status"], "neutral")
         rows.append(
@@ -385,6 +391,8 @@ async def member_detail(request, user, owner):
                 text(item["read"]),
                 text(item["write"]),
                 timestamp(item["checked_at"]),
+                timestamp(item.get("last_ok")),
+                str(item.get("failures", 0)) if item.get("failures") else "–",
             )
         )
     connections = (
@@ -398,6 +406,8 @@ async def member_detail(request, user, owner):
                 "Senaste lästest",
                 "Skrivkontroll",
                 "Kontrollerad",
+                "Senast lyckad läsning",
+                "Problem i följd",
             ),
             rows,
             label="Anslutningar",

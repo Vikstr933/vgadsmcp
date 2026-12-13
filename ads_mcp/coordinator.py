@@ -44,7 +44,7 @@ DRIVE_INSTRUCTIONS = (
 )
 
 SERVER_INSTRUCTIONS = DRIVE_INSTRUCTIONS + (
-    " When a feature is missing in Claude, start with status_tool_catalog to compare the live deployment and available tools, then use status_check_connections for the exact account when needed. A readable account or visible role is not a successful write test. "
+    " Follow connection_state and next_steps. Check pending_change before Meta edits. Reconcile uncertain results without repeating writes. For Drive discovery use the separate Google Drive connector when available. When a feature is missing in Claude, start with status_tool_catalog to compare the live deployment and available tools, then use status_check_connections for the exact account when needed. A readable account or visible role is not a successful write test. "
     " For Meta reporting, use meta_images_list_accounts to select the exact account, then meta_ads_list_campaigns, meta_ads_list_ad_sets, meta_ads_list_ads or meta_ads_insights. "
     "For media in a customer folder linked to Viks, use the Viks Drive tools and meta_images_preview_drive_upload. Share the owner-only approval link and read meta_images_drive_upload_status after approval. Use the approved account's image hashes and only ready video IDs with their upload plan IDs. "
     "Use meta_ads_diagnose_delivery for blocked or absent Meta delivery, meta_ads_search_interests for targeting IDs and meta_ads_estimate_reach for eligible estimates. Label unavailable or unknown signals. "

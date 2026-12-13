@@ -262,7 +262,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
                 "https://testserver/mcp",
             )
         )
-        assert "Anslut GTM" in active
+        assert "Kontrollerar…" in active
         assert all(
             part in active
             for part in (
@@ -272,7 +272,7 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
                 'class="product-folder__stage" hidden',
                 'aria-controls="viks-product-folder-choices"',
                 'id="google-konton"',
-                'action="/anslutningar/google/koppla-bort"',
+                'data-check="pending"',
                 'id="meta-konton"',
                 'src="/icons/meta-ads-manager.png"',
             )

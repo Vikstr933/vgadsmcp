@@ -277,7 +277,7 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
     behöver hanteras. När du kopplar bort en produkt tas den sparade åtkomsten för den
     anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google, LinkedIn eller Meta.</li>
   <li><strong>Ändringsunderlag och användningsstatistik.</strong> Statistiken visas för de
-    senaste 30 dagarna. Statistikposter och normala ändringsunderlag markeras för radering
+    senaste 30 dagarna. Vid läskontroller sparas status per produkt, tid för senaste lyckade läsning och antal problem i följd. Statistikposter och normala ändringsunderlag markeras för radering
     efter 30 dagar. Fysisk radering av markerade poster sker via Firestores tidsstyrda
     radering där den är aktiverad. Underlag för en ändring med oklart resultat kan behöva
     sparas tills utfallet har utretts, inom tillämpliga krav för datatypen.</li>

@@ -14,6 +14,8 @@ from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
 from ads_mcp import (
+    connection_health as health,
+    meta_auth,
     google_grant,
     google_media,
     gtm_drafts,
@@ -30,9 +32,7 @@ from ads_mcp.utils import get_googleads_service, google_ads_error_codes
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, principal
 
 status_mcp = FastMCP("status")
-GAdsId = Annotated[
-    str, Field(pattern=r"^(?:[0-9]{10}|[0-9]{3}-[0-9]{3}-[0-9]{4})$")
-]
+GAdsId = Annotated[str, Field(pattern=r"^(?:[0-9]{10}|[0-9]{3}-[0-9]{3}-[0-9]{4})$")]
 GtmId = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 LinkedInId = Annotated[str, Field(pattern=r"^[0-9]{1,20}$")]
 MetaId = Annotated[str, Field(pattern=f"^{meta_images.ACCOUNT_ID}$")]
@@ -41,17 +41,24 @@ MetaId = Annotated[str, Field(pattern=f"^{meta_images.ACCOUNT_ID}$")]
 def safe_check(call):
     try:
         return call()
-    except RefreshError:
-        return {
-            "result": "reconnect_required",
-            "message": "Google-åtkomsten behöver förnyas i Min översikt.",
-        }
+    except google_grant.GrantMissing:
+        return {"result": "not_connected"}
+    except (RefreshError, meta_auth.ReconnectMeta):
+        return {"result": "reconnect_required"}
     except GoogleAdsException as exc:
         return {
             "result": "access_failed",
             "api_codes": google_ads_error_codes(exc),
         }
     except WriteBlocked as exc:
+        if snapchat_auth.RECONNECT in str(exc) or "LinkedIn login has expired" in str(
+            exc
+        ):
+            return {"result": "reconnect_required"}
+        if str(exc).startswith(
+            ("Connect LinkedIn first", "Anslut ditt eget Meta-konto")
+        ):
+            return {"result": "not_connected"}
         return {"result": "unavailable", "message": str(exc)}
     except Exception:
         return {
@@ -71,9 +78,7 @@ def google_read(customer_id, manager_id):
         )
         identity = next(iter(response), None)
         if identity is None or str(identity.customer.id) != customer:
-            raise WriteBlocked(
-                "Google Ads returnerade inte det valda annonskontot."
-            )
+            raise WriteBlocked("Google Ads returnerade inte det valda annonskontot.")
         return {
             "result": "reachable",
             "target": customer,
@@ -142,9 +147,7 @@ def gtm_check(owner, account_id, container_id):
         return {"result": "configured", "mode": settings.mode}
 
     return {
-        "read": safe_check(
-            lambda: gtm_access(owner, google_grant.GTM_READ, path)
-        ),
+        "read": safe_check(lambda: gtm_access(owner, google_grant.GTM_READ, path)),
         "edit_grant_read_check": safe_check(
             lambda: gtm_access(owner, google_grant.GTM_EDIT, path)
         ),
@@ -175,17 +178,10 @@ def linkedin_check(owner, account_id):
 
 def google_product_check(owner, scope):
     def read():
-        if scope == google_grant.GA4_READ:
-            url = (
-                "https://analyticsadmin.googleapis.com/v1beta/accountSummaries"
-            )
-            params = {"pageSize": 1}
-        elif scope == google_grant.GSC_READ:
-            url = "https://www.googleapis.com/webmasters/v3/sites"
-            params = {"fields": "siteEntry(siteUrl)"}
-        else:
-            url = "https://www.googleapis.com/drive/v3/about"
-            params = {"fields": "kind"}
+        if scope != google_grant.DRIVE_READ:
+            return health.google_inventory(owner, scope)[0]
+        url = "https://www.googleapis.com/drive/v3/about"
+        params = {"fields": "kind"}
         with google_media.google_session(owner, scope) as client:
             google_media.checked(client.get(url, params=params, timeout=12))
         return {"result": "reachable"}
@@ -194,9 +190,7 @@ def google_product_check(owner, scope):
 
 
 def merchant_check(owner, account_id):
-    return {
-        "read": safe_check(lambda: merchant.check_connection(owner, account_id))
-    }
+    return {"read": safe_check(lambda: merchant.check_connection(owner, account_id))}
 
 
 def snapchat_check(owner, account_id):
@@ -213,9 +207,7 @@ def snapchat_check(owner, account_id):
 def meta_check(owner, account_id):
     def read():
         if account_id is not None:
-            account = meta_reporting.account(
-                meta_reporting.personal(owner, account_id)
-            )
+            account = meta_reporting.account(meta_reporting.personal(owner, account_id))
             return {
                 "result": "reachable",
                 "target": account["id"],
@@ -223,9 +215,7 @@ def meta_check(owner, account_id):
             }
         conn = meta_images.personal_connection(owner)
         if conn is None:
-            raise WriteBlocked(
-                "Anslut ditt eget Meta-konto under Min översikt i Viks."
-            )
+            raise WriteBlocked("Anslut ditt eget Meta-konto under Min översikt i Viks.")
         accounts = meta_images.accounts(conn)
         return {
             "result": "reachable",
@@ -254,7 +244,28 @@ def meta_check(owner, account_id):
             "evidence": evidence,
         }
 
-    return {"read": safe_check(read), "write_setup": safe_check(write_setup)}
+    result = {"read": safe_check(read), "write_setup": safe_check(write_setup)}
+    if (
+        account_id
+        and result["read"]["result"] == "reachable"
+        and result["write_setup"]["result"] == "account_role_visible"
+    ):
+        from ads_mcp import meta_workflow as workflow
+
+        try:
+            store = workflow.MetaPlanStore(workflow.policy())
+            pid = store.get_locked_plan_id(account_id)
+            if pid:
+                result["pending_change"] = {"status": "blocked"}
+                plan = workflow.load_plan(store, owner, pid)
+                if plan["change"]["customer_id"] == account_id:
+                    result["pending_change"] = {
+                        "status": plan["status"],
+                        "plan_id": pid,
+                    }
+        except Exception:
+            result.setdefault("pending_change", {"status": "unknown"})
+    return result
 
 
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -286,16 +297,16 @@ async def check_connections(
     linkedin_account_id: LinkedInId | None = None,
     merchant_account_id: merchant.MerchantId | None = None,
     meta_account_id: MetaId | None = None,
-    snapchat_account_id: Annotated[str, Field(pattern=f"^{snapchat.ID}$")] | None = None,
+    snapchat_account_id: (
+        Annotated[str, Field(pattern=f"^{snapchat.ID}$")] | None
+    ) = None,
 ) -> dict:
     """Test Viks connections and optional target accounts using read calls only. GTM also checks whether the separate edit grant can read the specified web container. A successful read check never verifies a write. Use known numeric IDs; omit them for a connection-level check."""
     try:
         owner = principal()
     except WriteBlocked as exc:
         raise ToolError(str(exc)) from None
-    if product in ("gtm", "all") and bool(gtm_account_id) != bool(
-        gtm_container_id
-    ):
+    if product in ("gtm", "all") and bool(gtm_account_id) != bool(gtm_container_id):
         raise ToolError("Ange både GTM-kontots och containerns numeriska ID.")
     if (
         product in ("google_ads", "all")
@@ -326,7 +337,9 @@ async def check_connections(
         *(run_in_threadpool(*check) for check in selected.values())
     )
     return {
-        "checks": dict(zip(selected, results)),
+        "checks": {
+            key: health.guidance(key, row) for key, row in zip(selected, results)
+        },
         "write_verified": False,
         "message": "Kontrollen läser API:erna. En godkänd skrivning behöver verifieras i en separat körning.",
     }

@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
-from ads_mcp import snapchat, snapchat_auth
+from ads_mcp import snapchat, snapchat_auth, connection_health as health
 from ads_mcp import google_grant, google_media, merchant_sheets, meta_auth, meta_images
 from ads_mcp.membership import (
     ACCOUNT,
@@ -62,7 +62,7 @@ HEAD = {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": HEADERS["Content-Security-Policy"].replace(
         "style-src 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'",
+        "style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src 'self'",
     ),
 }
 
@@ -97,16 +97,23 @@ def page(
     )
     headers = HEAD
     if meta_login:
-        headers = {**HEAD, "Content-Security-Policy": HEAD["Content-Security-Policy"].replace(
-            "form-action 'self'", "form-action 'self' https://www.facebook.com"
-        )}
+        headers = {
+            **HEAD,
+            "Content-Security-Policy": HEAD["Content-Security-Policy"].replace(
+                "form-action 'self'", "form-action 'self' https://www.facebook.com"
+            ),
+        }
     if (product_folder or title == "Anslutningar") and snapchat_auth.configured():
-        headers = {**headers, "Content-Security-Policy": headers["Content-Security-Policy"].replace(
-            "form-action 'self'", "form-action 'self' https://accounts.snapchat.com"
-        )}
+        headers = {
+            **headers,
+            "Content-Security-Policy": headers["Content-Security-Policy"].replace(
+                "form-action 'self'", "form-action 'self' https://accounts.snapchat.com"
+            ),
+        }
     folder_assets = (
         '<link rel="stylesheet" href="/produktmapp.css"><script src="/produktmapp.js" defer></script>'
-        if product_folder else ""
+        if product_folder
+        else ""
     )
     admin_styles = '<link rel="stylesheet" href="/admin.css">' if admin else ""
     return HTMLResponse(
@@ -161,16 +168,21 @@ async def google_start(request, *, sheet_ticket=None):
         linkedin_first = channel == "linkedin"
         scope = CHANNEL_SCOPES.get(channel)
         target = request.query_params.get("till", "")
-        if target not in (
-            ACTIVITY_PATH,
-            ACCOUNT,
-            ADMIN,
-            ADMIN_HOME,
-            MEMBERS,
-            MERCHANT_CHECK,
-        ) and target not in ADMIN_NAVIGATION and not re.fullmatch(
-            r"/(?:(?:(?:linkedin|gtm|merchant|meta)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
-            target,
+        if (
+            target
+            not in (
+                ACTIVITY_PATH,
+                ACCOUNT,
+                ADMIN,
+                ADMIN_HOME,
+                MEMBERS,
+                MERCHANT_CHECK,
+            )
+            and target not in ADMIN_NAVIGATION
+            and not re.fullmatch(
+                r"/(?:(?:(?:linkedin|gtm|merchant|meta)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
+                target,
+            )
         ):
             target = HOME
         bound = None
@@ -206,9 +218,7 @@ async def google_start(request, *, sheet_ticket=None):
                 "redirect_uri": settings["base_url"] + "/auth/callback",
                 "response_type": "code",
                 "scope": "openid email " + scope if scope else "openid email",
-                "prompt": (
-                    "select_account consent" if bound else "select_account"
-                ),
+                "prompt": ("select_account consent" if bound else "select_account"),
                 **({"access_type": "offline"} if bound else {}),
                 "state": state,
                 "code_challenge": challenge,
@@ -242,18 +252,18 @@ async def google_start(request, *, sheet_ticket=None):
         return response
     except WriteBlocked:
         if sheet_ticket is not None:
-            return page(
-                "Länken har gått ut. Be Claude öppna samma förslag igen.", 410
-            )
+            return page("Länken har gått ut. Be Claude öppna samma förslag igen.", 410)
         return page("Google-inloggningen kunde inte startas.", 503)
     except Exception:
         return page("Google-inloggningen kunde inte startas.", 503)
 
 
 async def sheet_consent_start(request):
-    return await google_start(
-        request, sheet_ticket=request.path_params["ticket"]
-    )
+    return await google_start(request, sheet_ticket=request.path_params["ticket"])
+
+
+class AccountList(list):
+    incomplete = False
 
 
 def google_accounts(credentials):
@@ -284,19 +294,58 @@ def google_accounts(credentials):
         try:
             rows = details.search(
                 customer_id=account_id,
-                query="SELECT customer.id, customer.descriptive_name FROM customer LIMIT 1",
+                query="SELECT customer.id, customer.descriptive_name, customer.manager FROM customer LIMIT 1",
                 retry=None,
                 timeout=remaining,
             )
             row = next(iter(rows), None)
             if row is not None and str(row.customer.id) == account_id:
-                return row.customer.descriptive_name.strip()
+                return (
+                    row.customer.descriptive_name.strip(),
+                    getattr(row.customer, "manager", False) is True,
+                )
         except (GoogleAdsException, GoogleAPICallError, GoogleAuthError):
             pass
         return ""
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        return list(zip(ids, pool.map(account_name, ids)))
+        names = list(pool.map(account_name, ids))
+    result = AccountList()
+    seen = set(ids)
+    for account_id, item in zip(ids, names):
+        name, manager = item or ("", False)
+        result.append((account_id, name + (" · MCC" if manager else "")))
+        if not item:
+            result.incomplete = True
+        if not manager:
+            continue
+        remaining = deadline + 6 - monotonic()
+        if remaining <= 0:
+            result.incomplete = True
+            continue
+        try:
+            rows = details.search(
+                customer_id=account_id,
+                query=(
+                    "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager "
+                    "FROM customer_client WHERE customer_client.level > 0 LIMIT 1001"
+                ),
+                retry=None,
+                timeout=remaining,
+            )
+            for i, row in enumerate(rows):
+                if i == 1000:
+                    result.incomplete = True
+                    break
+                child = row.customer_client
+                key = str(child.id)
+                if key not in seen:
+                    seen.add(key)
+                    label = child.descriptive_name + (" · MCC" if child.manager else "")
+                    result.append((key, f"{label} · via {account_id}"))
+        except (GoogleAdsException, GoogleAPICallError, GoogleAuthError):
+            result.incomplete = True
+    return result
 
 
 async def google_callback(request):
@@ -314,16 +363,12 @@ async def google_callback(request):
         ) or not request.query_params.get("code"):
             raise ValueError("Unverified login")
         settings = config(storage_only=True)
-        async with httpx.AsyncClient(
-            timeout=15, follow_redirects=False
-        ) as client:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
             exchange = await client.post(
                 "https://oauth2.googleapis.com/token",
                 data={
                     "client_id": os.environ["GOOGLE_ADS_MCP_OAUTH_CLIENT_ID"],
-                    "client_secret": os.environ[
-                        "GOOGLE_ADS_MCP_OAUTH_CLIENT_SECRET"
-                    ],
+                    "client_secret": os.environ["GOOGLE_ADS_MCP_OAUTH_CLIENT_SECRET"],
                     "redirect_uri": settings["base_url"] + "/auth/callback",
                     "grant_type": "authorization_code",
                     "code": request.query_params["code"],
@@ -368,14 +413,10 @@ async def google_callback(request):
                     CHANNEL_SCOPES[channel],
                 )
             else:
-                await run_in_threadpool(
-                    google_grant.save, owner, exchange.json()
-                )
+                await run_in_threadpool(google_grant.save, owner, exchange.json())
         snapshot = crypto().encrypt(json.dumps(identity).encode()).decode()
         sid = await run_in_threadpool(
-            lambda: connection_store().issue(
-                "dashboard", {"snapshot": snapshot}
-            )
+            lambda: connection_store().issue("dashboard", {"snapshot": snapshot})
         )
         destination = (
             await run_in_threadpool(linkedin_link, owner)
@@ -391,9 +432,7 @@ async def google_callback(request):
             '<p>Google-inloggningen avbröts eller hann gå ut.</p><a href="/anslutningar">Försök igen</a>',
             400,
         )
-    response.delete_cookie(
-        FLOW, path="/", secure=True, httponly=True, samesite="lax"
-    )
+    response.delete_cookie(FLOW, path="/", secure=True, httponly=True, samesite="lax")
     return response
 
 
@@ -437,6 +476,12 @@ class ChannelDetails(NamedTuple):
     content: str = ""
 
 
+def inventory_status(has_items, content):
+    return ChannelDetails(
+        *health.LABELS["reachable" if has_items else "limited"], True, content
+    )
+
+
 def accounts_disclosure(rows, *, following="", expanded=False, google=False):
     attributes = ""
     if google:
@@ -460,12 +505,10 @@ def linkedin_details(owner, cursor):
         if "Connect LinkedIn first" in str(exc):
             return ChannelDetails("Ej anslutet", "neutral", False)
         if "expired" in str(exc):
-            return ChannelDetails("Åtkomsten har gått ut", "warning", True)
+            return ChannelDetails(*health.LABELS["reconnect_required"], True)
         return ChannelDetails("Status kunde inte hämtas", "warning", False)
     try:
-        result = LinkedInAPI(grant["access_token"]).accounts(
-            cursor or None, 100
-        )
+        result = LinkedInAPI(grant["access_token"]).accounts(cursor or None, 100)
         rows = [
             html.escape(str(item.get("name", "")))
             + " · "
@@ -481,13 +524,11 @@ def linkedin_details(owner, cursor):
             else ""
         )
         listing = (
-            accounts_disclosure(
-                rows, following=following, expanded=bool(cursor)
-            )
+            accounts_disclosure(rows, following=following, expanded=bool(cursor))
             if rows or following
             else "<p>Inga annonskonton hittades.</p>"
         )
-        return ChannelDetails("Anslutet", "good", True, listing)
+        return inventory_status(bool(rows or following), listing)
     except Exception:
         return ChannelDetails(
             "Åtkomst sparad",
@@ -505,50 +546,87 @@ def linkedin_link(owner):
 
 def snapchat_card(user):
     if not snapchat_auth.configured():
-        return channel_card("snapchat", ChannelDetails("Pilot · ej aktiverad", "neutral", False), "")
+        return channel_card(
+            "snapchat", ChannelDetails("Pilot · ej aktiverad", "neutral", False), ""
+        )
     connect = '<form method="post" action="/snapchat/connect"><button>Anslut Snapchat Ads</button></form>'
     note = "<p>Snap ger läs- och skrivbehörighet. Viks använder bara läsning i piloten.</p>"
     try:
         token = snapchat_auth.grant(user["owner"])
         if not token:
-            return channel_card("snapchat", ChannelDetails("Ej anslutet", "neutral", False, note), connect)
-        rows = [f"{html.escape(a['name'] or '')} · {a['id']}" for a in snapchat.accounts(token)]
-        listing = accounts_disclosure(rows) if rows else "<p>Inga annonskonton hittades.</p>"
-        info = ChannelDetails("Anslutet · endast läsning", "good", True, listing + note)
+            return channel_card(
+                "snapchat",
+                ChannelDetails("Ej anslutet", "neutral", False, note),
+                connect,
+            )
+        rows = [
+            f"{html.escape(a['name'] or '')} · {a['id']}"
+            for a in snapchat.accounts(token)
+        ]
+        listing = (
+            accounts_disclosure(rows) if rows else "<p>Inga annonskonton hittades.</p>"
+        )
+        info = inventory_status(bool(rows), listing + note)
     except Exception:
         info = ChannelDetails("Åtkomst kunde inte bekräftas", "warning", True, note)
-    return channel_card("snapchat", info, connect, connect.replace("Anslut Snapchat Ads", "Anslut igen"))
+    return channel_card(
+        "snapchat", info, connect, connect.replace("Anslut Snapchat Ads", "Anslut igen")
+    )
 
 
 def meta_card(user, cursor):
     if not meta_auth.configured():
-        return channel_card("meta", ChannelDetails("Anslutning kommer snart", "neutral", False), "")
+        return channel_card(
+            "meta", ChannelDetails("Anslutning kommer snart", "neutral", False), ""
+        )
     connect = f'<form method="post" action="{meta_auth.CONNECT}"><button>Anslut Meta</button></form>'
     renew = f'<form method="post" action="{meta_auth.CONNECT}"><button class="subtle">Anslut Meta igen</button></form>'
     try:
         conn = meta_images.personal_connection(user["owner"])
     except meta_auth.ReconnectMeta:
-        return channel_card("meta", ChannelDetails("Anslut igen", "warning", True), connect, renew)
+        return channel_card(
+            "meta",
+            ChannelDetails(*health.LABELS["reconnect_required"], True),
+            connect,
+            renew,
+        )
     except Exception:
-        return channel_card("meta", ChannelDetails("Status kunde inte hämtas", "warning", False), connect)
+        return channel_card(
+            "meta",
+            ChannelDetails("Status kunde inte hämtas", "warning", False),
+            connect,
+        )
     if conn is None:
-        return channel_card("meta", ChannelDetails("Ej anslutet", "neutral", False), connect)
+        return channel_card(
+            "meta", ChannelDetails("Ej anslutet", "neutral", False), connect
+        )
     try:
         result = meta_images.accounts(conn, cursor if len(cursor) <= 4096 else None)
     except Exception:
-        info = ChannelDetails("Åtkomst sparad", "warning", True, "<p>Kontolistan kunde inte hämtas.</p>")
+        info = ChannelDetails(
+            "Åtkomst sparad", "warning", True, "<p>Kontolistan kunde inte hämtas.</p>"
+        )
         return channel_card("meta", info, connect, renew)
-    rows = [f"{html.escape(account['name'])} · {account['id']}" for account in result["accounts"]]
+    rows = [
+        f"{html.escape(account['name'])} · {account['id']}"
+        for account in result["accounts"]
+    ]
     after = result.get("next_cursor")
     following = (
-        '<a href="?' + html.escape(urlencode({"meta_sida": after}), quote=True)
-        + '#meta-konton">Nästa sida</a>' if after else ""
+        '<a href="?'
+        + html.escape(urlencode({"meta_sida": after}), quote=True)
+        + '#meta-konton">Nästa sida</a>'
+        if after
+        else ""
     )
     listing = (
         accounts_disclosure(rows, following=following, expanded=bool(cursor))
-        if rows or following else "<p>Inga annonskonton hittades.</p>"
+        if rows or following
+        else "<p>Inga annonskonton hittades.</p>"
     )
-    return channel_card("meta", ChannelDetails("Anslutet", "good", True, listing), connect)
+    return channel_card(
+        "meta", inventory_status(bool(rows or following), listing), connect
+    )
 
 
 async def dashboard(request):
@@ -565,10 +643,7 @@ async def dashboard(request):
         if await run_in_threadpool(member_state, user) != "active":
             return RedirectResponse(ACCOUNT, 303, headers=HEAD)
         if request.method == "POST":
-            if (
-                request.headers.get("origin")
-                != config(storage_only=True)["base_url"]
-            ):
+            if request.headers.get("origin") != config(storage_only=True)["base_url"]:
                 return page("Ogiltigt ursprung.", 403)
             destination = await run_in_threadpool(linkedin_link, user["owner"])
             return RedirectResponse(destination, 303, headers=HEAD)
@@ -590,10 +665,8 @@ async def dashboard(request):
 
 async def google_details(user):
     try:
-        credentials = await run_in_threadpool(
-            google_grant.credentials, user["owner"]
-        )
-    except WriteBlocked:
+        credentials = await run_in_threadpool(google_grant.credentials, user["owner"])
+    except google_grant.GrantMissing:
         return ChannelDetails("Ej anslutet", "neutral", False)
     except Exception:
         return ChannelDetails("Status kunde inte hämtas", "warning", False)
@@ -607,7 +680,11 @@ async def google_details(user):
             "<p>Kontolistan kunde inte hämtas.</p>",
         )
     rows = [
-        (f'<span class="google-account-name">{html.escape(name)}</span>' if name else "")
+        (
+            f'<span class="google-account-name">{html.escape(name)}</span>'
+            if name
+            else ""
+        )
         + f'<span class="google-account-id">{html.escape(account_id)}</span>'
         for account_id, name in accounts
     ]
@@ -616,18 +693,32 @@ async def google_details(user):
         if rows
         else "<p>Inga direkt åtkomliga annonskonton hittades.</p>"
     )
-    return ChannelDetails("Anslutet", "good", True, listing)
+    if getattr(accounts, "incomplete", False):
+        listing += "<p>Vissa namn eller underkonton kunde inte hämtas. Testa igen.</p>"
+        return ChannelDetails(*health.LABELS["limited"], True, listing)
+    return inventory_status(bool(accounts), listing)
 
 
 def channel_card(key, info, primary, secondary=""):
     title = PRODUCTS[key][0]
+    state = next(
+        (k for k, (label, _) in health.LABELS.items() if label == info.label), None
+    )
+    if info.label == "Kontrollerar…":
+        state = "pending"
+    if not state:
+        state = "not_connected" if info.tone == "neutral" else "unavailable"
+    if info.tone == "warning" and state == "unavailable":
+        info = info._replace(label=health.LABELS[state][0], tone="error")
     if info.linked and key != "drive":
+        if key not in ("snapchat", "meta") or not secondary:
+            secondary += primary.replace(">Anslut ", ">Anslut igen · ")
         primary = (
             f'<form method="post" action="{HOME}/{key}/koppla-bort">'
             f'<button class="disconnect" aria-label="Koppla bort {title}">Koppla bort</button></form>'
         )
     return (
-        f'<section class="channel-card" id="{key}-konton" aria-labelledby="{key}-product">'
+        f'<section class="channel-card" id="{key}-konton" data-check="{state}" aria-labelledby="{key}-product">'
         '<div class="channel-card__heading">'
         + product_icon(key)
         + f'<h2 id="{key}-product">{title}</h2></div>'
@@ -637,42 +728,81 @@ def channel_card(key, info, primary, secondary=""):
     )
 
 
+CHANNELS = ("google", "linkedin", "gtm", "ga4", "merchant", "gsc", "meta", "snapchat")
+
+
+async def render_channel(key, user, request):
+    if key == "google":
+        return channel_card(
+            key,
+            await google_details(user),
+            '<a class="btn" href="/anslutningar/google?kanal=google&amp;till=/mitt-konto">Anslut Google Ads</a>',
+        )
+    if key == "linkedin":
+        info = await run_in_threadpool(
+            linkedin_details, user["owner"], request.query_params.get("sida", "")[:4096]
+        )
+        return channel_card(
+            key,
+            info,
+            '<form method="post" action="/anslutningar"><button>Anslut LinkedIn</button></form>',
+        )
+    if key == "meta":
+        return await run_in_threadpool(
+            meta_card, user, request.query_params.get("meta_sida", "")
+        )
+    if key == "snapchat":
+        return await run_in_threadpool(snapchat_card, user)
+    if key == "gtm":
+        return await run_in_threadpool(gtm_card, user["owner"])
+    return await run_in_threadpool(read_card, user["owner"], key)
+
+
+async def channel_probe(request):
+    from ads_mcp import admin_state
+
+    key = request.path_params["channel"]
+    if (
+        key not in CHANNELS
+        or request.headers.get("origin") != config(storage_only=True)["base_url"]
+    ):
+        return HTMLResponse("", 403, headers=HEAD)
+    user = await run_in_threadpool(session, request)
+    if not user or await run_in_threadpool(member_state, user) != "active":
+        return HTMLResponse("", 401, headers=HEAD)
+    try:
+        card = await render_channel(key, user, request)
+    except Exception:
+        return HTMLResponse("", 503, headers=HEAD)
+    state = re.search(r'data-check="([a-z_]+)"', card)[1]
+    product = "google_ads" if key == "google" else key
+    if state not in ("unchecked", "not_connected"):
+        await admin_state.record_best_effort(
+            admin_state.record_connection_checks,
+            user["owner"],
+            {"checks": {product: {"read": {"result": state}}}},
+        )
+    return HTMLResponse(card, headers=HEAD)
+
+
 async def channel_cards(user, request, *, product_folder=False):
     import asyncio
 
-    google, linkedin, gtm, ga4, merchant, gsc, snap, meta = await asyncio.gather(
-        google_details(user),
-        run_in_threadpool(
-            linkedin_details,
-            user["owner"],
-            request.query_params.get("sida", ""),
-        ),
-        run_in_threadpool(gtm_card, user["owner"]),
-        run_in_threadpool(read_card, user["owner"], "ga4"),
-        run_in_threadpool(read_card, user["owner"], "merchant"),
-        run_in_threadpool(read_card, user["owner"], "gsc"),
-        run_in_threadpool(snapchat_card, user),
-        run_in_threadpool(meta_card, user, request.query_params.get("meta_sida", "")),
-    )
-    cards = (
-        channel_card(
-            "google",
-            google,
-            '<a class="btn" href="/anslutningar/google?kanal=google&amp;till=/mitt-konto">Anslut Google Ads</a>',
+    if product_folder:
+        cards = "".join(
+            channel_card(
+                key,
+                ChannelDetails("Kontrollerar…", "neutral", False),
+                '<a href="/anslutningar">Visa anslutningar</a>',
+            )
+            for key in CHANNELS
         )
-        + channel_card(
-            "linkedin",
-            linkedin,
-            '<form method="post" action="/anslutningar">'
-            "<button>Anslut LinkedIn</button></form>",
+    else:
+        cards = "".join(
+            await asyncio.gather(
+                *(render_channel(key, user, request) for key in CHANNELS)
+            )
         )
-        + gtm
-        + ga4
-        + merchant
-        + gsc
-        + meta
-        + snap
-    )
     if product_folder:
         cards = (
             '<div class="product-folder" data-product-folder role="region" aria-label="Plattformar">'
@@ -686,10 +816,11 @@ async def channel_cards(user, request, *, product_folder=False):
             'role="group" aria-label="Välj plattform"></div></div>'
             '<div class="grid channels-grid product-folder__panels">'
             '<p class="product-folder__hint" hidden>Välj en plattform i mappen.</p>'
-            + cards + '</div></div>'
+            + cards
+            + "</div></div>"
         )
     else:
-        cards = '<div class="grid channels-grid">' + cards + '</div>'
+        cards = '<div class="grid channels-grid">' + cards + "</div>"
     return (
         cards
         + '<small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
@@ -697,16 +828,47 @@ async def channel_cards(user, request, *, product_folder=False):
     )
 
 
+def verified_google(owner, channel, status):
+    from ads_mcp import merchant
+    from ads_mcp.tools.status import safe_check, gtm_access
+
+    items = []
+
+    def probe():
+        if channel == "gtm":
+            return gtm_access(owner, google_grant.GTM_READ, None)
+        if channel == "merchant":
+            with merchant.session(owner, read_only=True) as client:
+                data = merchant.list_accounts(client, page_size=100)
+                items.extend(
+                    str(x.get("accountName", "")) + " · " + x["name"].split("/")[-1]
+                    for x in data.get("accounts", [])
+                )
+                return {
+                    "result": "reachable",
+                    "has_visible_accounts": bool(items),
+                    "partial": bool(data.get("nextPageToken")),
+                }
+        read, labels = health.google_inventory(owner, CHANNEL_SCOPES[channel])
+        items.extend(labels)
+        return read
+
+    read = safe_check(probe)
+    label, tone = health.LABELS[health.signal(read)]
+    body = status.content
+    if items:
+        body += accounts_disclosure([html.escape(x) for x in items])
+    if read.get("partial"):
+        body += "<p>Fler konton finns. Sökningen gäller visade konton.</p>"
+    return ChannelDetails(label, tone, True, body)
+
+
 def read_card(owner, channel):
     merchant_links = ""
     try:
-        linked = (
-            google_grant.grant_ref(owner, CHANNEL_SCOPES[channel]).get().exists
-        )
+        linked = google_grant.grant_ref(owner, CHANNEL_SCOPES[channel]).get().exists
         status = ChannelDetails(
-            "Anslutet" if linked else "Ej anslutet",
-            "good" if linked else "neutral",
-            linked,
+            *health.LABELS["unchecked" if linked else "not_connected"], linked
         )
         if channel == "gsc":
             status = status._replace(
@@ -749,11 +911,9 @@ def read_card(owner, channel):
             )
     except Exception:
         status = ChannelDetails("Status kunde inte hämtas", "warning", False)
-    action = (
-        "Förnya läsåtkomst"
-        if status.linked
-        else "Anslut " + PRODUCTS[channel][0]
-    )
+    if status.linked and channel != "drive":
+        status = verified_google(owner, channel, status)
+    action = "Förnya läsåtkomst" if status.linked else "Anslut " + PRODUCTS[channel][0]
     return channel_card(
         channel,
         status,
@@ -776,9 +936,7 @@ async def merchant_connection_page(request):
     if await run_in_threadpool(member_state, user) != "active":
         return RedirectResponse(ACCOUNT, 303, headers=HEAD)
     try:
-        result = await run_in_threadpool(
-            merchant.check_connection, user["owner"]
-        )
+        result = await run_in_threadpool(merchant.check_connection, user["owner"])
         if result["result"] == "reachable":
             message = (
                 "Merchant API fungerar. Google hittar Merchant Center-konton för ditt konto."
@@ -813,9 +971,7 @@ async def manage_drive_folders(request):
             if not re.fullmatch(google_media.FILE_ID, root):
                 raise WriteBlocked("Ogiltigt mapp-ID.")
             await run_in_threadpool(
-                lambda: google_media.folders(user["owner"])
-                .document(root)
-                .delete()
+                lambda: google_media.folders(user["owner"]).document(root).delete()
             )
         else:
             await run_in_threadpool(
@@ -830,12 +986,8 @@ async def manage_drive_folders(request):
 
 def gtm_card(owner):
     try:
-        linked = (
-            google_grant.grant_ref(owner, google_grant.GTM_READ).get().exists
-        )
-        edit_linked = (
-            google_grant.grant_ref(owner, google_grant.GTM_EDIT).get().exists
-        )
+        linked = google_grant.grant_ref(owner, google_grant.GTM_READ).get().exists
+        edit_linked = google_grant.grant_ref(owner, google_grant.GTM_EDIT).get().exists
     except Exception:
         status = ChannelDetails("Status kunde inte hämtas", "warning", False)
         linked = edit_linked = False
@@ -848,11 +1000,17 @@ def gtm_card(owner):
             "<p>Utkast aktiverade.</p>" if edit_linked else "",
         )
     secondary = ""
+    if linked:
+        status = verified_google(owner, "gtm", status)
+    elif edit_linked:
+        status = ChannelDetails(*health.LABELS["limited"], True)
     if linked and not edit_linked:
-        secondary = '<a href="/anslutningar/google?kanal=gtm_edit">Aktivera GTM-utkast</a>'
-    elif edit_linked and not linked:
         secondary = (
-            '<a href="/anslutningar/google?kanal=gtm">Aktivera läsåtkomst</a>'
+            '<a href="/anslutningar/google?kanal=gtm_edit">Aktivera GTM-utkast</a>'
+        )
+    elif edit_linked:
+        secondary = (
+            '<a href="/anslutningar/google?kanal=gtm_edit">Förnya GTM-utkast</a>'
         )
     return channel_card(
         "gtm",
@@ -883,11 +1041,11 @@ async def disconnect_channel(request):
         if not user or await run_in_threadpool(member_state, user) != "active":
             return RedirectResponse(ACCOUNT, 303, headers=HEAD)
         if channel == "linkedin":
-            await run_in_threadpool(
-                connection_store().disconnect, user["owner"]
-            )
+            await run_in_threadpool(connection_store().disconnect, user["owner"])
         elif channel == "snapchat":
-            await run_in_threadpool(lambda: snapchat_auth.document(user["owner"]).delete())
+            await run_in_threadpool(
+                lambda: snapchat_auth.document(user["owner"]).delete()
+            )
         elif channel == "meta":
             await run_in_threadpool(meta_auth.store().disconnect, user["owner"])
         else:
@@ -902,9 +1060,7 @@ async def disconnect_channel(request):
                 scopes.append(google_grant.GTM_EDIT)
             if channel == "merchant":
                 scopes.append(google_grant.MERCHANT_SHEETS)
-            await run_in_threadpool(
-                google_grant.disconnect, user["owner"], scopes
-            )
+            await run_in_threadpool(google_grant.disconnect, user["owner"], scopes)
     except Exception:
         return page(
             '<p>Produkten kunde inte kopplas bort. Försök igen.</p><a href="/mitt-konto">Min översikt</a>',
@@ -914,9 +1070,7 @@ async def disconnect_channel(request):
 
 
 def claude_setup():
-    address = html.escape(
-        config(storage_only=True)["base_url"] + "/mcp", quote=True
-    )
+    address = html.escape(config(storage_only=True)["base_url"] + "/mcp", quote=True)
     return (
         '<section id="claude"><h2>Anslut i Claude</h2>'
         "<p>Lägg till Viks Annonsverktyg en gång i Claude. Samma adress fungerar för Google Ads, LinkedIn Ads och Google Tag Manager.</p>"
@@ -936,9 +1090,7 @@ async def logout(request):
     sid = request.cookies.get(SESSION)
     if sid:
         try:
-            await run_in_threadpool(
-                connection_store().consume, sid, "dashboard"
-            )
+            await run_in_threadpool(connection_store().consume, sid, "dashboard")
         except WriteBlocked:
             pass
     response = RedirectResponse("/", 303, headers=HEAD)
@@ -955,6 +1107,7 @@ def register_dashboard(mcp):
         mcp.custom_route(path, methods=["GET"])(admin_page)
     mcp.custom_route("/logga-ut", methods=["POST"])(logout)
     mcp.custom_route(ACTIVITY_PATH, methods=["GET"])(activity_page)
+    mcp.custom_route(HOME + "/{channel}/kontrollera", methods=["POST"])(channel_probe)
     mcp.custom_route(HOME, methods=["GET", "POST"])(dashboard)
     mcp.custom_route(HOME + "/drive-mappar", methods=["GET", "POST"])(
         manage_drive_folders
@@ -963,7 +1116,7 @@ def register_dashboard(mcp):
         disconnect_channel
     )
     mcp.custom_route(MERCHANT_CHECK, methods=["GET"])(merchant_connection_page)
-    mcp.custom_route(
-        merchant_sheets.CONSENT_PATH + "/{ticket}", methods=["GET"]
-    )(sheet_consent_start)
+    mcp.custom_route(merchant_sheets.CONSENT_PATH + "/{ticket}", methods=["GET"])(
+        sheet_consent_start
+    )
     mcp.custom_route(HOME + "/google", methods=["GET"])(google_start)

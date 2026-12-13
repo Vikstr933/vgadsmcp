@@ -45,6 +45,9 @@ RESULTS = {
     "blocked": "Åtgärden är blockerad",
 }
 SIGNALS = {
+    "limited": "Begränsad åtkomst",
+    "not_connected": "Ej ansluten",
+    "unchecked": "Ej kontrollerad",
     "reachable": "Läsning nådde plattformen",
     "reconnect_required": "Behöver förnyas",
     "access_failed": "Åtkomst avvisad",
@@ -369,13 +372,34 @@ def record_connection_checks(owner, result):
                 signal = check.get("result") or check.get("mode")
                 if isinstance(signal, str) and signal in SIGNALS:
                     signals[key] = signal
+        if row.get("connection_state") in (
+            "limited",
+            "not_connected",
+            "unavailable",
+            "access_failed",
+            "reconnect_required",
+        ):
+            signals["read"] = row["connection_state"]
         if signals:
             products[product] = signals
     if products:
         client = db()
         collection = client.collection("viks_admin_connection_checks")
         batch = client.batch()
+        from google.cloud.firestore_v1 import Increment, DELETE_FIELD
+
         for product, signals in products.items():
+            read = signals.get("read")
+            if read == "reachable":
+                signals["last_ok"] = now
+            signals["failures"] = (
+                Increment(1)
+                if read
+                in ("limited", "access_failed", "unavailable", "reconnect_required")
+                else 0
+            )
+            for key in ("write_setup", "edit_grant_read_check"):
+                signals.setdefault(key, DELETE_FIELD)
             batch.set(
                 collection.document(f"{owner}_{product}"),
                 {
@@ -383,6 +407,7 @@ def record_connection_checks(owner, result):
                     "at": now,
                     "delete_after": now + timedelta(days=RETENTION_DAYS),
                 },
+                merge=True,
             )
         batch.commit(retry=None, timeout=2)
 
@@ -568,6 +593,28 @@ def managed_members(after):
         query = query.start_after({"__name__": ref.document(after)})
     docs = list(query.limit(51).stream(timeout=5))
     result = []
+    issues = {}
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
+        for snap in (
+            db()
+            .collection("viks_admin_connection_checks")
+            .where(filter=FieldFilter("failures", ">=", 2))
+            .stream(timeout=3)
+        ):
+            info = snap.to_dict()
+            if info.get("at") and info["at"] >= cutoff:
+                owner, _, product = snap.id.partition("_")
+                issues.setdefault(owner, []).append(
+                    {
+                        "google_ads": "Google Ads",
+                        "gsc": "Search Console",
+                        "ga4": "GA4",
+                        "gtm": "GTM",
+                    }.get(product, product.capitalize())
+                )
+    except Exception:
+        issues = None
     for doc in docs[:50]:
         row = doc.to_dict()
         result.append(
@@ -575,6 +622,11 @@ def managed_members(after):
                 doc.id,
                 crypto().decrypt(row["email"].encode()).decode(),
                 row.get("status", "missing"),
+                (
+                    ", ".join(sorted(issues.get(doc.id, [])))
+                    if issues is not None
+                    else "Kontroll otillgänglig"
+                ),
             )
         )
     return result, docs[49].id if len(docs) > 50 else None
@@ -630,7 +682,14 @@ def member_connections(owner):
                 connection_checks.document(f"{owner}_{product}")
                 for product in check_products
             ],
-            field_paths=["at", "read", "write_setup", "edit_grant_read_check"],
+            field_paths=[
+                "at",
+                "read",
+                "write_setup",
+                "edit_grant_read_check",
+                "last_ok",
+                "failures",
+            ],
             timeout=5,
         )
     }
@@ -652,7 +711,9 @@ def member_connections(owner):
             and product in ("meta", "snapchat")
             and isinstance(grant.get("delete_after"), datetime)
         ):
-            expires = grant["delete_after"] - timedelta(days=1 if product == "meta" else 0)
+            expires = grant["delete_after"] - timedelta(
+                days=1 if product == "meta" else 0
+            )
         status = "Sparad anslutning" if saved else "Ingen sparad anslutning"
         if expires and expires <= now + timedelta(minutes=1):
             status = "Behöver förnyas"
@@ -680,6 +741,14 @@ def member_connections(owner):
                     else ""
                 ),
                 "checked_at": check.get("at"),
+                "last_ok": (
+                    check["last_ok"]
+                    if product != "gtm_edit"
+                    and isinstance(check.get("last_ok"), datetime)
+                    and now - check["last_ok"] < timedelta(days=RETENTION_DAYS)
+                    else None
+                ),
+                "failures": check.get("failures", 0) if product != "gtm_edit" else 0,
             }
         )
     return {

@@ -11,7 +11,7 @@
 
   const statusOf = (card) => card.querySelector(".channel-state");
   const firstRowSize = Math.ceil(cards.length / 2);
-  const resets = [];
+  const resets = cards.map(() => () => {});
   const icons = cards.map((card, index) => {
     const title = card.querySelector("h2");
     const status = statusOf(card);
@@ -53,6 +53,12 @@
     });
     choices.append(icon);
 
+    return icon;
+  });
+
+  function bindDisconnect(card) {
+    const title = card.querySelector("h2");
+    const local = [];
     for (const form of card.querySelectorAll('form[action$="/koppla-bort"]')) {
       const submit = form.querySelector("button");
       const cancel = document.createElement("button");
@@ -71,7 +77,7 @@
         else submit.removeAttribute("aria-label");
         cancel.hidden = true;
       };
-      resets.push(reset);
+      local.push(reset);
       cancel.addEventListener("click", () => {
         reset();
         submit.focus();
@@ -86,8 +92,111 @@
         cancel.hidden = false;
       });
     }
-    return icon;
-  });
+    resets[cards.indexOf(card)] = () => local.forEach(reset => reset());
+  }
+
+  function enableSearch(card) {
+    for (const list of card.querySelectorAll(".channel-accounts ul")) {
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Sök namn eller ID";
+      search.setAttribute("aria-label", "Sök bland visade konton");
+      const count = document.createElement("small");
+      count.setAttribute("role","status");
+      const rows = [...list.children];
+      const normalize = s => s.toLocaleLowerCase("sv").replace(/[\s-]/g,"");
+      const labels = rows.map(row=>normalize(row.textContent));
+      search.addEventListener("input", () => {
+        const q = normalize(search.value);
+        let matches = 0;
+        rows.forEach((row,i) => {
+          row.hidden = !labels[i].includes(q);
+          if (!row.hidden) matches++;
+        });
+        count.textContent = matches + " av " + rows.length;
+      });
+      list.before(search,count);
+      count.textContent = rows.length + " visade";
+    }
+  }
+
+  function updateIcon(index) {
+    const card = cards[index], icon = icons[index];
+    const state = statusOf(card);
+    icon.setAttribute("aria-label", card.querySelector("h2").textContent + ", " + state.textContent);
+    icon.title = icon.getAttribute("aria-label");
+    icon.querySelector(".product-folder__dot")?.remove();
+    if (!state.classList.contains("channel-state--neutral")) {
+      const dot = document.createElement("span");
+      dot.className = "product-folder__dot";
+      if (!state.classList.contains("channel-state--good")) dot.dataset.warning = "";
+      if (state.classList.contains("channel-state--error")) dot.dataset.error = "";
+      icon.querySelector(".product-folder__tile").append(dot);
+    }
+    const good = cards.filter(c=>c.dataset.check==="reachable").length;
+    const pending = cards.filter(c=>c.dataset.check==="pending").length;
+    folder.querySelector(".product-folder__count").textContent =
+      pending ? "Kontrollerar · " + (cards.length-pending) + "/" + cards.length : good + " av " + cards.length + " verifierade";
+  }
+
+  async function load(index) {
+    const card = cards[index];
+    if (card.getAttribute("aria-busy")==="true") return;
+    card.setAttribute("aria-busy","true");
+    card.dataset.check="pending";
+    const status = statusOf(card);
+    status.className="channel-state channel-state--neutral";
+    status.textContent="Kontrollerar…";
+    updateIcon(index);
+    const key = card.id.replace(/-konton$/, "");
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(), 30000);
+    try {
+      const params = new URLSearchParams();
+      const pageKey = {linkedin:"sida", meta:"meta_sida"}[key];
+      const cursor = pageKey && new URLSearchParams(location.search).get(pageKey);
+      if (cursor) params.set(pageKey,cursor);
+      const response = await fetch("/anslutningar/"+key+"/kontrollera?"+params, {
+        method:"POST", cache:"no-store", signal:controller.signal, redirect:"error"
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const template=document.createElement("template");
+      template.innerHTML=await response.text();
+      const next=template.content.querySelector("#"+card.id);
+      if (!next || !statusOf(next)) throw new Error();
+      const focused=card.contains(document.activeElement);
+      card.replaceChildren(...next.childNodes);
+      card.dataset.check=next.dataset.check;
+      card.querySelector("h2").tabIndex=-1;
+      if(focused) card.querySelector("h2").focus({preventScroll:true});
+      bindDisconnect(card);
+      enableSearch(card);
+    } catch (error) {
+      card.dataset.check="unavailable";
+      resets[index]();
+      card.querySelector(".channel-card__body").replaceChildren(status);
+      card.querySelector(".channel-card__primary").replaceChildren();
+      card.querySelector(".channel-card__secondary").replaceChildren();
+      const fallback=document.createElement("a");
+      fallback.href="/anslutningar";
+      fallback.textContent="Visa anslutningar";
+      card.querySelector(".channel-card__primary").append(fallback);
+      status.className="channel-state channel-state--error";
+      status.textContent=error.message==="401" ? "Logga in igen" : "Kunde inte kontrollera";
+    } finally {
+      clearTimeout(timeout);
+      card.removeAttribute("aria-busy");
+      const controls=card.querySelector(".channel-card__secondary");
+      controls.querySelector(".check-again")?.remove();
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="check-again subtle";
+      button.textContent="Testa anslutning";
+      button.onclick=()=>load(index);
+      controls.prepend(button);
+      updateIcon(index);
+    }
+  }
 
   function select(index, focusPanel = false) {
     for (const reset of resets) reset();
@@ -160,4 +269,5 @@
   window.addEventListener("hashchange", selectFromHash);
   folder.classList.add("is-enhanced");
   stage.hidden = false;
+  cards.forEach((card,index)=>load(index));
 })();

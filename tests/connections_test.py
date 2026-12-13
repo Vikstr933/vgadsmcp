@@ -228,7 +228,7 @@ def test_existing_callbacks_and_browser_binding():
             assert (
                 f'action="{hub.HOME}/{channel}/koppla-bort"' in dashboard.text
             )
-        assert "Förnya" not in dashboard.text
+        assert "Anslut igen" in dashboard.text
         assert 'id="drive-konton"' not in dashboard.text
         assert "kanal=merchant_sheets" not in dashboard.text
         assert all(

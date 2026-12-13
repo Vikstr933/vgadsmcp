@@ -210,3 +210,15 @@
 @media (prefers-reduced-motion: reduce) {
   .product-folder *, .product-folder *::before { animation: none !important; transition: none !important; }
 }
+
+.product-folder .product-folder__dot[data-error]{background:#ff8585}
+.product-folder.is-enhanced .channel-state--error{background:#ffded9;color:#7a221b}
+.product-folder .channel-card[aria-busy=true] .channel-state{background:linear-gradient(110deg,#ffffff16,#ffffff30)}
+.product-folder.is-enhanced .channel-card__secondary:not(:empty){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.55rem}
+.product-folder .channel-accounts input{box-sizing:border-box;width:100%;margin:.75rem 0 .25rem;padding:.7rem;border:1px solid #a6c8bc;border-radius:.75rem;background:#fff;color:#12382d;font:inherit}
+.product-folder .channel-accounts ul{max-height:15rem;overflow:auto;overscroll-behavior:contain}
+.product-folder .channel-accounts li[hidden]{display:none}
+.product-folder .channel-accounts small{color:var(--folder-muted)}
+.product-folder .channel-accounts li{padding-block:.45rem}
+.product-folder .channel-card__secondary .btn{display:inline-flex;align-items:center;padding-inline:.85rem}
+.product-folder.is-enhanced .channel-card a.btn{color:#0c3025}
