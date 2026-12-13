@@ -715,20 +715,22 @@ def channel_card(key, info, primary, secondary=""):
     if info.tone == "warning" and state == "unavailable":
         info = info._replace(label=health.LABELS[state][0], tone="error")
     if info.linked and key != "drive":
-        if key not in ("snapchat", "meta") or not secondary:
-            secondary += primary.replace(">Anslut ", ">Anslut igen · ")
-        primary = (
+        if key in ("snapchat", "meta") and secondary:
+            primary, secondary = secondary, ""
+        primary = re.sub(r">(Anslut [^<]+|Förnya läsåtkomst)<", ">Anslut igen<", primary)
+        secondary = (
             f'<form method="post" action="{HOME}/{key}/koppla-bort">'
             f'<button class="disconnect" aria-label="Koppla bort {title}">Koppla bort</button></form>'
-        )
+        ) + secondary
     return (
         f'<section class="channel-card" id="{key}-konton" data-check="{state}" aria-labelledby="{key}-product">'
         '<div class="channel-card__heading">'
         + product_icon(key)
         + f'<h2 id="{key}-product">{title}</h2></div>'
         f'<div class="channel-card__body"><p class="channel-state channel-state--{info.tone}">{info.label}</p>{info.content}</div>'
+        '<div class="channel-card__actions">'
         f'<div class="channel-card__primary">{primary}</div>'
-        f'<div class="channel-card__secondary">{secondary}</div></section>'
+        f'<div class="channel-card__secondary">{secondary}</div></div></section>'
     )
 
 
@@ -894,10 +896,7 @@ def read_card(owner, channel):
                     if sheet_linked
                     else ""
                 )
-                merchant_links = (
-                    f'<a href="{MERCHANT_CHECK}">Kontrollera anslutningen</a>'
-                    + sheet_action
-                )
+                merchant_links = sheet_action
         if channel == "drive" and linked:
             listed = "".join(
                 f'<li>{html.escape(row.get("name"))} <button name="remove" value="{html.escape(row.id, quote=True)}">Koppla från mappen</button></li>'

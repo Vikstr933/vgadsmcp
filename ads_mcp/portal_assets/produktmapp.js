@@ -186,14 +186,6 @@
     } finally {
       clearTimeout(timeout);
       card.removeAttribute("aria-busy");
-      const controls=card.querySelector(".channel-card__secondary");
-      controls.querySelector(".check-again")?.remove();
-      const button=document.createElement("button");
-      button.type="button";
-      button.className="check-again subtle";
-      button.textContent="Testa anslutning";
-      button.onclick=()=>load(index);
-      controls.prepend(button);
       updateIcon(index);
     }
   }
