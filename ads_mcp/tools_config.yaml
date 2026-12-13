@@ -4,6 +4,7 @@
 # Modify this file to enable/disable tool namespaces or set custom prefixes.
 
 namespaces:
+  snapchat: true
   customers: true
   search: true
   metadata: true

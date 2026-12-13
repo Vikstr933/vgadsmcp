@@ -357,6 +357,7 @@ def record_connection_checks(owner, result):
         "merchant",
         "gsc",
         "meta",
+        "snapchat",
     ):
         row = checks.get(product)
         if not isinstance(row, dict):
@@ -597,6 +598,7 @@ def member_connections(owner):
     }
     names.update(
         {
+            "viks_snapchat_grants": ("snapchat", "Snapchat Ads"),
             "viks_meta_grants": ("meta", "Meta Ads"),
             "viks_linkedin_grants": ("linkedin", "LinkedIn Ads"),
         }
@@ -619,6 +621,7 @@ def member_connections(owner):
         "merchant",
         "gsc",
         "meta",
+        "snapchat",
     }
     checks = {
         snap.id.removeprefix(f"{owner}_"): snap.to_dict() or {}
@@ -646,10 +649,10 @@ def member_connections(owner):
             expires = datetime.fromtimestamp(grant["expires_at"], timezone.utc)
         elif (
             saved
-            and product == "meta"
+            and product in ("meta", "snapchat")
             and isinstance(grant.get("delete_after"), datetime)
         ):
-            expires = grant["delete_after"] - timedelta(days=1)
+            expires = grant["delete_after"] - timedelta(days=1 if product == "meta" else 0)
         status = "Sparad anslutning" if saved else "Ingen sparad anslutning"
         if expires and expires <= now + timedelta(minutes=1):
             status = "Behöver förnyas"

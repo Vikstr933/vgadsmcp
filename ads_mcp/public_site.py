@@ -142,7 +142,7 @@ def policy_page(title, eyebrow, summary, sections):
       <p class="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       <p class="lead">{summary}</p>
-      <p class="date">Uppdaterad <time datetime="2026-12-12">12 december 2026</time></p>
+      <p class="date">Uppdaterad <time datetime="2026-12-13">13 december 2026</time></p>
       {sections}
     </article>
   </main>
@@ -223,6 +223,12 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     filers namn, identifierare, versioner och innehållskontroller i förslaget. Efter ditt
     godkännande använder Viks filinnehållet tillfälligt och skickar det till det visade
     Meta-kontot. Om du ansluter Google Drive direkt i Claude hanteras den anslutningen separat.</li>
+  <li><strong>Snapchat Ads.</strong> Snap ger en gemensam behörighet för att läsa och ändra
+    annonsdata. Piloten läser bara. Viks lagrar krypterade åtkomst- och förnyelsetoken för
+    ditt medlemskonto och använder dem i högst 90 dagar. Kontonamn, ID, kampanjstatus,
+    kampanjnamn, datum och resultat kan visas i din AI-klient på din begäran.
+    Koppla bort i Min översikt för att radera den sparade anslutningen. Du kan också
+    återkalla behörigheten hos Snap.</li>
   <li><strong>Meta Ads.</strong> När du ansluter Meta sparas en krypterad användartoken kopplad
     till ditt Viks-konto. Viks använder den för att läsa namn och ID på dina tillgängliga
     annonskonton och verifiera målkontot för ändringar och uppladdningar. Kontolistan kan visas i
@@ -245,7 +251,7 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
 <h2>4. Vilka tar emot uppgifter?</h2>
 <p>Servern körs i Google Cloud. Firestore används för att spara bland annat anslutningar,
 ändringsunderlag och användningsstatistik. Separata produktbehörigheter lagras krypterat.
-Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns eller Metas API.</p>
+Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns, Snaps eller Metas API.</p>
 <p>Behöriga Viks-administratörer kan se sparad anslutningsstatus, resultatkategorier från
 anslutningstest, verktygsnamn, felkategori, svarstid, avvikande fältnamn och support- eller
 förslags-ID för felsökning. Supportposterna kan kopplas till medlemmen och är separata
@@ -317,7 +323,7 @@ TERMS_SECTIONS = """
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
 LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
-Google Sheets, Google Drive och Meta Ads. Tillgängliga funktioner beror på vilka produkter
+Google Sheets, Google Drive, Snapchat Ads (skrivskyddad pilot) och Meta Ads. Tillgängliga funktioner beror på vilka produkter
 du har anslutit, din behörighet
 hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
 <p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
@@ -418,6 +424,10 @@ ASSETS = {
 
 
 PRODUCT_OVERVIEW = {
+    "snapchat": (
+        "Pilot för läsning. Kontrollera kampanjstatus och jämför visningar, svep och kostnader "
+        "för ett konto eller en kampanj i Claude. Kräver aktiverad Snapchat-anslutning."
+    ),
     "google": (
         "Analysera kampanjer och sökord. Bygg pausade sökkampanjer och Performance Max "
         "med Merchant Center-flöde. Förhandsgranska bland annat nya sökord, bud, budgetar "

@@ -3,6 +3,8 @@
 from importlib.resources import files
 
 PRODUCTS = {
+    # https://www.snapchat.com/apple-touch-icon-yellow-192.png
+    "snapchat": ("Snapchat Ads", "snapchat.png", "image/png"),
     "drive": ("Google Drive", "google-drive.png", "image/png"),
     # https://merchants.google.com/favicon.ico (32px original pixels saved as PNG)
     "merchant": ("Merchant Center", "google-merchant-center.png", "image/png"),

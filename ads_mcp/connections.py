@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
+from ads_mcp import snapchat, snapchat_auth
 from ads_mcp import google_grant, google_media, merchant_sheets, meta_auth, meta_images
 from ads_mcp.membership import (
     ACCOUNT,
@@ -98,6 +99,10 @@ def page(
     if meta_login:
         headers = {**HEAD, "Content-Security-Policy": HEAD["Content-Security-Policy"].replace(
             "form-action 'self'", "form-action 'self' https://www.facebook.com"
+        )}
+    if (product_folder or title == "Anslutningar") and snapchat_auth.configured():
+        headers = {**headers, "Content-Security-Policy": headers["Content-Security-Policy"].replace(
+            "form-action 'self'", "form-action 'self' https://accounts.snapchat.com"
         )}
     folder_assets = (
         '<link rel="stylesheet" href="/produktmapp.css"><script src="/produktmapp.js" defer></script>'
@@ -498,6 +503,23 @@ def linkedin_link(owner):
     return "/linkedin/connect/" + ticket
 
 
+def snapchat_card(user):
+    if not snapchat_auth.configured():
+        return channel_card("snapchat", ChannelDetails("Pilot · ej aktiverad", "neutral", False), "")
+    connect = '<form method="post" action="/snapchat/connect"><button>Anslut Snapchat Ads</button></form>'
+    note = "<p>Snap ger läs- och skrivbehörighet. Viks använder bara läsning i piloten.</p>"
+    try:
+        token = snapchat_auth.grant(user["owner"])
+        if not token:
+            return channel_card("snapchat", ChannelDetails("Ej anslutet", "neutral", False, note), connect)
+        rows = [f"{html.escape(a['name'] or '')} · {a['id']}" for a in snapchat.accounts(token)]
+        listing = accounts_disclosure(rows) if rows else "<p>Inga annonskonton hittades.</p>"
+        info = ChannelDetails("Anslutet · endast läsning", "good", True, listing + note)
+    except Exception:
+        info = ChannelDetails("Åtkomst kunde inte bekräftas", "warning", True, note)
+    return channel_card("snapchat", info, connect, connect.replace("Anslut Snapchat Ads", "Anslut igen"))
+
+
 def meta_card(user, cursor):
     if not meta_auth.configured():
         return channel_card("meta", ChannelDetails("Anslutning kommer snart", "neutral", False), "")
@@ -618,7 +640,7 @@ def channel_card(key, info, primary, secondary=""):
 async def channel_cards(user, request, *, product_folder=False):
     import asyncio
 
-    google, linkedin, gtm, ga4, merchant, gsc, meta = await asyncio.gather(
+    google, linkedin, gtm, ga4, merchant, gsc, snap, meta = await asyncio.gather(
         google_details(user),
         run_in_threadpool(
             linkedin_details,
@@ -629,6 +651,7 @@ async def channel_cards(user, request, *, product_folder=False):
         run_in_threadpool(read_card, user["owner"], "ga4"),
         run_in_threadpool(read_card, user["owner"], "merchant"),
         run_in_threadpool(read_card, user["owner"], "gsc"),
+        run_in_threadpool(snapchat_card, user),
         run_in_threadpool(meta_card, user, request.query_params.get("meta_sida", "")),
     )
     cards = (
@@ -648,6 +671,7 @@ async def channel_cards(user, request, *, product_folder=False):
         + merchant
         + gsc
         + meta
+        + snap
     )
     if product_folder:
         cards = (
@@ -851,6 +875,7 @@ async def disconnect_channel(request):
         "merchant",
         "merchant_sheets",
         "meta",
+        "snapchat",
     ):
         return page("Okänd produkt.", 404)
     try:
@@ -861,6 +886,8 @@ async def disconnect_channel(request):
             await run_in_threadpool(
                 connection_store().disconnect, user["owner"]
             )
+        elif channel == "snapchat":
+            await run_in_threadpool(lambda: snapchat_auth.document(user["owner"]).delete())
         elif channel == "meta":
             await run_in_threadpool(meta_auth.store().disconnect, user["owner"])
         else:

@@ -20,6 +20,8 @@ from ads_mcp import (
     merchant,
     meta_images,
     meta_reporting,
+    snapchat,
+    snapchat_auth,
     runtime,
 )
 from ads_mcp.linkedin_auth import connection_store
@@ -197,6 +199,17 @@ def merchant_check(owner, account_id):
     }
 
 
+def snapchat_check(owner, account_id):
+    def read():
+        token = snapchat_auth.personal(owner)
+        if account_id:
+            snapchat.campaigns(token, account_id)
+            return {"result": "reachable", "target": account_id}
+        return {"result": "reachable", "has_accounts": bool(snapchat.accounts(token))}
+
+    return {"read": safe_check(read)}
+
+
 def meta_check(owner, account_id):
     def read():
         if account_id is not None:
@@ -264,6 +277,7 @@ async def check_connections(
         "merchant",
         "gsc",
         "meta",
+        "snapchat",
     ] = "all",
     google_customer_id: GAdsId | None = None,
     google_manager_id: GAdsId | None = None,
@@ -272,6 +286,7 @@ async def check_connections(
     linkedin_account_id: LinkedInId | None = None,
     merchant_account_id: merchant.MerchantId | None = None,
     meta_account_id: MetaId | None = None,
+    snapchat_account_id: Annotated[str, Field(pattern=f"^{snapchat.ID}$")] | None = None,
 ) -> dict:
     """Test Viks connections and optional target accounts using read calls only. GTM also checks whether the separate edit grant can read the specified web container. A successful read check never verifies a write. Use known numeric IDs; omit them for a connection-level check."""
     try:
@@ -300,6 +315,8 @@ async def check_connections(
         "linkedin": (linkedin_check, owner, linkedin_account_id),
         "meta": (meta_check, owner, meta_account_id),
     }
+    if product == "snapchat" or snapchat_auth.configured():
+        checks["snapchat"] = (snapchat_check, owner, snapchat_account_id)
     selected = (
         {key: check for key, check in checks.items() if key != "drive"}
         if product == "all"

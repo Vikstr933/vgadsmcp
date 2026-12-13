@@ -122,6 +122,7 @@ def test_daily_summary_and_one_through_nine_calls():
             "gsc": 0,
             "merchant": 0,
             "meta": 0,
+            "snapchat": 0,
             "connection_check": 0,
             "other": 0,
             "unclassified": 0,

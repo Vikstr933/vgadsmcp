@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snapchat Ads · Viks</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui;color:#18362e}
+main{background:#f7f9f4;border:1px solid #dfe7df;border-radius:22px;overflow:hidden}
+header{background:linear-gradient(115deg,#124d38,#152c48);color:white;padding:18px 22px}
+header span{font-size:12px;color:#dcf4ac;font-weight:650}h1{font-size:21px;margin:6px 0 0;overflow-wrap:anywhere}
+section{padding:18px 22px}nav{display:flex;gap:6px;flex-wrap:wrap}
+button{color:inherit;background:white;border:1px solid #cad6cb;border-radius:18px;padding:7px 12px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#184e39;color:white;border-color:#184e39}
+p{margin:12px 0 0;overflow-wrap:anywhere}small{display:block;color:#52675f;margin-top:12px}
+b{font-size:18px;display:block}i{display:block;margin-top:5px;height:10px;border-radius:9px;background:#269669}
+#prior i{background:#a1b5b2}#delta{font-weight:650}button:focus-visible{outline:3px solid #607fd2}
+</style>
+<main><header><span>VIKS　/　Snapchat Ads</span><h1>Hämtar rapport…</h1></header>
+<section hidden><nav aria-label="Mätvärde"></nav><div id="current"></div><div id="prior"></div><p id="delta"></p><small></small></section></main>
+<script>
+const $=s=>document.querySelector(s);
+const send=payload=>parent.postMessage({jsonrpc:'2.0',...payload},'*');
+const fmt=new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2});
+function render(data){
+  if (!data?.account || !data.period || !data.previous_period) {
+    $('h1').textContent='Ingen rapport tillgänglig';$('section').hidden=true;return;
+  }
+  $('h1').textContent=[data.account.name||data.account.id,data.campaign?.name].filter(Boolean).join(' · ');
+  $('section').hidden=false;$('nav').replaceChildren();
+  $('small').textContent=data.account.timezone+(data.preliminary?' · Preliminära siffror för den senaste perioden':'');
+  for(const [key,label] of Object.entries({impressions:'Visningar',swipes:'Svep',spend:'Kostnad'})){
+    const btn=document.createElement('button');btn.textContent=label;$('nav').append(btn);
+    btn.onclick=()=>{
+      document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+      const a=data.current?.[key],b=data.previous?.[key],max=Math.max(a||0,b||0,1);
+      for(const [selector,period,v] of [['#current',data.period,a],['#prior',data.previous_period,b]]){
+        const p=document.createElement('p'),value=document.createElement('b'),bar=document.createElement('i');
+        p.textContent=period.join(' – ');
+        value.textContent=v==null?'Uppgift saknas':fmt.format(v)+(key==='spend'?' '+(data.account.currency||''):'');
+        bar.style.width=(100*(v||0)/max)+'%';$(selector).replaceChildren(p,value,bar);
+      }
+      const d=data.change_pct[key];
+      $('#delta').textContent=d==null?'Procentuell förändring kan inte beräknas':(d>0?'+':'')+fmt.format(d)+' % mot föregående period';
+    };
+  }
+  $('button').click();
+}
+addEventListener('message',e=>{
+  const m=e.data;if(e.source!==parent||m?.jsonrpc!=='2.0')return;
+  if(m.id===1&&m.result)send({method:'ui/notifications/initialized'});
+  if(m.method==='ui/notifications/tool-result'){
+    let data=m.params?.structuredContent;
+    if(!data)try{data=JSON.parse(m.params.content[0].text)}catch{}
+    render(data);
+  }
+  if(m.method==='ping'||m.method==='ui/resource-teardown')send({id:m.id,result:{}});
+});
+send({id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',appInfo:{name:'Viks Snapchat Ads',version:'1.0.0'},appCapabilities:{availableDisplayModes:['inline']}}});
+new ResizeObserver(()=>send({method:'ui/notifications/size-changed',params:{height:Math.ceil(document.body.getBoundingClientRect().height),width:document.documentElement.clientWidth}})).observe(document.body);
+</script></html>

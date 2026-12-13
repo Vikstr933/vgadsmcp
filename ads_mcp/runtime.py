@@ -5,9 +5,10 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.12.12"
+RELEASE = "2026.12.13.2"
 
 WORKFLOWS = {
+    "snapchat_reporting": ("snapchat_list_accounts", "snapchat_list_campaigns", "snapchat_compare_delivery"),
     "google_search_keywords": ("writes_preview_add_keywords",),
     "meta_reels_carousel": (
         "meta_ads_inspect_reels_carousel",
