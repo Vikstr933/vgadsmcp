@@ -101,7 +101,7 @@ def encrypt(data):
     return cipher().encrypt(json.dumps(data).encode()).decode()
 
 
-def grant(owner):
+def grant(owner, *, with_identity=False):
     app = client_id()
     ref = document(owner)
     snap = ref.get()
@@ -126,6 +126,8 @@ def grant(owner):
             ref.update(
                 {"encrypted": encrypt(data)}, option=LastUpdateOption(snap.update_time)
             )
+        if with_identity:
+            return data["token"],digest({"app":app,"owner":owner,"until":data["until"]})
         return data["token"]
     except (InvalidToken, KeyError, TypeError, ValueError):
         raise WriteBlocked(RECONNECT) from None

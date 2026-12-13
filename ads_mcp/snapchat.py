@@ -1,4 +1,4 @@
-"""Snap Marketing API. Only permit reads of known paths on the Ads host."""
+"""Snap Marketing API. Reads of known paths on the Ads host."""
 
 import http.client
 import json
@@ -22,7 +22,7 @@ def checked_id(value):
 
 def get(token, path, **params):
     if not re.fullmatch(
-        rf"me/organizations|adaccounts/{ID}/(?:campaigns|stats)|campaigns/{ID}/stats",
+        rf"me/organizations|adaccounts/{ID}/(?:campaigns|stats|creatives)|campaigns/{ID}/(?:stats|adsquads)|adsquads/{ID}/ads|(?:ads|campaigns|adsquads|creatives)/{ID}",
         path,
     ):
         raise WriteBlocked("Ogiltig Snapchat-resurs.")
@@ -135,6 +135,7 @@ def campaign_rows(token, account_id):
                     "id",
                     "name",
                     "status",
+                    "daily_budget_micro",
                     "delivery_status",
                     "start_time",
                     "end_time",

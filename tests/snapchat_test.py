@@ -202,14 +202,22 @@ def test_card(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_read_only_surface():
+async def test_tools_separate_reads_from_approved_changes():
     items = await tools.server.list_tools()
-    assert {t.name for t in items} == {
+    assert {t.name for t in items if t.annotations.read_only_hint} == {
         "list_accounts",
         "list_campaigns",
         "compare_delivery",
+        "list_objects",
+        "plan_status",
     }
-    assert all(t.annotations.read_only_hint for t in items)
+    assert {"list_objects", "plan_status"} <= {t.name for t in items}
+    assert {
+        t.name
+        for t in items
+        if t.annotations.destructive_hint and not t.annotations.read_only_hint
+    } == {"execute_plan"}
+
 
 def test_dashboard_supports_meta_and_snapchat_together():
     page = connections.page("", meta_login=True, product_folder=True)

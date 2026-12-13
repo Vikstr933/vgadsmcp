@@ -166,7 +166,11 @@ async def google_start(request, *, sheet_ticket=None):
         state = PREFIX + secrets.token_urlsafe(32)
         channel = request.query_params.get("kanal")
         linkedin_first = channel == "linkedin"
+        if channel == "gtm_edit":
+            channel = "gtm"
         scope = CHANNEL_SCOPES.get(channel)
+        if channel == "gtm":
+            scope += " " + google_grant.GTM_EDIT
         target = request.query_params.get("till", "")
         if (
             target
@@ -180,7 +184,7 @@ async def google_start(request, *, sheet_ticket=None):
             )
             and target not in ADMIN_NAVIGATION
             and not re.fullmatch(
-                r"/(?:(?:(?:linkedin|gtm|merchant|meta)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
+                r"/(?:(?:(?:linkedin|gtm|merchant|meta|snapchat)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
                 target,
             )
         ):
@@ -547,10 +551,10 @@ def linkedin_link(owner):
 def snapchat_card(user):
     if not snapchat_auth.configured():
         return channel_card(
-            "snapchat", ChannelDetails("Pilot · ej aktiverad", "neutral", False), ""
+            "snapchat", ChannelDetails("Ej aktiverad", "neutral", False), ""
         )
     connect = '<form method="post" action="/snapchat/connect"><button>Anslut Snapchat Ads</button></form>'
-    note = "<p>Snap ger läs- och skrivbehörighet. Viks använder bara läsning i piloten.</p>"
+    note = "<p>Snap ger läs- och skrivbehörighet. Varje ändring kräver ditt godkännande.</p>"
     try:
         token = snapchat_auth.grant(user["owner"])
         if not token:
@@ -999,24 +1003,23 @@ def gtm_card(owner):
             connected,
             "<p>Utkast aktiverade.</p>" if edit_linked else "",
         )
-    secondary = ""
     if linked:
         status = verified_google(owner, "gtm", status)
     elif edit_linked:
         status = ChannelDetails(*health.LABELS["limited"], True)
-    if linked and not edit_linked:
-        secondary = (
-            '<a href="/anslutningar/google?kanal=gtm_edit">Aktivera GTM-utkast</a>'
+    if not linked or not edit_linked:
+        note = (
+            "Anslut igen för läsning och utkast."
+            if status.linked
+            else "Läsning och utkast ingår i samma anslutning."
         )
-    elif edit_linked:
-        secondary = (
-            '<a href="/anslutningar/google?kanal=gtm_edit">Förnya GTM-utkast</a>'
-        )
+        status = status._replace(content=f"<p>{note} Publicering sker i GTM.</p>")
+        if status.linked and status.tone == "good":
+            status = ChannelDetails(*health.LABELS["limited"], True, status.content)
     return channel_card(
         "gtm",
         status,
         '<a class="btn" href="/anslutningar/google?kanal=gtm">Anslut GTM</a>',
-        secondary,
     )
 
 

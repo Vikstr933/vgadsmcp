@@ -189,7 +189,7 @@ avtalade tjänsten. För åtkomsthantering åt en kundorganisation, säkerhet, f
 användningsstatistik har Viks ett berättigat intresse av att hålla tjänsten säker och fungerande
 och förstå hur den används. Du kan invända mot behandling som bygger på berättigat intresse.
 Uppgifter som krävs för en rättslig skyldighet behandlas när en sådan skyldighet gäller.
-Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får till den anslutna tjänsten.</p>
+Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks får till den anslutna tjänsten.</p>
 
 <h2>3. Vad läser och ändrar Viks i anslutna tjänster?</h2>
 <ul>
@@ -203,7 +203,7 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     Inläggsuppgifter kan också sparas i förslaget för granskning och kontroll före genomförande.
     Om du väljer att ladda upp en annonsbild skickar Viks bilden till LinkedIn.</li>
   <li><strong>Google Tag Manager och Google Analytics 4.</strong> Viks kan läsa din
-    GTM-konfiguration och aggregerade GA4-rapporter. Separat GTM-behörighet för utkast gör att
+    GTM-konfiguration och aggregerade GA4-rapporter. GTM-anslutningen begär läsning och utkast samtidigt så att
     Viks kan skriva godkända ändringar till en arbetsyta i GTM.</li>
   <li><strong>Google Search Console.</strong> Med separat läsbehörighet kan Viks läsa
     tillgängliga webbplatsegendomar, organiska sökfrågor och landningssidor,
@@ -224,7 +224,7 @@ Godkännandet hos Google, LinkedIn eller Meta styr vilken åtkomst Viks får til
     godkännande använder Viks filinnehållet tillfälligt och skickar det till det visade
     Meta-kontot. Om du ansluter Google Drive direkt i Claude hanteras den anslutningen separat.</li>
   <li><strong>Snapchat Ads.</strong> Snap ger en gemensam behörighet för att läsa och ändra
-    annonsdata. Piloten läser bara. Viks lagrar krypterade åtkomst- och förnyelsetoken för
+    annonsdata. Du godkänner varje ändring i Viks innan den skickas till Snap. Viks sparar förslag med konto, objekt-ID, namn, status, budget och ändringsunderlag för kontroll. Viks lagrar krypterade åtkomst- och förnyelsetoken för
     ditt medlemskonto och använder dem i högst 90 dagar. Kontonamn, ID, kampanjstatus,
     kampanjnamn, datum och resultat kan visas i din AI-klient på din begäran.
     Koppla bort i Min översikt för att radera den sparade anslutningen. Du kan också
@@ -275,7 +275,7 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
 <ul>
   <li><strong>Medlemskap och anslutningar.</strong> Medlemsuppgifter används så länge kontot
     behöver hanteras. När du kopplar bort en produkt tas den sparade åtkomsten för den
-    anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google, LinkedIn eller Meta.</li>
+    anslutningen bort i Viks. Du kan återkalla appens tillstånd hos Google, LinkedIn, Snap eller Meta.</li>
   <li><strong>Ändringsunderlag och användningsstatistik.</strong> Statistiken visas för de
     senaste 30 dagarna. Vid läskontroller sparas status per produkt, tid för senaste lyckade läsning och antal problem i följd. Statistikposter och normala ändringsunderlag markeras för radering
     efter 30 dagar. Fysisk radering av markerade poster sker via Firestores tidsstyrda
@@ -323,7 +323,7 @@ TERMS_SECTIONS = """
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
 LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
-Google Sheets, Google Drive, Snapchat Ads (skrivskyddad pilot) och Meta Ads. Tillgängliga funktioner beror på vilka produkter
+Google Sheets, Google Drive, Snapchat Ads och Meta Ads. Tillgängliga funktioner beror på vilka produkter
 du har anslutit, din behörighet
 hos respektive plattform och vilka ändringar som är aktiverade i Viks.</p>
 <p>Använd endast kundkonton, webbplatser och material som du har rätt att hantera för detta
@@ -356,6 +356,7 @@ teknisk förhandskontroll kan Viks skicka konfigurationen för validering inför
     Ändringar av material i befintliga annonser kan utlösa ny annonsgranskning hos Meta.
     När du godkänner en uppladdning överförs valda filer till det visade Meta-kontot.
     Det omfattar filer som du valt i uppladdningskortet eller i en ansluten Drive-mapp.</li>
+  <li><strong>Snapchat Ads.</strong> Godkända ändringar kan påverka pågående leverans och kostnader. Nya kampanjer och annonser skapas pausade.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Granska, testa och publicera från GTM. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
@@ -425,8 +426,8 @@ ASSETS = {
 
 PRODUCT_OVERVIEW = {
     "snapchat": (
-        "Pilot för läsning. Kontrollera kampanjstatus och jämför visningar, svep och kostnader "
-        "för ett konto eller en kampanj i Claude. Kräver aktiverad Snapchat-anslutning."
+        "Granska resultat, ändra dagsbudget, pausa och skapa pausade kampanjer och annonser "
+        "med befintliga kreativ. Godkänn varje ändring i Viks."
     ),
     "google": (
         "Analysera kampanjer och sökord. Bygg pausade sökkampanjer och Performance Max "

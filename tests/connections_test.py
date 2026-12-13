@@ -158,7 +158,7 @@ def test_existing_callbacks_and_browser_binding():
         )
         gtm_params = parse_qs(urlsplit(gtm_start.headers["location"]).query)
         assert gtm_params["scope"] == [
-            "openid email " + hub.google_grant.GTM_READ
+            "openid email " + hub.google_grant.GTM_READ + " " + hub.google_grant.GTM_EDIT
         ]
         callback_params = {"code": "gtm", "state": gtm_params["state"][0]}
         original_identity = http.get.return_value.json.return_value
@@ -188,7 +188,7 @@ def test_existing_callbacks_and_browser_binding():
         )
         edit_params = parse_qs(urlsplit(edit_start.headers["location"]).query)
         assert edit_params["scope"] == [
-            "openid email " + hub.google_grant.GTM_EDIT
+            "openid email " + hub.google_grant.GTM_READ + " " + hub.google_grant.GTM_EDIT
         ]
         assert (
             client.get(
@@ -198,7 +198,7 @@ def test_existing_callbacks_and_browser_binding():
             ).headers["location"]
             == hub.ACCOUNT
         )
-        assert save.call_args.args[-1] == hub.google_grant.GTM_EDIT
+        assert save.call_args.args[-1] == hub.google_grant.GTM_READ
         for key, scope in (
             ("drive", hub.google_grant.DRIVE_READ),
             ("ga4", hub.google_grant.GA4_READ),

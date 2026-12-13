@@ -39,9 +39,7 @@ class GrantMissing(WriteBlocked):
 def grant_ref(owner, scope=ADS):
     from ads_mcp.linkedin_auth import connection_store
 
-    return (
-        connection_store().client.collection(SERVICES[scope][1]).document(owner)
-    )
+    return connection_store().client.collection(SERVICES[scope][1]).document(owner)
 
 
 def save(owner, response, scope=ADS):
@@ -49,20 +47,28 @@ def save(owner, response, scope=ADS):
 
     refresh = response.get("refresh_token")
     if scope not in response.get("scope", "").split() or not refresh:
-        raise WriteBlocked(
-            f"{SERVICES[scope][0]} behöver ett nytt godkännande."
-        )
+        raise WriteBlocked(f"{SERVICES[scope][0]} behöver ett nytt godkännande.")
     data = {
         "access": response["access_token"],
         "refresh": refresh,
         "expiry": (
-            datetime.now(timezone.utc)
-            + timedelta(seconds=response["expires_in"])
+            datetime.now(timezone.utc) + timedelta(seconds=response["expires_in"])
         ).isoformat(),
     }
-    grant_ref(owner, scope).set(
-        {"encrypted": crypto().encrypt(json.dumps(data).encode()).decode()}
-    )
+    record = {"encrypted": crypto().encrypt(json.dumps(data).encode()).decode()}
+    if scope == GTM_READ:
+        from ads_mcp.linkedin_auth import connection_store
+
+        if GTM_EDIT not in response["scope"].split():
+            raise WriteBlocked(
+                "Godkänn både läsning och utkast när du ansluter GTM. Tidigare anslutning är oförändrad."
+            )
+        batch = connection_store().client.batch()
+        for permission in (GTM_READ, GTM_EDIT):
+            batch.set(grant_ref(owner, permission), record)
+        batch.commit()
+    else:
+        grant_ref(owner, scope).set(record)
 
 
 def disconnect(owner, scopes):

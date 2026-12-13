@@ -66,10 +66,22 @@ def guidance(product, checks):
         steps.append(
             "Använd meta_ads_diagnose_delivery för leveransfel. Validera annonstypen via förhandsgranskning och invänta godkännande före ändring."
         )
-    elif product == "snapchat":
-        steps.append(
-            "Snapchat stöder endast läsning i Viks. Kontrollera rapportåtkomst separat."
-        )
+    elif product == "snapchat" and state == "reachable":
+        setup = checks.get("write_setup", {}).get("result")
+        if setup == "blocked":
+            steps.append(
+                "Kontot är spärrat. Kontrollera förslagets status och använd snapchat_reconcile_plan för en osäker ändring."
+            )
+        elif setup == "target_required":
+            steps.append("Ange snapchat_account_id för att kontrollera kontot.")
+        elif setup != "configured":
+            steps.append(
+                "Kontrollera skrivläge, godkännandeflöde och lagring innan ändringar."
+            )
+        else:
+            steps.append(
+                "Förhandsgranska och invänta godkännande i Viks. Stäm av osäkra ändringar utan att köra om dem."
+            )
     elif checks.get("write_setup", {}).get("result") == "policy_missing":
         steps.append("Kontrollera Viks skrivpolicy för det valda kontot.")
     return {**checks, "connection_state": state, "next_steps": steps}

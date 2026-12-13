@@ -28,6 +28,7 @@ from ads_mcp.gtm_approval import register_gtm_approval_routes
 from ads_mcp.merchant_approval import register_merchant_approval_routes
 from ads_mcp import snapchat_auth
 from ads_mcp.tools.snapchat import register_card as register_snapchat_card
+from ads_mcp import snapchat_approval
 from ads_mcp.meta_auth import register_meta_auth_routes
 from ads_mcp.meta_approval import register_meta_approval_routes
 from ads_mcp.meta_image_page import register_meta_image_routes
@@ -49,6 +50,7 @@ register_gtm_review_card(mcp)
 register_merchant_approval_routes(mcp)
 register_meta_auth_routes(mcp)
 snapchat_auth.register(mcp)
+snapchat_approval.register(mcp)
 register_snapchat_card(mcp)
 register_meta_approval_routes(mcp)
 register_meta_image_routes(mcp)

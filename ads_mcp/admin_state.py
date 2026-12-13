@@ -45,6 +45,7 @@ RESULTS = {
     "blocked": "Åtgärden är blockerad",
 }
 SIGNALS = {
+    "blocked": "Tidigare ändring behöver kontrolleras",
     "limited": "Begränsad åtkomst",
     "not_connected": "Ej ansluten",
     "unchecked": "Ej kontrollerad",
@@ -65,6 +66,7 @@ SIGNALS = {
 PLAN_COLLECTIONS = {
     "Google Ads": "ads_mcp_write_plans",
     "Google Tag Manager": "viks_gtm_plans",
+    "Snapchat Ads": "viks_snapchat_plans",
     "Meta Ads": "viks_meta_ads_plans",
     "Meta-bilder": "viks_meta_image_plans",
     "Meta och Drive": "viks_meta_drive_plans",

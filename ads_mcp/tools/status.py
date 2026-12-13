@@ -201,7 +201,29 @@ def snapchat_check(owner, account_id):
             return {"result": "reachable", "target": account_id}
         return {"result": "reachable", "has_accounts": bool(snapchat.accounts(token))}
 
-    return {"read": safe_check(read)}
+    from ads_mcp import snapchat_workflow as workflow
+
+    def setup():
+        settings = workflow.policy()
+        if not account_id:
+            return {"result": "target_required"}
+        store = workflow.SnapStore(settings)
+        pid = store.get_locked_plan_id(account_id)
+        if not pid:
+            return {"result": "configured"}
+        pending = {"status": "blocked"}
+        try:
+            plan = workflow.load(store, owner, pid)
+            if plan["change"]["customer_id"] == account_id:
+                pending = {"plan_id": pid, "status": plan["status"]}
+        except WriteBlocked:
+            pass
+        return {"result": "blocked", "pending_change": pending}
+
+    result = {"read": safe_check(read)}
+    if result["read"]["result"] == "reachable":
+        result["write_setup"] = safe_check(setup)
+    return result
 
 
 def meta_check(owner, account_id):
