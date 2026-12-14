@@ -237,6 +237,11 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         assert "#produkter" in landing.text
         assert 'href="/privacy.html"' in landing.text
         assert 'href="/terms.html"' in landing.text
+        from ads_mcp.public_site import ASSETS
+
+        for html in (landing.text, ASSETS["/privacy.html"][0], ASSETS["/terms.html"][0]):
+            assert 'href="mailto:info@viksannonsverktyg.se"' in html
+            assert html.count("mailto:") == html.count("mailto:info@viksannonsverktyg.se")
         head = landing.text.split("<head>", 1)[1].split("</head>", 1)[0]
         assert (
             '<meta name="google-site-verification" '

@@ -39,6 +39,7 @@ from ads_mcp.linkedin_auth import DASHBOARD_TTL, config, connection_store
 from ads_mcp.linkedin_client import LinkedInAPI
 from ads_mcp.mcp_header_interceptor import MCPHeaderInterceptor
 from ads_mcp.product_icons import PRODUCTS, product_icon
+from ads_mcp.public_site import CONTACT_LINK
 from ads_mcp.write_approval import HEADERS
 from ads_mcp.write_policy import WriteBlocked, digest
 
@@ -129,7 +130,7 @@ def page(
         f'<nav aria-label="Huvudmeny">{navigation}</nav></div></header>'
         f'<main class="shell" id="main">{heading}{content}</main>'
         '<footer class="shell"><a href="/privacy.html">Integritet</a>'
-        '<a href="/terms.html">Villkor</a><a href="mailto:viktorstrindin93@gmail.com">Kontakt</a></footer></body></html>',
+        f'<a href="/terms.html">Villkor</a>{CONTACT_LINK}</footer></body></html>',
         status,
         headers=headers,
     )

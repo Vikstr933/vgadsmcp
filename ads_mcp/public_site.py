@@ -7,6 +7,9 @@ from starlette.responses import Response
 
 from ads_mcp.product_icons import PRODUCTS, product_icon, product_icon_assets
 
+CONTACT_EMAIL = "info@viksannonsverktyg.se"
+CONTACT_LINK = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
+
 PORTAL_CSS = """
 :root { color-scheme: light; --ink:#192e28; --muted:#4b6257; --paper:#f5f7f2; --line:#d7e2d9; --accent:#17523d; font: 16px/1.55 system-ui,sans-serif; }
 * { box-sizing:border-box; }
@@ -144,7 +147,7 @@ def policy_page(title, eyebrow, summary, sections):
       <p class="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       <p class="lead">{summary}</p>
-      <p class="date">Uppdaterad <time datetime="2026-12-13">13 december 2026</time></p>
+      <p class="date">Uppdaterad <time datetime="2026-12-14">14 december 2026</time></p>
       {sections}
     </article>
   </main>
@@ -154,18 +157,18 @@ def policy_page(title, eyebrow, summary, sections):
     <nav aria-label="Sidfot">
       <a href="/privacy.html">Integritetspolicy</a>
       <a href="/terms.html">Användningsvillkor</a>
-      <a href="mailto:viktorstrindin93@gmail.com">Kontakt</a>
+      {CONTACT_LINK}
     </nav>
   </footer>
 </body>
 </html>"""
 
 
-PRIVACY_SECTIONS = """
+PRIVACY_SECTIONS = f"""
 <h2>1. Vem ansvarar för dina uppgifter?</h2>
 <p>Operatören för Viks Annonsverktyg ansvarar för behandlingen av personuppgifter för medlemskap,
 inloggning, användningsstatistik, säkerhet och support. Kontakta
-<a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a> för frågor eller för att
+{CONTACT_LINK} för frågor eller för att
 utöva dina rättigheter.</p>
 <p>När Viks behandlar personuppgifter från ett anslutet kundkonto på uppdrag av en organisation
 bestämmer organisationen varför uppgifterna behandlas. Om Viks är personuppgiftsbiträde regleras
@@ -269,7 +272,7 @@ dem. Viks användning och överföring av Google-data följer
 inklusive kraven för Limited Use där de gäller.</p>
 <p>Behandling hos leverantörer kan innebära överföring utanför EU/EES. När Viks ansvarar för
 överföringen måste den ha stöd i GDPR, till exempel ett beslut om adekvat skyddsnivå eller
-EU-kommissionens standardavtalsklausuler. Kontakta Viks för information om vilka skyddsåtgärder
+EU-kommissionens standardavtalsklausuler. Kontakta Viks via {CONTACT_LINK} för information om vilka skyddsåtgärder
 som gäller för en viss överföring och hur du kan få en kopia. Om din organisation väljer och
 avtalar om AI-klienten hanteras den klientens behandling också enligt organisationens avtal.</p>
 
@@ -294,8 +297,8 @@ avtalar om AI-klienten hanteras den klientens behandling också enligt organisat
 </ul>
 <p>Du kan koppla bort produkter från <a href="/mitt-konto">Min översikt</a> och återkalla
 Google-åtkomst i <a href="https://myaccount.google.com/connections">ditt Google-konto</a>.
-För att avsluta medlemskapet eller begära radering av uppgifter hos Viks kontaktar du
-operatören.</p>
+För att avsluta medlemskapet eller begära radering av uppgifter hos Viks skriver du till
+{CONTACT_LINK}.</p>
 
 <h3 id="radering-meta">Så tar du bort dina Meta-uppgifter hos Viks</h3>
 <p>Välj <strong>Koppla bort</strong> under Meta Ads i <a href="/mitt-konto#meta-konton">Min översikt</a>
@@ -303,7 +306,7 @@ för att ta bort din sparade Meta-anslutning i Viks. Du kan återkalla tillstån
 <a href="https://www.facebook.com/settings?tab=business_tools">Metas företagsintegrationer</a>.
 Om du också vill begära radering av uppgifter från Meta-anslutningen som Viks har sparat,
 till exempel uppladdningsunderlag, ändringsförslag eller supportposter, mejla
-<a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a> från adressen du använder i Viks.
+{CONTACT_LINK} från adressen du använder i Viks.
 Ange vilka uppgifter begäran gäller. Bilder, videor och annonser hos Meta hanteras i
 respektive annonskonto.</p>
 
@@ -321,7 +324,7 @@ verktygsanrop på servern för den användningsstatistik som beskrivs ovan.</p>
 """
 
 
-TERMS_SECTIONS = """
+TERMS_SECTIONS = f"""
 <h2>1. Tjänsten och vem som får använda den</h2>
 <p>Viks Annonsverktyg kopplar en MCP-kompatibel klient, till exempel Claude, till Google Ads,
 LinkedIn Ads, Google Tag Manager, Google Analytics 4, Google Search Console, Merchant Center,
@@ -383,7 +386,7 @@ inga rättigheter som enligt tillämplig lag inte får avtalas bort.
 <h2>5. Konto, frånkoppling och kontakt</h2>
 <p>Du kan koppla bort en produkt i <a href="/mitt-konto">Min översikt</a> och återkalla Viks
 tillstånd hos den anslutna plattformen. För frågor om villkoren eller för att avsluta
-medlemskapet, kontakta <a href="mailto:viktorstrindin93@gmail.com">viktorstrindin93@gmail.com</a>.</p>
+medlemskapet, kontakta {CONTACT_LINK}.</p>
 """
 
 
