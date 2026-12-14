@@ -64,6 +64,10 @@ flöden rättas i källsystemet.
 katalogmaterial i källannonsens annonsuppsättning. Viks kontrollerar att den valda
 produktuppsättningen hör till katalogen och att kopplingen är densamma vid genomförandet.
 
+Använd `meta_ads_diagnose_catalog_feed` för att skilja en sen eller oavslutad import från varningar i en
+tidigare lyckad import. Rapporten anger om jämförelseintervallet kommer från
+schemat eller från tidigare importer. Orsaken behöver kontrolleras i källsystemet.
+
 ## Ändringar
 
 - `meta_ads_preview_budget` visar föreslaget belopp för en befintlig dags- eller

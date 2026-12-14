@@ -111,9 +111,32 @@ class ImageStore(FirestorePlanStore):
 class MetaRejected(WriteBlocked):
     """A complete client error response from Meta."""
 
-    def __init__(self, message, *, code=None):
+    def __init__(self, message, *, code=None, diagnostics=None):
         super().__init__(message)
         self.code = code
+        self.diagnostics = diagnostics or {}
+
+
+def rejection_diagnostics(http_status, error):
+    """Keep structured Meta support identifiers and allowlisted field names."""
+    info = {"http_status": http_status}
+    subcode = error.get("error_subcode")
+    if type(subcode) is int:
+        info["meta_subcode"] = subcode
+    trace_id = error.get("fbtrace_id")
+    if isinstance(trace_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", trace_id):
+        info["meta_trace_id"] = trace_id
+    message = error.get("message")
+    if isinstance(message, str):
+        missing = re.search(
+            r"nonexisting field \(([A-Za-z_][A-Za-z0-9_]{0,79})\) "
+            r"on node type \(([A-Za-z_][A-Za-z0-9_]{0,79})\)",
+            message,
+        )
+        if missing:
+            info["unsupported_field"] = missing[1]
+            info["node_type"] = missing[2]
+    return info
 
 
 def graph(conn, method, edge="", *, params=None, object_id=None, **kwargs):
@@ -170,7 +193,9 @@ def _graph(host, conn, method, edge, params, object_id, **kwargs):
         and not error.get("is_transient")
         and response.status_code in {400, 401, 403, 404}
     ):
-        raise MetaRejected(detail, code=code)
+        raise MetaRejected(
+            detail, code=code, diagnostics=rejection_diagnostics(response.status_code, error)
+        )
     raise WriteBlocked(detail)
 
 

@@ -19,10 +19,11 @@ UPLOAD = (
     "error_count", "warning_count",
 )
 UPLOAD_ERROR = ("id", "error_type", "severity", "total_count")
+UPLOAD_ERROR_DETAILS = (*UPLOAD_ERROR, "summary", "description")
 ERROR_SAMPLE = ("retailer_id", "row_number")
 FEED_SOURCE_FIELDS = (
     "id,name,latest_upload{id},country,default_currency,ingestion_source_type,"
-    "configuration_source_name,schedule{interval,url}"
+    "configuration_source_name,schedule{interval,interval_count,url}"
 )
 RELATIONS = {"owned": "/owned_product_catalogs", "shared": "/client_product_catalogs"}
 RESOURCES = {
@@ -51,6 +52,7 @@ def graph_read(conn, edge="", *, object_id=None, params):
                 "Meta nekade åtkomst. Kontrollera din roll för företagsportföljen eller katalogen "
                 "samt business_management och catalog_management i Viks Meta-inloggning.",
                 code=exc.code,
+                diagnostics=exc.diagnostics,
             ) from None
         raise
 
@@ -232,7 +234,7 @@ def catalog_resources(conn, catalog_id, kind, limit, cursor):
 def unavailable(exc):
     if exc.code not in {10, 100, 200}:
         raise exc
-    return {"status": "unavailable", "meta_code": exc.code}
+    return {"status": "unavailable", "meta_code": exc.code, **exc.diagnostics}
 
 
 def ad_catalog_context(conn, ad_id):
@@ -342,7 +344,7 @@ def feed_source(feed):
     details = scalar_fields(feed, ("country", "default_currency", "ingestion_source_type", "configuration_source_name"))
     schedule = feed.get("schedule")
     if isinstance(schedule, dict):
-        details.update(scalar_fields(schedule, ("interval",)))
+        details.update(scalar_fields(schedule, ("interval", "interval_count")))
         raw_url = schedule.get("url")
         if isinstance(raw_url, str):
             try:
@@ -355,33 +357,54 @@ def feed_source(feed):
 
 
 def list_feed_uploads(owner, feed_id, limit, cursor):
-    conn = connection(owner)
-    feed, reduced = with_supported_fields(
-        lambda projection: graph_read(conn, object_id=feed_id, params={"fields": projection}),
-        FEED_SOURCE_FIELDS,
-        "id,name,latest_upload{id}",
-    )
+    return feed_uploads(connection(owner), feed_id, limit, cursor)
+
+
+def feed_uploads(conn, feed_id, limit, cursor):
+    def fetch(fields):
+        return graph_read(conn, object_id=feed_id, params={"fields": fields})
+
+    try:
+        feed, reduced = with_supported_fields(
+            fetch, FEED_SOURCE_FIELDS, FEED_SOURCE_FIELDS.replace(",interval_count", "")
+        )
+        projection = "detailed_without_interval_count" if reduced else "detailed"
+    except meta_images.MetaRejected as exc:
+        if exc.code != 100:
+            raise
+        feed = fetch("id,name,latest_upload{id}")
+        projection = "basic"
     resolved = identity(feed, feed_id)
     latest = feed.get("latest_upload")
     latest_id = numeric_object_id(latest) if isinstance(latest, dict) and latest.get("id") else None
     return {
         "feed": resolved,
         "source": feed_source(feed),
-        "source_projection": "basic" if reduced else "detailed",
+        "source_projection": projection,
         "latest_upload_id": latest_id,
         **read_page(conn, feed_id, "/uploads", UPLOAD, limit, cursor, basic=("id", "start_time", "end_time")),
     }
 
 
 def list_upload_errors(owner, upload_id, limit, cursor):
-    conn = connection(owner)
-    return {
-        "upload_id": upload_id,
-        **read_page(
-            conn, upload_id, "/errors", UPLOAD_ERROR, limit, cursor,
-            require_numeric_id=False,
-        ),
-    }
+    return upload_errors(connection(owner), upload_id, limit, cursor)
+
+
+def upload_errors(conn, upload_id, limit, cursor):
+    result = read_page(
+        conn, upload_id, "/errors", UPLOAD_ERROR_DETAILS, limit, cursor,
+        basic=UPLOAD_ERROR, require_numeric_id=False,
+    )
+    for item in result["items"]:
+        for field in ("summary", "description"):
+            text = item.get(field)
+            if not isinstance(text, str) or re.search(
+                r"://|(?:access[_ -]?token|password|signature|secret)\s*[:=]",
+                text,
+                re.IGNORECASE,
+            ):
+                item.pop(field, None)
+    return {"upload_id": upload_id, **result}
 
 
 def list_error_samples(owner, error_id, limit, cursor):

@@ -4117,6 +4117,36 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Summarize a Meta feed's latest upload, expected cadence and last observed successful import. Shows latest errors and warnings from a prior successful import separately. A long-running row without an end time is an observation, not proof of cause. Reads Meta only; does not fetch the source file or start an import.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "feed_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feed_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_diagnose_catalog_feed",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Diagnose Catalog Feed"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Explain Meta delivery signals for one scoped campaign, ad set or ad and its parents. Optionally provide both dates to read observed impressions. Show provider-reported blockers separately from unknown reasons for zero delivery.",
       "inputSchema": {
         "additionalProperties": false,

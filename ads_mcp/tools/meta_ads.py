@@ -13,6 +13,7 @@ from ads_mcp import (
     meta_ad_specs as specs,
     meta_catalog as catalog,
     meta_catalog_writes as catalog_writes,
+    meta_feed_health as feed_health,
     meta_images,
     meta_reels,
     meta_reporting as reporting,
@@ -75,6 +76,12 @@ def list_catalog_resources(
 ) -> dict:
     """Read a Meta catalog's product feeds, sets or product status. Returns identifiers and basic metadata. Use a feed ID with list_catalog_feed_uploads to diagnose imports. Follow next_cursor."""
     return call(catalog.list_catalog_resources, catalog_id, kind, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def diagnose_catalog_feed(feed_id: MetaId) -> dict:
+    """Summarize a Meta feed's latest upload, expected cadence and last observed successful import. Shows latest errors and warnings from a prior successful import separately. A long-running row without an end time is an observation, not proof of cause. Reads Meta only; does not fetch the source file or start an import."""
+    return call(feed_health.diagnose, feed_id)
 
 
 @meta_ads_mcp.tool(annotations=READ)
