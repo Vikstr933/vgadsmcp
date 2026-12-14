@@ -4,7 +4,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from ads_mcp import meta_images
@@ -283,19 +283,75 @@ def page(body, account_id, limit):
         )
     ):
         raise WriteBlocked("Meta returnerade ingen kontobunden resultatsida.")
+    return rows, next_cursor(body)
+
+
+def next_cursor(body):
     paging = body.get("paging")
     if not isinstance(paging, dict) or not paging.get("next"):
-        return rows, None
+        return None
     cursors = paging.get("cursors")
     after = cursors.get("after") if isinstance(cursors, dict) else None
     if not isinstance(after, str) or not 1 <= len(after) <= 4096:
         raise WriteBlocked("Meta angav en nästa sida utan giltig sidmarkör.")
     # Never follow Meta's paging URL, which may contain a token.
-    return rows, after
+    return after
 
 
 def paging_params(limit, cursor):
     return {"limit": limit, **({"after": cursor} if cursor else {})}
+
+
+ACTIVITY_FIELDS = (
+    "event_time", "event_type", "object_id", "object_type", "object_name",
+    "application_name", "translated_event_type",
+)
+
+
+def list_activity(owner, account_id, since, until, limit, cursor):
+    days = (until - since).days + 1
+    if not 1 <= days <= 31 or until == date.max:
+        raise WriteBlocked("Välj ett datumintervall på 1–31 dagar.")
+
+    def epoch(day):
+        return int(datetime.combine(day, time.min, tzinfo=timezone.utc).timestamp())
+
+    conn = personal(owner, account_id)
+    body = meta_images.graph(
+        conn,
+        "GET",
+        "/activities",
+        params={
+            "fields": ",".join(ACTIVITY_FIELDS),
+            "since": epoch(since),
+            "until": epoch(until + timedelta(days=1)),
+            **paging_params(limit, cursor),
+        },
+    )
+    rows = body.get("data")
+    if not isinstance(rows, list) or len(rows) > limit or any(
+        not isinstance(row, dict)
+        or not row.get("event_time")
+        or not row.get("event_type")
+        or ("account_id" in row and str(row["account_id"]) != account_id)
+        for row in rows
+    ):
+        raise WriteBlocked("Meta returnerade ingen giltig aktivitetssida.")
+    return {
+        "account_id": account_id,
+        "since": since.isoformat(),
+        "until": until.isoformat(),
+        "timezone": "UTC",
+        "items": [
+            {
+                field: row[field]
+                for field in ACTIVITY_FIELDS
+                if isinstance(row.get(field), str)
+            }
+            for row in rows
+        ],
+        "next_cursor": next_cursor(body),
+    }
 
 
 def list_entities(

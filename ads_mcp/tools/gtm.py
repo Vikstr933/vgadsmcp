@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from requests.exceptions import RequestException
 
-from ads_mcp import google_grant, gtm_drafts, gtm_tag_edits
+from ads_mcp import google_grant, gtm_audit, gtm_drafts, gtm_tag_edits
 from ads_mcp.gtm_review_card import REVIEW_URI
 from ads_mcp.write_policy import WriteBlocked, principal
 
@@ -137,6 +137,36 @@ def live_version(account_id: ID, container_id: ID) -> dict:
 
 
 @gtm_mcp.tool(annotations=READ)
+def audit_published_container(
+    account_id: ID,
+    container_id: ID,
+    tag_id: ID | None = None,
+    version_id: ID | None = None,
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=50)] = 20,
+) -> dict:
+    """Trace GTM tags to firing/blocking triggers, referenced variables and sequenced tags. Shows additional consent and server-container counts. Reads live by default or a saved version when version_id is supplied. For pagination, pass next_offset and the returned version_id to keep the same snapshot. Verify delivery separately."""
+    if offset and version_id is None:
+        raise ToolError("Ange version_id när du fortsätter till nästa sida.")
+    resource = f"versions/{version_id}" if version_id else "versions:live"
+    version = read(
+        f"accounts/{account_id}/containers/{container_id}/{resource}",
+        fields=gtm_audit.FIELDS,
+    )
+    try:
+        if version_id is not None and version["containerVersionId"] != version_id:
+            raise ValueError("Unexpected container version")
+        return {
+            "source": "saved_version" if version_id else "published",
+            **gtm_audit.describe_version(
+                version, tag_id=tag_id, offset=offset, limit=limit
+            ),
+        }
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ToolError("GTM returnerade en version i oväntat format.") from None
+
+
+@gtm_mcp.tool(annotations=READ)
 def workspace_status(
     account_id: ID, container_id: ID, workspace_id: ID
 ) -> dict:
@@ -171,6 +201,20 @@ def propose_tracking_draft(
     """Preview a new GTM web workspace with a GA4 event or Google Ads conversion tag and a data-layer trigger. Use verified IDs and data-layer keys. Returns an owner approval URL; no workspace is created yet."""
     return draft_call(
         lambda: gtm_drafts.propose(principal(), account_id, container_id, draft)
+    )
+
+
+@gtm_mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+)
+def propose_data_layer_draft(
+    account_id: ID, container_id: ID, draft: gtm_drafts.DataLayerDraft
+) -> dict:
+    """Preview a batch of custom-event triggers and data-layer variables for a GTM web container. Use verified event names and data-layer paths from the website. Returns an approval URL without creating a workspace. After approval, use apply_tracking_draft with the same plan ID."""
+    return draft_call(
+        lambda: gtm_drafts.propose_data_layer(
+            principal(), account_id, container_id, draft
+        )
     )
 
 

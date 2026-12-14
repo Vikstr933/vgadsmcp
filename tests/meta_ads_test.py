@@ -1447,3 +1447,39 @@ def test_review_image_is_bound_to_owner_plan_and_hash(editor_meta, monkeypatch):
             ).status_code
             == 404
         )
+
+
+def test_meta_activity_reads_only_selected_account_with_cursor_and_allowed_fields():
+    from datetime import date
+    from unittest.mock import patch
+
+    from ads_mcp import meta_reporting
+
+    start = date(2026, 12, 12)
+    end = date(2026, 12, 14)
+    row = {
+        "event_type": "update_campaign_budget",
+        "event_time": "2026-12-13T10:00:00+0000",
+        "object_id": "456",
+        "actor_name": "Private Name",
+        "extra_data": "Raw provider details",
+    }
+    response = {
+        "data": [row],
+        "paging": {"next": "https://example.invalid/?access_token=secret", "cursors": {"after": "next"}},
+    }
+    with (
+        patch.object(meta_reporting, "personal", return_value="selected-connection") as personal,
+        patch.object(meta_reporting.meta_images, "graph", return_value=response) as graph,
+    ):
+        result = meta_reporting.list_activity("member", "123", start, end, 10, "prev")
+        personal.assert_called_once_with("member", "123")
+        assert graph.call_args.args == ("selected-connection", "GET", "/activities")
+        params = graph.call_args.kwargs["params"]
+        assert params["after"] == "prev"
+        assert params["until"] - params["since"] == 3 * 86400
+        assert "actor_name" not in params["fields"]
+        assert result["next_cursor"] == "next"
+        assert result["items"] == [{key: row[key] for key in ("event_type", "event_time", "object_id")}]
+        assert "secret" not in str(result)
+        graph.assert_called_once()

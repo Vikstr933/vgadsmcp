@@ -5,9 +5,13 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.14.3"
+RELEASE = "2026.12.14.4"
 
 WORKFLOWS = {
+    "gtm_published_audit": ("gtm_audit_published_container",),
+    "gtm_data_layer_drafts": ("gtm_propose_data_layer_draft", "gtm_apply_tracking_draft"),
+    "ga4_tracking_diagnostics": ("ga4_list_tracking_config", "ga4_run_event_funnel"),
+    "meta_activity": ("meta_ads_list_activity",),
     "snapchat_changes": ("snapchat_preview_change","snapchat_preview_create_campaign","snapchat_preview_create_ad","snapchat_execute_plan","snapchat_plan_status","snapchat_reconcile_plan"),
     "snapchat_reporting": ("snapchat_list_accounts", "snapchat_list_campaigns", "snapchat_compare_delivery"),
     "google_search_keywords": ("writes_preview_add_keywords",),

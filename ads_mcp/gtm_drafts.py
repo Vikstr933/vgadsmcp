@@ -42,30 +42,77 @@ class TrackingDraft(BaseModel):
     transaction_id_key: DataLayerKey | None = None
 
 
+class DataLayerDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    events: list[EventName] = Field(default_factory=list, max_length=10)
+    keys: list[DataLayerKey] = Field(default_factory=list, max_length=10)
+
+
 def parameter(key, value, kind="template"):
     return {"key": key, "value": value, "type": kind}
+
+
+def event_trigger(event, name, entity_id):
+    return {
+        "changeStatus": "added",
+        "trigger": {
+            "triggerId": entity_id,
+            "name": name,
+            "type": "customEvent",
+            "customEventFilter": [
+                {
+                    "type": "equals",
+                    "parameter": [
+                        parameter("arg0", "{{_event}}"),
+                        parameter("arg1", event),
+                    ],
+                }
+            ],
+        },
+    }
+
+
+def data_layer_variable(key, name, entity_id):
+    return {
+        "changeStatus": "added",
+        "variable": {
+            "variableId": entity_id,
+            "name": name,
+            "type": "v",
+            "parameter": [
+                parameter("name", key),
+                parameter("dataLayerVersion", "2", "integer"),
+            ],
+        },
+    }
+
+
+def build_data_layer_changes(draft, plan_id):
+    if not draft.events and not draft.keys:
+        raise WriteBlocked("Ange minst en händelse eller datalagernyckel.")
+    if len(set(draft.events)) != len(draft.events) or len(set(draft.keys)) != len(
+        draft.keys
+    ):
+        raise WriteBlocked("Ange varje händelse och datalagernyckel en gång.")
+
+    suffix = plan_id[:8]
+    changes = [
+        event_trigger(event, f"Viks {suffix} – Händelse – {event}", f"new_{index}")
+        for index, event in enumerate(draft.events, 1)
+    ]
+    changes.extend(
+        data_layer_variable(key, f"Viks {suffix} – Datalager – {key}", f"new_{index}")
+        for index, key in enumerate(draft.keys, len(changes) + 1)
+    )
+    return changes
 
 
 def build_changes(draft, plan_id):
     suffix = plan_id[:8]
     changes = [
-        {
-            "changeStatus": "added",
-            "trigger": {
-                "triggerId": "new_1",
-                "name": f"Viks {suffix} – {draft.data_layer_event}",
-                "type": "customEvent",
-                "customEventFilter": [
-                    {
-                        "type": "equals",
-                        "parameter": [
-                            parameter("arg0", "{{_event}}"),
-                            parameter("arg1", draft.data_layer_event),
-                        ],
-                    }
-                ],
-            },
-        }
+        event_trigger(
+            draft.data_layer_event, f"Viks {suffix} – {draft.data_layer_event}", "new_1"
+        )
     ]
     mapping = {}
     for key in ("value", "currency", "transaction_id"):
@@ -73,18 +120,7 @@ def build_changes(draft, plan_id):
         if source:
             name = f"Viks {suffix} – {key}"
             changes.append(
-                {
-                    "changeStatus": "added",
-                    "variable": {
-                        "variableId": f"new_{len(changes) + 1}",
-                        "name": name,
-                        "type": "v",
-                        "parameter": [
-                            parameter("name", source),
-                            parameter("dataLayerVersion", "2", "integer"),
-                        ],
-                    },
-                }
+                data_layer_variable(source, name, f"new_{len(changes) + 1}")
             )
             mapping[key] = "{{" + name + "}}"
 
@@ -223,19 +259,34 @@ def container_path_for(account_id, container_id):
 
 
 def propose(owner, account_id, container_id, draft):
+    plan_id = uuid.uuid4().hex
+    return propose_workspace(
+        owner, account_id, container_id, plan_id, draft.data_layer_event,
+        build_changes(draft, plan_id),
+    )
+
+
+def propose_data_layer(owner, account_id, container_id, draft):
+    plan_id = uuid.uuid4().hex
+    return propose_workspace(
+        owner, account_id, container_id, plan_id, "Datalager",
+        build_data_layer_changes(draft, plan_id),
+    )
+
+
+def propose_workspace(owner, account_id, container_id, plan_id, label, changes):
     container_path = container_path_for(account_id, container_id)
     settings = policy()
     credentials = google_grant.credentials(owner, google_grant.GTM_EDIT)
     with AuthorizedSession(credentials, refresh_timeout=12) as client:
         container = target_container(client, container_path)
-    plan_id = uuid.uuid4().hex
     change = {
         # The workspace is unique to this proposal. Its lock prevents replay of this proposal.
         "customer_id": plan_id,
         "container_path": container_path,
         "container": container,
-        "workspace_name": f"Viks – {draft.data_layer_event} – {plan_id[:8]}",
-        "changes": build_changes(draft, plan_id),
+        "workspace_name": f"Viks – {label} – {plan_id[:8]}",
+        "changes": changes,
     }
     return save_plan(settings, owner, plan_id, change)
 

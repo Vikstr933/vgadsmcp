@@ -94,6 +94,18 @@ def list_ads(
 
 
 @meta_ads_mcp.tool(annotations=READ)
+def list_activity(
+    account_id: MetaId,
+    since: date,
+    until: date,
+    limit: Limit = 25,
+    cursor: Cursor | None = None,
+) -> dict:
+    """Read the selected Meta ad account's activity history to investigate when changes occurred and which objects were affected. Dates are inclusive UTC, at most 31 days. Use next_cursor for more activity in the same interval. Actor names and raw activity payloads are omitted."""
+    return call(reporting.list_activity, account_id, since, until, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
 def insights(
     account_id: MetaId,
     level: reporting.ReportLevel,

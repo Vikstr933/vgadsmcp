@@ -222,6 +222,57 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Read GA4 data streams (including web measurement IDs) or configured key events to verify a tracking setup. Follow nextPageToken for more results. This checks configuration, while realtime_events checks recent aggregate activity.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "data_streams",
+              "key_events"
+            ],
+            "type": "string"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "property_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "property_id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "ga4_list_tracking_config",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Ga4 List Tracking Config"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Read aggregate event counts by event name for the GA4 realtime window.",
       "inputSchema": {
         "additionalProperties": false,
@@ -242,6 +293,60 @@
         "type": "object"
       },
       "title": "Ga4 Realtime Events"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read an aggregate GA4 funnel across 2\u201310 ordered event names, such as view_item, add_to_cart and purchase. Closed funnels require entry at the first step. Other events may occur between steps. Uses the GA4 Data API alpha funnel report.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "open_funnel": {
+            "default": false,
+            "type": "boolean"
+          },
+          "property_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "property_id",
+          "start_date",
+          "end_date",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "name": "ga4_run_event_funnel",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Ga4 Run Event Funnel"
     },
     {
       "_meta": {
@@ -705,6 +810,76 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Trace GTM tags to firing/blocking triggers, referenced variables and sequenced tags. Shows additional consent and server-container counts. Reads live by default or a saved version when version_id is supplied. For pagination, pass next_offset and the returned version_id to keep the same snapshot. Verify delivery separately.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "container_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tag_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "account_id",
+          "container_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_audit_published_container",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Audit Published Container"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Inspect an existing published tag, its editable fields and available user-defined triggers. The numeric tag_id comes from live_version.",
       "inputSchema": {
         "additionalProperties": false,
@@ -955,6 +1130,65 @@
         "type": "object"
       },
       "title": "Gtm Live Version"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a batch of custom-event triggers and data-layer variables for a GTM web container. Use verified event names and data-layer paths from the website. Returns an approval URL without creating a workspace. After approval, use apply_tracking_draft with the same plan ID.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "container_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "draft": {
+            "additionalProperties": false,
+            "properties": {
+              "events": {
+                "items": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              "keys": {
+                "items": {
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,79}$",
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "container_id",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_propose_data_layer_draft",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Propose Data Layer Draft"
     },
     {
       "_meta": {
@@ -3883,6 +4117,65 @@
         "type": "object"
       },
       "title": "Meta Ads Inspect Reels Carousel"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read the selected Meta ad account's activity history to investigate when changes occurred and which objects were affected. Dates are inclusive UTC, at most 31 days. Use next_cursor for more activity in the same interval. Actor names and raw activity payloads are omitted.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "since": {
+            "format": "date",
+            "type": "string"
+          },
+          "until": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "since",
+          "until"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_activity",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Activity"
     },
     {
       "_meta": {

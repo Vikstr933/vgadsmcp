@@ -78,3 +78,30 @@ def test_gtm_draft_cannot_apply_early_and_only_writes_a_new_workspace():
         record["status"] = "applied"
         assert gtm.apply(owner, plan_id)["status"] == "applied"
         assert api.call_count == 2
+
+
+def test_data_layer_proposal_uses_one_reviewed_workspace_for_all_entities():
+    draft = gtm.DataLayerDraft(
+        events=["purchase", "lead_submit"],
+        keys=["ecommerce.transaction_id", "ecommerce.value"],
+    )
+    with (
+        patch.object(gtm, "policy"),
+        patch.object(gtm.google_grant, "credentials"),
+        patch.object(gtm, "AuthorizedSession"),
+        patch.object(gtm, "target_container", return_value={"publicId": "GTM-Web"}),
+        patch.object(gtm, "save_plan") as save,
+    ):
+        gtm.propose_data_layer("member", "1", "2", draft)
+        change = save.call_args.args[-1]
+        assert change["container_path"] == "accounts/1/containers/2"
+        entities = change["changes"]
+        assert [item["trigger"]["triggerId"] for item in entities[:2]] == ["new_1", "new_2"]
+        assert [item["variable"]["variableId"] for item in entities[2:]] == ["new_3", "new_4"]
+        assert entities[0]["trigger"]["customEventFilter"][0]["parameter"][1]["value"] == "purchase"
+        assert entities[2]["variable"]["parameter"][0]["value"] == "ecommerce.transaction_id"
+        with pytest.raises(WriteBlocked):
+            gtm.propose_data_layer("member", "1", "2", gtm.DataLayerDraft())
+        with pytest.raises(WriteBlocked):
+            gtm.propose_data_layer("member", "1", "2", gtm.DataLayerDraft(events=["lead", "lead"]))
+        save.assert_called_once()
