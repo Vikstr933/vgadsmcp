@@ -180,6 +180,12 @@ def build_changes(draft, plan_id):
     return changes
 
 
+class GTMRejected(WriteBlocked):
+    def __init__(self, status_code, message):
+        super().__init__(message)
+        self.status_code = status_code
+
+
 class GTMStore(FirestorePlanStore):
     def __init__(self, policy):
         super().__init__(policy)
@@ -227,11 +233,13 @@ def api_request(
         allow_redirects=False,
     )
     if response.status_code in (401, 403):
-        raise WriteBlocked(
+        raise GTMRejected(
+            response.status_code,
             "Google nekade GTM-åtkomst. Kontrollera utkastbehörigheten och containerns åtkomst."
         )
     if not 200 <= response.status_code < 300:
-        raise WriteBlocked(
+        raise GTMRejected(
+            response.status_code,
             f"Google Tag Manager returnerade HTTP {response.status_code}."
         )
     data = response.json()
@@ -334,7 +342,7 @@ def propose_tag_edit(owner, account_id, container_id, tag_id, edit):
     return save_plan(settings, owner, plan_id, change)
 
 
-def save_plan(settings, owner, plan_id, change):
+def create_plan(store, owner, plan_id, change):
     plan = {
         "id": plan_id,
         "owner": owner,
@@ -343,14 +351,25 @@ def save_plan(settings, owner, plan_id, change):
         "change": change,
         "review_digest": digest(change),
     }
-    GTMStore(settings).create(plan)
+    store.create(plan)
+    return plan
+
+
+def save_plan(settings, owner, plan_id, change):
+    plan = create_plan(GTMStore(settings), owner, plan_id, change)
     return review_data(settings, plan)
+
+
+def require_workspace_plan(plan):
+    if plan["change"].get("kind") == "publish_version":
+        raise WriteBlocked("Detta är ett publiceringsförslag. Använd GTM:s publiceringsverktyg.")
+    return plan
 
 
 def review(owner, plan_id):
     settings = policy()
     return review_data(
-        settings, checked_plan(GTMStore(settings), plan_id, owner)
+        settings, require_workspace_plan(checked_plan(GTMStore(settings), plan_id, owner))
     )
 
 
@@ -452,7 +471,7 @@ def edit_tag_in_workspace(client, workspace_path, change):
 
 def apply(owner, plan_id):
     store = GTMStore(policy())
-    plan = checked_plan(store, plan_id, owner)
+    plan = require_workspace_plan(checked_plan(store, plan_id, owner))
     if plan["status"] in ("applied", "unknown", "executing"):
         return status(owner, plan_id, store=store)
     check_plan(plan, owner)
@@ -542,7 +561,7 @@ def apply(owner, plan_id):
 
 
 def status(owner, plan_id, *, store=None):
-    plan = checked_plan(store or GTMStore(policy()), plan_id, owner)
+    plan = require_workspace_plan(checked_plan(store or GTMStore(policy()), plan_id, owner))
     return {
         "status": plan["status"],
         "workspace_name": plan["change"]["workspace_name"],

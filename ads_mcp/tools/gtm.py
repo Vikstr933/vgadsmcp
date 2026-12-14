@@ -10,7 +10,9 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from requests.exceptions import RequestException
 
-from ads_mcp import google_grant, gtm_audit, gtm_drafts, gtm_tag_edits, gtm_versions
+from ads_mcp import (
+    google_grant, gtm_audit, gtm_drafts, gtm_publish, gtm_tag_edits, gtm_versions,
+)
 from ads_mcp.gtm_review_card import REVIEW_URI
 from ads_mcp.write_policy import WriteBlocked, principal
 
@@ -18,6 +20,7 @@ gtm_mcp = FastMCP("gtm")
 READ = ToolAnnotations(readOnlyHint=True)
 ID = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 PAGE = Annotated[str | None, Field(max_length=4096)]
+PlanId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 BASE = gtm_drafts.BASE
 ENTITY_FIELDS = {
     "tags": (
@@ -274,6 +277,32 @@ def apply_tracking_draft(plan_id: str) -> dict:
 def validate_tracking_draft(plan_id: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]) -> dict:
     """Run GTM quick preview for an approved and applied Viks workspace. Reports compiler and sync status. May need a separate Google consent link. Does not publish or test whether live website events fire."""
     return draft_call(lambda: gtm_versions.validate_draft(principal(), plan_id))
+
+
+@gtm_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
+def preview_publish_version(account_id: ID, container_id: ID, version_id: ID) -> dict:
+    """Preview publication of an existing saved GTM version, including a rollback to a prior version. Compare to live and return a Viks approval link. This proposal makes no change in GTM. To test draft compilation separately, use validate_tracking_draft."""
+    return draft_call(
+        lambda: gtm_publish.propose(principal(), account_id, container_id, version_id)
+    )
+
+
+@gtm_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True))
+def publish_approved_version(plan_id: PlanId) -> dict:
+    """Publish only the saved GTM version approved in Viks. Rechecks both versions, then reads back live. First use may require Google publishing consent. For an uncertain result use reconcile_publish_version rather than creating a new proposal."""
+    return draft_call(lambda: gtm_publish.apply(principal(), plan_id))
+
+
+@gtm_mcp.tool(annotations=READ)
+def publish_version_status(plan_id: PlanId) -> dict:
+    """Check a Viks GTM publication proposal, including its approval and verified live version receipt."""
+    return draft_call(lambda: gtm_publish.status(principal(), plan_id))
+
+
+@gtm_mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True))
+def reconcile_publish_version(plan_id: PlanId) -> dict:
+    """Read the GTM live version to reconcile an uncertain publication. Can confirm the receipt and release the Viks lock when the approved version is live. Sends no publication request."""
+    return draft_call(lambda: gtm_publish.reconcile(principal(), plan_id))
 
 
 @gtm_mcp.tool(annotations=READ)

@@ -58,6 +58,7 @@ CHANNEL_SCOPES = {
     "merchant": google_grant.MERCHANT,
     "gtm_edit": google_grant.GTM_EDIT,
     "gtm_preview": google_grant.GTM_VERSION_PREVIEW,
+    "gtm_publish": google_grant.GTM_PUBLISH,
 }
 HEAD = {
     **HEADERS,
@@ -1060,7 +1061,9 @@ async def disconnect_channel(request):
                 )
             ]
             if channel == "gtm":
-                scopes.extend((google_grant.GTM_EDIT, google_grant.GTM_VERSION_PREVIEW))
+                scopes.extend(
+                    (google_grant.GTM_EDIT, google_grant.GTM_VERSION_PREVIEW, google_grant.GTM_PUBLISH)
+                )
             if channel == "merchant":
                 scopes.append(google_grant.MERCHANT_SHEETS)
             await run_in_threadpool(google_grant.disconnect, user["owner"], scopes)

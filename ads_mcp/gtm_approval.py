@@ -6,7 +6,7 @@ import json
 
 from starlette.concurrency import run_in_threadpool
 
-from ads_mcp import gtm_drafts
+from ads_mcp import gtm_drafts, gtm_publish
 from ads_mcp.connections import page
 from ads_mcp.membership import posted
 from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
@@ -29,6 +29,10 @@ async def approval_page(request):
         check_plan(plan, owner)
         if plan["status"] != "pending_approval":
             raise WriteBlocked("Förslaget har redan behandlats.")
+        change = plan["change"]
+        publishing = change.get("kind") == gtm_publish.KIND
+        if publishing:
+            title = "Granska GTM-publicering"
         csrf = csrf_token(plan, settings.approval_secret)
         if request.method == "POST":
             fields = await posted(request)
@@ -38,7 +42,7 @@ async def approval_page(request):
                 or not hmac.compare_digest(proof[0].encode(), csrf.encode())
                 or not confirmed(fields)
             ):
-                raise WriteBlocked("Skriv Godkänn för att bekräfta utkastet.")
+                raise WriteBlocked("Skriv Godkänn för att bekräfta förslaget.")
             await run_in_threadpool(
                 store.transition,
                 plan_id,
@@ -46,14 +50,20 @@ async def approval_page(request):
                 "approved",
                 owner=owner,
             )
+            if publishing:
+                return page(
+                    "<p>Publiceringen är godkänd. Gå tillbaka till Claude för att publicera och kontrollera den granskade versionen.</p>",
+                    title="GTM-publicering godkänd",
+                )
             return page(
                 "<p>Förslaget är godkänt. Gå tillbaka till Claude och be om att skapa den granskade arbetsytan.</p>",
                 title="GTM-utkast godkänt",
             )
-        change = plan["change"]
         target = html.escape(
             f'{change["container"]["name"]} · {change["container"]["publicId"]} · {change["container_path"]}'
         )
+        if publishing:
+            return page(publication_review(change, target, csrf), title=title)
         edit = change.get("edit")
         tag_details = (
             "<p><strong>Befintlig tagg</strong> "
@@ -74,7 +84,7 @@ async def approval_page(request):
         )
         return page(
             f'<section><p><strong>Container</strong> {target}</p><p><strong>Ny arbetsyta</strong> {html.escape(change["workspace_name"])}</p>{tag_details}'
-            "<p>Förslaget skapar en ny arbetsyta för test i Tag Assistant. Publicering sker separat i Google Tag Manager.</p>"
+            "<p>Förslaget skapar en ny arbetsyta för test i Tag Assistant. Publicering kräver ett separat godkännande.</p>"
             f"<details open><summary>{summary}</summary>"
             f'<pre class="draft-payload">{contents}</pre></details>'
             f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
@@ -88,6 +98,38 @@ async def approval_page(request):
         return page(
             "Förslaget kunde inte kontrolleras just nu.", 503, title=title
         )
+
+
+def publication_review(change, target, csrf):
+    diff = change["diff"]
+    before = html.escape(change["baseline"]["id"])
+    after = html.escape(change["candidate"]["id"])
+    version_url = html.escape(gtm_publish.safe_gtm_url(change["version_url"]), quote=True)
+    labels = {"added": "Tillagd", "modified": "Ändrad", "removed": "Borttagen"}
+    rows = []
+    for item in diff["changes"]:
+        name = item["after_name"] or item["before_name"] or item["id"]
+        fields = ", ".join(item.get("changed_fields", [])) or "–"
+        rows.append(
+            f'<li><strong>{html.escape(name)}</strong> '
+            f'({html.escape(item["kind"])} {html.escape(item["id"])}) · '
+            f'{labels[item["change"]]} · {html.escape(fields)}</li>'
+        )
+    changes = (
+        f"<p>Visar {len(rows)} av {diff['total']} ändrade objekt.</p>"
+        + ("<ul>" + "".join(rows) + "</ul>" if rows else "")
+    )
+    return (
+        f"<section><p><strong>Container</strong> {target}</p>"
+        f"<p><strong>Live nu</strong> {before} · <strong>Ny liveversion</strong> {after}</p>"
+        "<p>När förslaget genomförs börjar den sparade versionen gälla för hela containern.</p>"
+        f'<p><a href="{version_url}" target="_blank" rel="noopener noreferrer">'
+        "Öppna versionen i GTM för att granska konfigurationsvärdena</a></p>"
+        f'<details open><summary>Ändrade objekt och fält</summary>{changes}</details>'
+        f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
+        '<label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label> '
+        "<button>Godkänn publiceringen</button></form></section>"
+    )
 
 
 def register_gtm_approval_routes(mcp):

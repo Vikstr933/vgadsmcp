@@ -1251,6 +1251,47 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview publication of an existing saved GTM version, including a rollback to a prior version. Compare to live and return a Viks approval link. This proposal makes no change in GTM. To test draft compilation separately, use validate_tracking_draft.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "container_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "version_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "container_id",
+          "version_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_preview_publish_version",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Preview Publish Version"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Preview a batch of custom-event triggers and data-layer variables for a GTM web container. Use verified event names and data-layer paths from the website. Returns an approval URL without creating a workspace. After approval, use apply_tracking_draft with the same plan ID.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1565,6 +1606,100 @@
         "type": "object"
       },
       "title": "Gtm Propose Tracking Draft"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Publish only the saved GTM version approved in Viks. Rechecks both versions, then reads back live. First use may require Google publishing consent. For an uncertain result use reconcile_publish_version rather than creating a new proposal.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_publish_approved_version",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Publish Approved Version"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Check a Viks GTM publication proposal, including its approval and verified live version receipt.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_publish_version_status",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Publish Version Status"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Read the GTM live version to reconcile an uncertain publication. Can confirm the receipt and release the Viks lock when the approved version is live. Sends no publication request.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_reconcile_publish_version",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Reconcile Publish Version"
     },
     {
       "_meta": {

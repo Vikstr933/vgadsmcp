@@ -205,6 +205,7 @@ def test_existing_callbacks_and_browser_binding():
             ("gsc", hub.google_grant.GSC_READ),
             ("merchant", hub.google_grant.MERCHANT),
             ("gtm_preview", hub.google_grant.GTM_VERSION_PREVIEW),
+            ("gtm_publish", hub.google_grant.GTM_PUBLISH),
         ):
             start = client.get(
                 hub.HOME + "/google?kanal=" + key, follow_redirects=False
@@ -389,6 +390,7 @@ def test_disconnect_targets_only_the_members_product():
                     hub.google_grant.GTM_READ,
                     hub.google_grant.GTM_EDIT,
                     hub.google_grant.GTM_VERSION_PREVIEW,
+                    hub.google_grant.GTM_PUBLISH,
                 ],
             ),
             ("ga4", [hub.google_grant.GA4_READ]),

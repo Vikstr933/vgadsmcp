@@ -5,9 +5,15 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.14.5"
+RELEASE = "2026.12.14.6"
 
 WORKFLOWS = {
+    "gtm_version_publish": (
+        "gtm_preview_publish_version",
+        "gtm_publish_approved_version",
+        "gtm_publish_version_status",
+        "gtm_reconcile_publish_version",
+    ),
     "gtm_version_review": (
         "gtm_list_versions", "gtm_compare_versions", "gtm_validate_tracking_draft",
     ),

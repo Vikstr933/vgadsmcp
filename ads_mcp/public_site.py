@@ -211,7 +211,8 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
     GTM-konfiguration och aggregerade GA4-rapporter. GTM-anslutningen begär läsning och utkast samtidigt så att
     Viks kan skriva godkända ändringar till en arbetsyta i GTM. Om du väljer att validera en arbetsyta
     i Viks begärs ett separat Google-tillstånd för containerversioner. Det används för att köra GTM:s
-    förhandsvisning och läsa resultatet av kompileringen.</li>
+    förhandsvisning och läsa resultatet av kompileringen. Om du väljer att publicera via Viks begärs
+    ett separat Google-tillstånd för publicering av den sparade version som du har godkänt.</li>
   <li><strong>Google Search Console.</strong> Med separat läsbehörighet kan Viks läsa
     tillgängliga webbplatsegendomar, organiska sökfrågor och landningssidor,
     resultatmått, indexeringsstatus och uppgifter om webbplatskartor. Begärda uppgifter
@@ -366,7 +367,8 @@ teknisk förhandskontroll kan Viks skicka konfigurationen för validering inför
   <li><strong>Snapchat Ads.</strong> Godkända ändringar kan påverka pågående leverans och kostnader. Nya kampanjer och annonser skapas pausade.</li>
   <li><strong>GTM och GA4.</strong> Godkända GTM-ändringar görs i en separat arbetsyta.
     Viks kan kontrollera arbetsytans kompilering när du har godkänt Googles versionstillstånd.
-    Publicering görs i GTM. GA4-verktygen har läsåtkomst.</li>
+    Publicering av en sparad containerversion via Viks omfattar hela containern och kräver ett eget
+    godkännande, även när du väljer en tidigare version för att återställa. GA4-verktygen har läsåtkomst.</li>
   <li><strong>Merchant Center och Sheets.</strong> Godkända ändringar kan påverka
     produktuppgifter, fraktvillkor och källceller. En ny flödesinläsning är en egen åtgärd.
     Kontrollera produktstatus efter att Google har bearbetat ändringen.</li>
