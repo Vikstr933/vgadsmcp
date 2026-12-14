@@ -208,7 +208,9 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
     Inläggsuppgifter kan också sparas i förslaget för granskning och kontroll före genomförande.
     Om du väljer att ladda upp en annonsbild skickar Viks bilden till LinkedIn.</li>
   <li><strong>Google Tag Manager och Google Analytics 4.</strong> Viks kan läsa din
-    GTM-konfiguration och aggregerade GA4-rapporter. GTM-anslutningen begär läsning och utkast samtidigt så att
+    GTM-konfiguration och aggregerade GA4-rapporter. Köpdiagnosen kan sammanställa dessa
+    med aggregerade Meta-signaler samt antal butiksordrar och testresultat som du själv anger.
+    Testresultatet anger om händelse-ID:n matchar. GTM-anslutningen begär läsning och utkast samtidigt så att
     Viks kan skriva godkända ändringar till en arbetsyta i GTM. Om du väljer att validera en arbetsyta
     i Viks begärs ett separat Google-tillstånd för containerversioner. Det används för att köra GTM:s
     förhandsvisning och läsa resultatet av kompileringen. Om du väljer att publicera via Viks begärs
@@ -464,7 +466,7 @@ PRODUCT_OVERVIEW = {
     ),
     "gtm": (
         "Granska taggar, triggers och variabler. Gör godkända ändringar i en arbetsyta "
-        "och publicera dem efter granskning i Google Tag Manager."
+        "och publicera godkända versioner. Felsök köp med publicerad GTM, GA4 och Meta."
     ),
     "ga4": "Läs aggregerade rapporter om trafik, landningssidor och nyckelhändelser.",
     "gsc": "Läs organisk sökdata, kontrollera indexeringsstatus och se webbplatskartor.",

@@ -1,5 +1,6 @@
 """Read GTM configuration with the signed-in member's dedicated Google grant."""
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
@@ -12,6 +13,7 @@ from requests.exceptions import RequestException
 
 from ads_mcp import (
     google_grant, gtm_audit, gtm_drafts, gtm_publish, gtm_tag_edits, gtm_versions,
+    purchase_diagnostics as purchases, purchase_gtm,
 )
 from ads_mcp.gtm_review_card import REVIEW_URI
 from ads_mcp.write_policy import WriteBlocked, principal
@@ -32,10 +34,10 @@ ENTITY_FIELDS = {
 }
 
 
-def read(path, *, fields, page_token=None):
+def read(path, *, fields, page_token=None, owner=None):
     try:
         credentials = google_grant.credentials(
-            principal(), google_grant.GTM_READ
+            owner if owner is not None else principal(), google_grant.GTM_READ
         )
         params = {"fields": fields}
         if page_token:
@@ -167,6 +169,26 @@ def audit_published_container(
         }
     except (AttributeError, KeyError, TypeError, ValueError):
         raise ToolError("GTM returnerade en version i oväntat format.") from None
+
+
+@gtm_mcp.tool(annotations=READ)
+def diagnose_purchase_tracking(
+    web: purchases.Container,
+    since: date,
+    until: date,
+    server: purchases.Container | None = None,
+    analytics: purchases.Analytics | None = None,
+    meta: purchases.Meta | None = None,
+    test_evidence: purchases.TestEvidence | None = None,
+    shopify_orders: Annotated[int, Field(ge=0, le=1_000_000_000)] | None = None,
+) -> dict:
+    """Trace purchase measurement using published web GTM and optionally server GTM, GA4 and Meta. Select known customer resources. Reads configuration and aggregate Purchase activity for up to 31 inclusive dates. Identifies observable triggers, destinations, consent settings, stream reports and ad pixel links. A supplied Shopify count is a reference. Supply only observed event-ID presence/match, without IDs or customer data. Runtime measurements and deduplication require a separate test. No settings are changed."""
+    owner = principal()
+    return purchases.diagnose(
+        owner, web=web, server=server, analytics_target=analytics, meta_target=meta,
+        since=since, until=until, test_evidence=test_evidence, shopify_orders=shopify_orders,
+        read_gtm=lambda path: read(path, fields=purchase_gtm.CONFIG_FIELDS, owner=owner),
+    )
 
 
 @gtm_mcp.tool(annotations=READ)

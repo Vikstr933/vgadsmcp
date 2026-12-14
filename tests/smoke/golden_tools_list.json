@@ -943,6 +943,269 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Trace purchase measurement using published web GTM and optionally server GTM, GA4 and Meta. Select known customer resources. Reads configuration and aggregate Purchase activity for up to 31 inclusive dates. Identifies observable triggers, destinations, consent settings, stream reports and ad pixel links. A supplied Shopify count is a reference. Supply only observed event-ID presence/match, without IDs or customer data. Runtime measurements and deduplication require a separate test. No settings are changed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "analytics": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "measurement_id": {
+                    "anyOf": [
+                      {
+                        "pattern": "^G-[A-Z0-9]{4,24}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "property_id": {
+                    "pattern": "^[1-9][0-9]{0,19}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "property_id"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "account_id": {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  },
+                  "ad_id": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[1-9][0-9]{0,24}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "pixel_id": {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "pixel_id"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "server": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "account_id": {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  },
+                  "container_id": {
+                    "pattern": "^[1-9][0-9]{0,24}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "container_id"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "shopify_orders": {
+            "anyOf": [
+              {
+                "maximum": 1000000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "since": {
+            "format": "date",
+            "type": "string"
+          },
+          "test_evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "browser": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "event_id_present": {
+                            "type": "boolean"
+                          },
+                          "event_name": {
+                            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                            "type": "string"
+                          },
+                          "pixel_id": {
+                            "pattern": "^[1-9][0-9]{0,24}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "pixel_id",
+                          "event_name",
+                          "event_id_present"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "event_ids_match": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "same_test_purchase": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "server": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "event_id_present": {
+                            "type": "boolean"
+                          },
+                          "event_name": {
+                            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                            "type": "string"
+                          },
+                          "pixel_id": {
+                            "pattern": "^[1-9][0-9]{0,24}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "pixel_id",
+                          "event_name",
+                          "event_id_present"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "source": {
+                    "enum": [
+                      "events_manager",
+                      "browser_and_server_preview"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "until": {
+            "format": "date",
+            "type": "string"
+          },
+          "web": {
+            "additionalProperties": false,
+            "properties": {
+              "account_id": {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              "container_id": {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id",
+              "container_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "web",
+          "since",
+          "until"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_diagnose_purchase_tracking",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Diagnose Purchase Tracking"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Inspect an existing published tag, its editable fields and available user-defined triggers. The numeric tag_id comes from live_version.",
       "inputSchema": {
         "additionalProperties": false,
