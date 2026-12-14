@@ -34,6 +34,22 @@ kräver ditt godkännande i Viks och Meta bedömer alltid själva skrivningen.
   rapporterade visningar. `meta_ads_search_interests` hittar intresse-ID:n.
   `meta_ads_estimate_reach` läser ett estimat där Meta stödjer annonsuppsättningen.
 
+## Produktkataloger och flöden
+
+- Använd `meta_ads_inspect_ad_set_catalog` för att se vilka katalog- och produktuppsättnings-ID:n
+  Meta lämnar för annonsuppsättningen och dess kampanj.
+- Använd `meta_ads_list_catalog_businesses` för att hitta rätt företagsportfölj.
+  `meta_ads_list_product_catalogs` kan också utgå från annonskontots ägande portfölj.
+  Välj `shared` i byråns portfölj för kataloger som kunder delat med byrån.
+- `meta_ads_list_catalog_resources` visar produktflöden, produktuppsättningar eller produktstatus.
+  Kör `meta_ads_list_catalog_feed_uploads` för importhistorik och
+  `meta_ads_list_catalog_upload_errors` för feltyp, allvarlighetsgrad och antal.
+  Verktygen läser sammanfattningar. Flödesadresser, inloggningsuppgifter och råa felrader ingår inte.
+
+För behörighetsfel, kontrollera katalogrollen samt `business_management` och
+`catalog_management` i ViksMCP:s Meta-app och inloggningskonfiguration. När en
+behörighet lagts till ansluter medlemmen på nytt i Min översikt.
+
 ## Ändringar
 
 - `meta_ads_preview_budget` visar föreslaget belopp för en befintlig dags- eller

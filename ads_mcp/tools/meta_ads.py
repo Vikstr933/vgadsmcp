@@ -11,6 +11,7 @@ from pydantic import Field
 from ads_mcp import (
     meta_ad_editor as editor,
     meta_ad_specs as specs,
+    meta_catalog as catalog,
     meta_images,
     meta_reels,
     meta_reporting as reporting,
@@ -40,6 +41,55 @@ def call(operation, *args, **kwargs):
         raise ToolError(str(exc)) from None
     except Exception:
         raise ToolError("Viks kunde inte slutföra Meta-anropet.") from None
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_catalog_businesses(limit: Limit = 25, cursor: Cursor | None = None) -> dict:
+    """List Meta business portfolios accessible to your personal Viks connection. Use a selected business ID with list_product_catalogs. Follow next_cursor."""
+    return call(catalog.list_businesses, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_product_catalogs(
+    business_id: MetaId | None = None,
+    account_id: MetaId | None = None,
+    relationship: Literal["owned", "shared"] = "owned",
+    limit: Limit = 25,
+    cursor: Cursor | None = None,
+) -> dict:
+    """List owned or client-shared catalogs in one Meta business portfolio. Supply either business_id (including an agency portfolio) or account_id to discover the ad account owner's portfolio. This is a portfolio inventory, not a check that a catalog is attached to an ad account. Follow next_cursor."""
+    return call(catalog.list_catalogs, business_id, account_id, relationship, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def inspect_ad_set_catalog(account_id: MetaId, ad_set_id: MetaId) -> dict:
+    """Read catalog and product-set references explicitly present on a Meta ad set and its campaign. Checks both objects belong to the selected ad account. A missing reference shows only what Meta returned for these objects."""
+    return call(catalog.ad_set_catalog, account_id, ad_set_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_catalog_resources(
+    catalog_id: MetaId, kind: Literal["feeds", "product_sets", "products"],
+    limit: Limit = 25, cursor: Cursor | None = None,
+) -> dict:
+    """Read a Meta catalog's product feeds, sets or product status. Returns identifiers and basic metadata. Use a feed ID with list_catalog_feed_uploads to diagnose imports. Follow next_cursor."""
+    return call(catalog.list_catalog_resources, catalog_id, kind, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_catalog_feed_uploads(
+    feed_id: MetaId, limit: Limit = 25, cursor: Cursor | None = None
+) -> dict:
+    """Read one Meta catalog feed's upload history, latest upload ID, item counts and error counts. Use an upload ID with list_catalog_upload_errors. Follow next_cursor."""
+    return call(catalog.list_feed_uploads, feed_id, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_catalog_upload_errors(
+    upload_id: MetaId, limit: Limit = 25, cursor: Cursor | None = None
+) -> dict:
+    """Read error categories, severities and affected counts for an upload selected from a Meta catalog feed's upload history. An empty page is specific to that import. Follow next_cursor."""
+    return call(catalog.list_upload_errors, upload_id, limit, cursor)
 
 
 @meta_ads_mcp.tool(annotations=READ)

@@ -4368,6 +4368,41 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Read catalog and product-set references explicitly present on a Meta ad set and its campaign. Checks both objects belong to the selected ad account. A missing reference shows only what Meta returned for these objects.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_set_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_set_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_inspect_ad_set_catalog",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Inspect Ad Set Catalog"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Read card numbers and image hashes for the ad's dedicated Instagram Reels carousel variant. Requires a separate default carousel.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4695,6 +4730,278 @@
         "type": "object"
       },
       "title": "Meta Ads List Campaigns"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List Meta business portfolios accessible to your personal Viks connection. Use a selected business ID with list_product_catalogs. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "meta_ads_list_catalog_businesses",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Catalog Businesses"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read one Meta catalog feed's upload history, latest upload ID, item counts and error counts. Use an upload ID with list_catalog_upload_errors. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "feed_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "feed_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_catalog_feed_uploads",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Catalog Feed Uploads"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read a Meta catalog's product feeds, sets or product status. Returns identifiers and basic metadata. Use a feed ID with list_catalog_feed_uploads to diagnose imports. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kind": {
+            "enum": [
+              "feeds",
+              "product_sets",
+              "products"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_catalog_resources",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Catalog Resources"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read error categories, severities and affected counts for an upload selected from a Meta catalog feed's upload history. An empty page is specific to that import. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "upload_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_catalog_upload_errors",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Catalog Upload Errors"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List owned or client-shared catalogs in one Meta business portfolio. Supply either business_id (including an agency portfolio) or account_id to discover the ad account owner's portfolio. This is a portfolio inventory, not a check that a catalog is attached to an ad account. Follow next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "business_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "relationship": {
+            "default": "owned",
+            "enum": [
+              "owned",
+              "shared"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "meta_ads_list_product_catalogs",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Product Catalogs"
     },
     {
       "_meta": {

@@ -242,7 +242,9 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
     annonskonton och verifiera målkontot för ändringar och uppladdningar. Kontolistan kan visas i
     din översikt. Viks kan också hämta kampanjer, annonsuppsättningar, annonser, resultat och
     tillgängligt annonsmaterial samt läsa webbplatsspårningen på en annons, inklusive
-    pixelidentifierare. Uppgifter som du begär kan visas i din AI-klient.
+    pixelidentifierare. Viks kan också läsa företagsportföljer, produktkataloger,
+    produktstatus och sammanfattade importfel där din anslutning har åtkomst.
+    Uppgifter som du begär kan visas i din AI-klient.
     När du förhandsgranskar en ändring kan Viks spara kontot, berörda objekt och deras
     inställningar före och efter ändringen för godkännande och uppföljning. Det kan till exempel
     vara målgrupp, placering, annonsernas texter, medieidentifierare eller pixelinställningar.
