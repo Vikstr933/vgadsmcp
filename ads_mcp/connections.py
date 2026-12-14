@@ -187,7 +187,7 @@ async def google_start(request, *, sheet_ticket=None):
             )
             and target not in ADMIN_NAVIGATION
             and not re.fullmatch(
-                r"/(?:(?:(?:linkedin|gtm|merchant|meta|snapchat)/)?approvals/[a-f0-9]{32}|meta/images/upload/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
+                r"/(?:(?:(?:linkedin|gtm|merchant|meta|snapchat)/)?approvals/[a-f0-9]{32}|meta/(?:approval-batches|images/upload)/[a-f0-9]{32}|linkedin/(?:connect|images/upload)/[A-Za-z0-9_-]{43})",
                 target,
             )
         ):

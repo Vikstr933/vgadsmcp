@@ -24,6 +24,27 @@ class MetaPlanStore(FirestorePlanStore):
         self.plans = self.client.collection("viks_meta_ads_plans")
         self.locks = self.client.collection("viks_meta_ads_locks")
 
+    def approve_ad_plans(self, owner, members):
+        from google.cloud import firestore
+
+        @firestore.transactional
+        def approve(transaction):
+            refs = [self.plans.document(member["id"]) for member in members]
+            plans = [ref.get(transaction=transaction).to_dict() for ref in refs]
+            now = time.time()
+            for plan, member in zip(plans, members, strict=True):
+                check_plan(plan, owner, now)
+                if (
+                    plan["status"] != "pending_approval"
+                    or plan["review_digest"] != member["digest"]
+                    or digest(plan["change"]) != member["digest"]
+                ):
+                    raise WriteBlocked("Ett annonsförslag har ändrats. Ladda om sidan.")
+            for ref in refs:
+                transaction.update(ref, {"status": "approved", "updated_at": now})
+
+        approve(self.client.transaction())
+
 
 def policy():
     settings = replace(
@@ -37,7 +58,7 @@ def load_plan(store, owner, plan_id):
     if not re.fullmatch(meta_images.PLAN_ID, plan_id):
         raise WriteBlocked("Ogiltigt Meta-förslags-ID.")
     plan = store.get(plan_id)
-    if not plan or plan["owner"] != owner:
+    if not plan or plan["owner"] != owner or "change" not in plan:
         raise WriteBlocked("Meta-förslaget finns inte för din användare.")
     if digest(plan["change"]) != plan["review_digest"]:
         raise WriteBlocked("Meta-förslaget har ändrats.")

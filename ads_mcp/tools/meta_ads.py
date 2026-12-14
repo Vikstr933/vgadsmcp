@@ -9,6 +9,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from ads_mcp import (
+    meta_ad_batches as batches,
     meta_ad_editor as editor,
     meta_ad_specs as specs,
     meta_catalog as catalog,
@@ -369,8 +370,24 @@ def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
-    """Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link."""
+    """Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. For several ads in the same campaign, collect the pending plan IDs and use meta_ads_preview_ad_approval_batch to share one review link. For a single ad, share its Viks approval link."""
     return call(editor.preview_create, account_id, "ad", ad)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_ad_approval_batch(
+    plan_ids: Annotated[list[PlanId], Field(min_length=2, max_length=batches.MAX_ADS)],
+) -> dict:
+    """Combine pending Viks plans for paused ads in one Meta account and campaign into a single browser review link. First preview each ad. Share the batch approval_url with the user, who can approve a subset or all pending ads in Viks. The original plan IDs, content and expiration times stay in force."""
+    return call(batches.create, plan_ids)
+
+
+@meta_ads_mcp.tool(annotations=WRITE)
+def execute_ad_approval_batch(
+    batch_id: PlanId, limit: Annotated[int, Field(ge=1, le=10)] = 5
+) -> dict:
+    """Create only the separately reviewed ads the user has approved in the Meta batch page. Processes a bounded number of approved plans sequentially and reports each plan status and created ad ID where known. Call again for remaining approved plans. Leave pending plans untouched. If any result is unknown or executing, check its plan and reconcile it before proceeding. Created ads are paused and activation requires separate approval."""
+    return call(batches.execute, batch_id, limit)
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)

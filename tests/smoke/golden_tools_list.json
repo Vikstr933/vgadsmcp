@@ -4515,6 +4515,44 @@
         "idempotentHint": true,
         "readOnlyHint": false
       },
+      "description": "Create only the separately reviewed ads the user has approved in the Meta batch page. Processes a bounded number of approved plans sequentially and reports each plan status and created ad ID where known. Call again for remaining approved plans. Leave pending plans untouched. If any result is unknown or executing, check its plan and reconcile it before proceeding. Created ads are paused and activation requires separate approval.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_execute_ad_approval_batch",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Execute Ad Approval Batch"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "readOnlyHint": false
+      },
       "description": "Apply one Meta Ads plan after its owner approves it in Viks. New campaigns, ad sets and ads are created paused. The plan is single-use. Report verified only after Meta read-back; reconcile unknown results instead of repeating them.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5555,6 +5593,42 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Combine pending Viks plans for paused ads in one Meta account and campaign into a single browser review link. First preview each ad. Share the batch approval_url with the user, who can approve a subset or all pending ads in Viks. The original plan IDs, content and expiration times stay in force.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_ids": {
+            "items": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            "maxItems": 25,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_ids"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_ad_approval_batch",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Ad Approval Batch"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Preview adding a website pixel to the same Meta ad while preserving its existing tracking rules. Meta must accept validate_only before a separate Viks approval link is issued for each ad. No ad status, budget, or creative is included in the edit. Use check_website_pixels to read back configuration.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5658,7 +5732,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. Share the Viks approval link.",
+      "description": "Preview a new paused Meta ad in an existing ad set. Supply website_pixel_id to set and verify explicit ad-level website tracking. For a 1:1 feed and separate 9:16 Reels and Stories images, use image_hash and portrait_image_hash. For video use video.video_id, video.upload_plan_id and an account-owned video.thumbnail_image_hash after Drive upload reports ready. A carousel or account-owned creative ID is also supported. For several ads in the same campaign, collect the pending plan IDs and use meta_ads_preview_ad_approval_batch to share one review link. For a single ad, share its Viks approval link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from google.cloud import firestore
 
-from ads_mcp.write_policy import Change, WriteBlocked
+from ads_mcp.meta_workflow import MetaPlanStore
+from ads_mcp.write_policy import Change, WriteBlocked, digest
 from ads_mcp.write_store import FirestorePlanStore
 from ads_mcp.write_workflow import WriteWorkflow
 from tests.write_workflow_test import CID, FakeGateway, policy
@@ -130,6 +131,37 @@ class StoreTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(claim, range(2)))
         self.assertEqual(sorted(results), [False, True])
+
+    def test_meta_bulk_approval_is_atomic_when_a_plan_expires_or_changes(self):
+        store = MetaPlanStore(policy())
+        ids = ["a" * 32, "b" * 32]
+        members = []
+        for plan_id in ids:
+            change = {"customer_id": CID, "after": {"name": plan_id, "status": "PAUSED"}}
+            members.append({"id": plan_id, "digest": digest(change)})
+            store.create({
+                "id": plan_id, "owner": "owner", "status": "pending_approval",
+                "expires_at": time.time() + 1800, "change": change,
+                "review_digest": digest(change),
+            })
+        second = self.db.data[f"viks_meta_ads_plans/{ids[1]}"]
+        second["expires_at"] = time.time() - 1
+        with self.assertRaises(WriteBlocked):
+            store.approve_ad_plans("owner", members)
+        self.assertEqual(store.get(ids[0])["status"], "pending_approval")
+
+        second["expires_at"] = time.time() + 1800
+        second["change"]["after"]["status"] = "ACTIVE"
+        with self.assertRaises(WriteBlocked):
+            store.approve_ad_plans("owner", members)
+        self.assertEqual(store.get(ids[0])["status"], "pending_approval")
+
+        second["change"]["after"]["status"] = "PAUSED"
+        with self.assertRaises(WriteBlocked):
+            store.approve_ad_plans("other", members)
+        self.assertEqual(store.get(ids[0])["status"], "pending_approval")
+        store.approve_ad_plans("owner", members)
+        self.assertEqual([store.get(plan_id)["status"] for plan_id in ids], ["approved"] * 2)
 
     def test_created_resource_receipt_requires_execution_lock_and_survives_unknown(
         self,

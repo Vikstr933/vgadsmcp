@@ -11,6 +11,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from ads_mcp import (
+    meta_ad_batches,
     meta_ad_creatives,
     meta_ad_editor,
     meta_ad_specs,
@@ -212,6 +213,8 @@ async def test_meta_tools_discoverable_with_read_and_write_annotations():
         "preview_create_campaign",
         "preview_create_ad_set",
         "preview_create_ad",
+        "preview_ad_approval_batch",
+        "execute_ad_approval_batch",
         "preview_edit_ad_set_targeting",
         "preview_edit_ad_creative",
         "preview_add_website_pixel",
@@ -668,6 +671,106 @@ def approve(editor_meta, proposal):
     editor_meta.store.transition(
         proposal["plan_id"], "pending_approval", "approved", owner=OWNER
     )
+
+
+def batch_ad(name, ad_set_id=SET):
+    return meta_ad_editor.preview_create(
+        OWNER, ACCOUNT, "ad",
+        meta_ad_specs.Ad(name=name, ad_set_id=ad_set_id, creative_id="555"),
+    )["plan_id"]
+
+
+def test_batch_browser_approves_selected_ads_then_remaining_ads(editor_meta, monkeypatch):
+    async def identity(request):
+        return request.headers.get("x-test-owner", OWNER), None
+
+    def approve_members(owner, members):
+        for member in members:
+            editor_meta.store.transition(member["id"], "pending_approval", "approved", owner)
+
+    monkeypatch.setattr(meta_approval, "browser_identity", identity)
+    monkeypatch.setattr("ads_mcp.membership.config", lambda **_: {"base_url": BASE_URL})
+    monkeypatch.setattr(editor_meta.store, "approve_ad_plans", approve_members, raising=False)
+    editor_meta.objects["790"] = {
+        **editor_meta.objects[SET], "id": "790", "name": "Fas 2",
+    }
+    ids = [batch_ad(f"Annons <{i}>", SET if i < 3 else "790") for i in range(14)]
+    batch = meta_ad_batches.create(OWNER, ids)
+    batch_id = batch["batch_id"]
+    route = Route(
+        "/meta/approval-batches/{batch_id}",
+        meta_approval.batch_approval_page,
+        methods=["GET", "POST"],
+    )
+    assert meta_ad_batches.execute(OWNER, batch_id, 5)["processed_plan_ids"] == []
+
+    def form_from(review, mode, selection=None):
+        assert review.status_code == 200
+        form = {
+            "csrf": re.search(r'name="csrf" value="([^"]+)"', review.text)[1],
+            "mode": mode,
+            "confirm": "Godkänn",
+        }
+        if selection:
+            form["plan_id"] = selection
+        return form
+
+    with TestClient(Starlette(routes=[route]), base_url=BASE_URL) as client:
+        path = batch["approval_url"]
+        review = client.get(path)
+        assert "Annons &lt;0&gt;" in review.text and "Fas 2" in review.text
+        assert NEW_IMAGE not in review.text and OLD_IMAGE in review.text
+        assert review.text.count('name="plan_id"') == 14
+        assert client.get(path, headers={"x-test-owner": "other"}).status_code == 409
+        headers = {"origin": BASE_URL}
+        unrelated = batch_ad("Annons utanför granskningen")
+        form = form_from(review, "selected", [ids[0], unrelated])
+        assert client.post(path, headers=headers, data=form).status_code == 409
+        form = form_from(review, "selected", ids[:3])
+        assert client.post(path, data=form).status_code == 409
+        assert client.post(path, headers=headers, data=form).status_code == 200
+        assert client.post(path, headers=headers, data=form).status_code == 409
+        assert not [entry for entry in editor_meta.calls if entry[0] == "POST"]
+
+        result = meta_ad_batches.execute(OWNER, batch_id, 5)
+        assert result["processed_plan_ids"] == ids[:3]
+        assert [row["status"] for row in result["items"]] == (
+            ["verified"] * 3 + ["pending_approval"] * 11
+        )
+        for row in result["items"][:3]:
+            assert editor_meta.objects[row["ad_id"]]["configured_status"] == "PAUSED"
+        assert meta_ad_batches.execute(OWNER, batch_id, 5)["processed_plan_ids"] == []
+
+        form = form_from(client.get(path), "all", ids[3:])
+        assert client.post(path, headers=headers, data=form).status_code == 200
+
+    assert meta_ad_batches.execute(OWNER, batch_id, 10)["processed_plan_ids"] == ids[3:13]
+    result = meta_ad_batches.execute(OWNER, batch_id, 5)
+    assert result["processed_plan_ids"] == ids[13:]
+    assert all(row["status"] == "verified" for row in result["items"])
+    assert editor_meta.store.get(unrelated)["status"] == "pending_approval"
+    assert len({row["ad_id"] for row in result["items"]}) == 14
+
+
+def test_batch_rejects_mixed_campaigns_and_stops_at_uncertain_creation(editor_meta):
+    first = batch_ad("En")
+    editor_meta.objects["790"] = {
+        **editor_meta.objects[SET], "id": "790", "campaign_id": "457",
+    }
+    wrong_campaign = batch_ad("Annan kampanj", "790")
+    with pytest.raises(WriteBlocked, match="samma annonskonto och kampanj"):
+        meta_ad_batches.create(OWNER, [first, wrong_campaign])
+    with pytest.raises(WriteBlocked, match="pausade annonser"):
+        meta_ad_batches.create(OWNER, [first, budget()["plan_id"]])
+    second = batch_ad("Två")
+    batch = meta_ad_batches.create(OWNER, [first, second])
+    for plan_id in [first, second]:
+        approve(editor_meta, {"plan_id": plan_id})
+    editor_meta.fail_step = "create_object"
+    result = meta_ad_batches.execute(OWNER, batch["batch_id"], 5)
+    assert [row["status"] for row in result["items"]] == ["unknown", "approved"]
+    meta_ad_batches.execute(OWNER, batch["batch_id"], 5)
+    assert len([entry for entry in editor_meta.calls if entry[0] == "POST"]) == 1
 
 
 PIXEL = "334261564656219"

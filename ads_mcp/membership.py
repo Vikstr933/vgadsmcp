@@ -147,7 +147,7 @@ def change_state(owner, expected, target, actor):
     apply(store.client.transaction())
 
 
-async def posted(request):
+async def posted(request, *, max_bytes=1024, max_fields=4):
     if (
         request.headers.get("origin") != config(storage_only=True)["base_url"]
         or request.headers.get("content-type", "").split(";")[0]
@@ -156,10 +156,13 @@ async def posted(request):
         raise WriteBlocked("Ogiltigt formulär.")
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 1024:
+        if len(body) + len(chunk) > max_bytes:
             raise WriteBlocked("Ogiltigt formulär.")
         body.extend(chunk)
-    return parse_qs(body.decode(), max_num_fields=4)
+    try:
+        return parse_qs(body.decode(), max_num_fields=max_fields)
+    except ValueError:
+        raise WriteBlocked("Ogiltigt formulär.") from None
 
 
 def application_list():

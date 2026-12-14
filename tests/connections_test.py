@@ -314,8 +314,10 @@ def test_existing_callbacks_and_browser_binding():
         assert direct.headers["location"].startswith("/linkedin/connect/")
 
         proposal_path = "/approvals/" + "a" * 32
+        batch_path = "/meta/approval-batches/" + "b" * 32
         for requested, expected in (
             (proposal_path, proposal_path),
+            (batch_path, batch_path),
             (hub.ACTIVITY_PATH, hub.ACTIVITY_PATH),
             ("//example.com", hub.HOME),
         ):

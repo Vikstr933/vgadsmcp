@@ -95,6 +95,21 @@ schemat eller från tidigare importer. Orsaken behöver kontrolleras i källsyst
   kreativnamnet vid annonsskapande matchar Viks namnet utan det suffixet.
   Annonsens namn och kreativets innehåll jämförs fortfarande.
 
+## Godkänn flera pausade Meta-annonser
+
+Claude förhandsvisar först varje annons. Därefter samlar
+`meta_ads_preview_ad_approval_batch` två till 25 väntande förslag från samma
+annonskonto och kampanj på en sida i Viks. Förslagen visas per
+annonsuppsättning. Du kan granska bilder och annonsinställningar, godkänna
+valda annonser eller godkänna alla väntande på sidan. Samma länk kan användas
+för resten så länge deras ursprungliga förslag gäller.
+
+Efter godkännandet använder Claude `meta_ads_execute_ad_approval_batch`.
+Verktyget skapar och verifierar godkända annonser i turordning och visar
+status för varje annons. En osäker skrivning kräver avstämning före fortsatt
+körning. Alla nya annonser skapas pausade. Aktivering kräver ett eget
+godkännande.
+
 ## Kontrollera webbplatspixel på flera annonser
 
 Använd `meta_ads_check_website_pixels` med annonskontots ID, upp till tio

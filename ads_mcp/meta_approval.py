@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse, Response
 
 from ads_mcp import (
+    meta_ad_batches as batches,
     meta_ad_creatives as creatives,
     meta_images,
     meta_reporting as reporting,
@@ -17,7 +18,7 @@ from ads_mcp import (
 from ads_mcp.connections import page
 from ads_mcp.membership import posted
 from ads_mcp.write_approval import browser_identity, confirmed, csrf_token
-from ads_mcp.write_policy import WriteBlocked
+from ads_mcp.write_policy import WriteBlocked, digest
 from ads_mcp.write_store import check_plan
 
 LEVEL_LABEL = {
@@ -292,6 +293,134 @@ def render_review(change, plan_id=""):
     )
 
 
+def allow_review_images(response):
+    header = "Content-Security-Policy"
+    response.headers[header] = response.headers[header].replace(
+        "img-src 'self'", "img-src 'self' https://*.fbcdn.net https://*.fbsbx.com"
+    )
+    return response
+
+
+def render_batch_review(plans, pending, csrf):
+    groups = {}
+    for plan in plans:
+        parent = plan["change"]["baseline"]
+        groups.setdefault((parent["id"], parent["name"]), []).append(plan)
+
+    account = plans[0]["change"]["account"]
+    campaign_id = plans[0]["change"]["baseline"]["campaign_id"]
+    status_labels = {
+        "expired": "Utgånget", "approved": "Godkänd", "executing": "Pågår",
+        "verified": "Skapad och verifierad", "failed": "Misslyckad",
+        "unknown": "Avstämning krävs",
+    }
+    sections = []
+    for (group_id, group_name), ads in groups.items():
+        rows = []
+        for plan in ads:
+            plan_id = plan["id"]
+            change = plan["change"]
+            name = escape(change["object"]["name"])
+            if plan_id in pending:
+                row = (
+                    f'<label><input type="checkbox" name="plan_id" value="{plan_id}"> {name}</label>'
+                    "<details><summary>Granska annons</summary>"
+                    + render_review(change, plan_id)
+                    + "</details>"
+                )
+            else:
+                state = batches.plan_state(plan)
+                row = f"{name} · {escape(status_labels.get(state, state))}"
+            rows.append(f"<li>{row}</li>")
+        sections.append(
+            f"<fieldset><legend>{escape(group_name)} · {escape(group_id)}</legend>"
+            f"<ul>{''.join(rows)}</ul></fieldset>"
+        )
+    items = "".join(sections)
+    if pending:
+        items = (
+            f'<form class="meta-batch" method="post"><input type="hidden" name="csrf" value="{csrf}">'
+            + items
+            + '<label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label> '
+            + '<div class="batch-actions">'
+            + '<button name="mode" value="selected">Godkänn valda</button> '
+            + f'<button name="mode" value="all">Godkänn alla väntande ({len(pending)})</button>'
+            + "</div></form>"
+        )
+    response = page(
+        '<style>.meta-batch fieldset{margin:1rem 0;border:1px solid #d5e0d8;border-radius:12px}'
+        '.meta-batch li{padding:.35rem 0;overflow-wrap:anywhere}'
+        '.meta-batch details{margin:.25rem 0 .4rem;overflow:auto}'
+        '.meta-batch .batch-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}</style>'
+        f"<p><strong>Annonskonto</strong> {escape(account['name'])} · {escape(account['id'])}<br>"
+        f"<strong>Kampanj-ID</strong> {escape(campaign_id)}</p>"
+        "<p>Granska annonserna och välj vilka Claude får skapa pausade. Aktivering kräver ett eget godkännande.</p>"
+        + items,
+        title="Granska Meta-annonser",
+    )
+    return allow_review_images(response)
+
+
+async def batch_approval_page(request):
+    owner, login = await browser_identity(request)
+    if login is not None:
+        return login
+    title = "Granska Meta-annonser"
+    try:
+        settings = workflow.policy()
+        store = workflow.MetaPlanStore(settings)
+        batch, plans = await run_in_threadpool(
+            batches.load, store, owner, request.path_params["batch_id"]
+        )
+        pending = [
+            plan["id"] for plan in plans if batches.plan_state(plan) == "pending_approval"
+        ]
+        csrf = csrf_token(
+            {**batch, "review_digest": digest({"batch": batch["review_digest"], "pending": pending})},
+            settings.approval_secret,
+        )
+        if request.method == "GET":
+            return render_batch_review(plans, pending, csrf)
+
+        fields = await posted(
+            request, max_bytes=2048, max_fields=batches.MAX_ADS + 3
+        )
+        proof = fields.get("csrf", [])
+        if (
+            len(proof) != 1
+            or not hmac.compare_digest(proof[0].encode(), csrf.encode())
+            or not confirmed(fields)
+        ):
+            raise WriteBlocked("Ladda om granskningen och skriv Godkänn för att bekräfta.")
+        mode = fields.get("mode")
+        selected = fields.get("plan_id", []) if mode == ["selected"] else pending
+        if (
+            mode not in (["all"], ["selected"])
+            or not selected
+            or len(set(selected)) != len(selected)
+            or not set(selected).issubset(pending)
+        ):
+            raise WriteBlocked("Välj väntande annonser i den här granskningen.")
+        members = [
+            member for member in batch["manifest"]["members"] if member["id"] in selected
+        ]
+        await run_in_threadpool(store.approve_ad_plans, owner, members)
+        again = (
+            f'<p><a href="{batches.BATCH_PATH}/{batch["id"]}">Granska återstående annonser</a></p>'
+            if len(selected) < len(pending)
+            else ""
+        )
+        return page(
+            f"<p>Godkända annonser: {len(selected)}. Gå tillbaka till Claude för att skapa dem pausade.</p>"
+            + again,
+            title="Meta-annonserna är godkända",
+        )
+    except WriteBlocked as exc:
+        return page(f"<p>{escape(str(exc))}</p>", 409, title=title)
+    except Exception:
+        return page("<p>Granskningen kunde inte kontrolleras just nu.</p>", 503, title=title)
+
+
 async def approval_page(request):
     owner, login = await browser_identity(request)
     if login is not None:
@@ -345,14 +474,7 @@ async def approval_page(request):
             "<button>Godkänn förslaget</button></form></section>",
             title=title,
         )
-        if plan["change"].get("images"):
-            response.headers["Content-Security-Policy"] = response.headers[
-                "Content-Security-Policy"
-            ].replace(
-                "img-src 'self'",
-                "img-src 'self' https://*.fbcdn.net https://*.fbsbx.com",
-            )
-        return response
+        return allow_review_images(response) if plan["change"].get("images") else response
     except WriteBlocked as exc:
         return page(f"<p>{escape(str(exc))}</p>", 409, title=title)
     except Exception:
@@ -404,6 +526,9 @@ async def review_image(request):
 
 
 def register_meta_approval_routes(mcp):
+    mcp.custom_route(
+        batches.BATCH_PATH + "/{batch_id}", methods=["GET", "POST"]
+    )(batch_approval_page)
     mcp.custom_route(
         workflow.APPROVAL_PATH + "/{plan_id}", methods=["GET", "POST"]
     )(approval_page)
