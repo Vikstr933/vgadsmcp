@@ -214,6 +214,14 @@ def render_operation(review, plan_id):
         if review.get("selected_creative")
         else ""
     )
+    catalog_info = ""
+    if source := review.get("catalog_source"):
+        selected = source["product_set"]
+        catalog_info = (
+            "<p><strong>Katalog</strong> " + display(selected["catalog"])
+            + " · <strong>Produktuppsättning</strong> " + display(selected["name"] if "name" in selected else selected["id"])
+            + " · <strong>Källannons</strong> " + escape(source["ad_id"]) + "</p>"
+        )
     video = review.get("video_source")
     video_text = (
         f"<p><strong>Video</strong> {escape(video['filename'])} · {escape(video['video_id'])}</p>"
@@ -229,6 +237,7 @@ def render_operation(review, plan_id):
         + active
         + replacement
         + video_text
+        + catalog_info
         + "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead>"
         + f"<tbody>{rows}</tbody></table>"
         + existing
@@ -236,8 +245,25 @@ def render_operation(review, plan_id):
     )
 
 
+def render_catalog_product(review):
+    catalog = review["catalog"]
+    product = review["object"]
+    return (
+        "<h2>Rätta produkt i Meta-katalogen</h2>"
+        f"<p><strong>Katalog</strong> {escape(catalog.get('name', ''))} · {escape(catalog['id'])}</p>"
+        f"<p><strong>Produkt</strong> {escape(product['name'])} · {escape(product['id'])} "
+        f"· SKU {escape(review['retailer_id'])}</p>"
+        "<table><thead><tr><th>Fält</th><th>Före</th><th>Efter</th></tr></thead>"
+        f"<tbody><tr><th scope='row'>{escape(LABELS.get(review['field'], review['field']))}</th>"
+        f"<td>{display(review['before'])}</td><td>{display(review['after'])}</td>"
+        "</tr></tbody></table>"
+    )
+
+
 def render_review(change, plan_id=""):
     review = workflow.review(change)
+    if review.get("source_confirmation_required"):
+        return render_catalog_product(review)
     if "operation" in review:
         return render_operation(review, plan_id)
     account, target = review["account"], review["object"]
@@ -282,6 +308,7 @@ async def approval_page(request):
         if plan["status"] != "pending_approval":
             raise WriteBlocked("Meta-förslaget har redan behandlats.")
         csrf = csrf_token(plan, settings.approval_secret)
+        confirm_source = plan["change"].get("operation") == "catalog_product"
         if request.method == "POST":
             fields = await posted(request)
             proof = fields.get("csrf", [])
@@ -291,6 +318,8 @@ async def approval_page(request):
                 or not confirmed(fields)
             ):
                 raise WriteBlocked("Skriv Godkänn för att bekräfta förslaget.")
+            if confirm_source and fields.get("native_source") != ["confirmed"]:
+                raise WriteBlocked("Bekräfta att produktens original hanteras direkt i Meta.")
             await run_in_threadpool(
                 store.transition,
                 plan_id,
@@ -302,11 +331,17 @@ async def approval_page(request):
                 "<p>Förslaget är godkänt. Gå tillbaka till Claude för att genomföra ändringen.</p>",
                 title="Meta-förslaget är godkänt",
             )
+        source_checkbox = (
+            '<p><label><input type="checkbox" name="native_source" value="confirmed" required> '
+            'Jag har kontrollerat att produktens original hanteras direkt i Meta.</label></p>'
+            if confirm_source else ""
+        )
         response = page(
             "<section>"
             + render_review(plan["change"], plan_id)
             + f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
-            '<label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label> '
+            + source_checkbox
+            + '<label>Skriv Godkänn <input name="confirm" required autocomplete="off"></label> '
             "<button>Godkänn förslaget</button></form></section>",
             title=title,
         )

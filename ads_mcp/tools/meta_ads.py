@@ -12,6 +12,7 @@ from ads_mcp import (
     meta_ad_editor as editor,
     meta_ad_specs as specs,
     meta_catalog as catalog,
+    meta_catalog_writes as catalog_writes,
     meta_images,
     meta_reels,
     meta_reporting as reporting,
@@ -90,6 +91,66 @@ def list_catalog_upload_errors(
 ) -> dict:
     """Read error categories, severities and affected counts for an upload selected from a Meta catalog feed's upload history. An empty page is specific to that import. Follow next_cursor."""
     return call(catalog.list_upload_errors, upload_id, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def check_catalog_access(catalog_id: MetaId | None = None) -> dict:
+    """Check Viks' current Meta catalog and business OAuth grants. With a catalog ID, test its feeds, sets and products separately using read-only requests. Report missing grants and unavailable collections explicitly. This does not test write access."""
+    return call(catalog.check_access, catalog_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def trace_catalog_ad(account_id: MetaId, ad_id: MetaId) -> dict:
+    """Trace an existing Meta catalog ad using Viks. Reads the ad creative and its campaign/ad set references, resolves the product set and tries the catalog's feeds. When detailed listing is rejected, tries a bounded sample of product-set items to identify their reported feeds. Keep access errors distinct from empty results. Follow a confirmed feed ID with meta_ads_list_catalog_feed_uploads."""
+    return call(catalog.trace_ad, account_id, ad_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def find_catalog_product(
+    catalog_id: MetaId,
+    retailer_id: Annotated[str, Field(min_length=1, max_length=150)],
+    limit: Limit = 10,
+    cursor: Cursor | None = None,
+) -> dict:
+    """Find an exact retailer SKU from a Meta import error in the selected catalog. Returns matching Graph product IDs; use inspect_catalog_product for upstream feed evidence. An absent item may have failed ingestion."""
+    return call(catalog.find_product, catalog_id, retailer_id, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def inspect_catalog_product(catalog_id: MetaId, product_id: MetaId) -> dict:
+    """Read one existing Meta catalog item by its Graph object ID, confirm it belongs to the catalog, and show its retailer ID, review status and source feed when provided. An omitted feed cannot establish that the item is managed manually."""
+    return call(catalog.inspect_product, catalog_id, product_id)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def list_catalog_error_samples(
+    error_id: MetaId, limit: Limit = 25, cursor: Cursor | None = None
+) -> dict:
+    """Read retailer IDs (SKUs) and row numbers for samples of a Meta upload error. Use an error ID returned by meta_ads_list_catalog_upload_errors. Samples are a subset, and a retailer ID is distinct from a Meta Graph product ID."""
+    return call(catalog.list_error_samples, error_id, limit, cursor)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_edit_catalog_product(
+    catalog_id: MetaId,
+    product_id: MetaId,
+    field: catalog_writes.ProductField,
+    value: catalog_writes.ProductValue,
+) -> dict:
+    """Preview a text correction on an existing product managed directly in Meta. The catalog must report zero feeds. The owner confirms the source and approves the exact before/after in Viks. For external feeds or Shopify fix the upstream source. Execute an approved plan via meta_ads_execute_approved_plan."""
+    return call(catalog_writes.preview, catalog_id, product_id, field, value)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_create_catalog_ad(
+    account_id: MetaId,
+    source_ad_id: MetaId,
+    catalog_id: MetaId,
+    product_set_id: MetaId,
+    name: Annotated[str, Field(min_length=1, max_length=100)],
+) -> dict:
+    """Preview a new PAUSED Meta catalog ad using the selected existing catalog creative and the source ad's ad set. Supply the catalog and product-set IDs verified with trace_catalog_ad. Uses the identical creative and validates the catalog binding before execution. Activation is a separate approval."""
+    return call(editor.preview_catalog_ad, account_id, source_ad_id, catalog_id, product_set_id, name)
 
 
 @meta_ads_mcp.tool(annotations=READ)

@@ -4037,6 +4037,41 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Check Viks' current Meta catalog and business OAuth grants. With a catalog ID, test its feeds, sets and products separately using read-only requests. Report missing grants and unavailable collections explicitly. This does not test write access.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "name": "meta_ads_check_catalog_access",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Check Catalog Access"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Check up to ten exact Meta ad IDs for a website pixel in ad-level tracking_specs. Match means the expected ID is explicitly listed. not_listed and different_pixel describe the returned specs only. unavailable means Meta did not expose a complete answer. Does not verify event delivery or ad-set optimization.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4207,6 +4242,61 @@
         "type": "object"
       },
       "title": "Meta Ads Execute Approved Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Find an exact retailer SKU from a Meta import error in the selected catalog. Returns matching Graph product IDs; use inspect_catalog_product for upstream feed evidence. An absent item may have failed ingestion.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "retailer_id": {
+            "maxLength": 150,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog_id",
+          "retailer_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_find_catalog_product",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Find Catalog Product"
     },
     {
       "_meta": {
@@ -4393,6 +4483,41 @@
         "type": "object"
       },
       "title": "Meta Ads Inspect Ad Set Catalog"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read one existing Meta catalog item by its Graph object ID, confirm it belongs to the catalog, and show its retailer ID, review status and source feed when provided. An omitted feed cannot establish that the item is managed manually.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "product_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog_id",
+          "product_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_inspect_catalog_product",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Inspect Catalog Product"
     },
     {
       "_meta": {
@@ -4772,6 +4897,55 @@
         "type": "object"
       },
       "title": "Meta Ads List Catalog Businesses"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read retailer IDs (SKUs) and row numbers for samples of a Meta upload error. Use an error ID returned by meta_ads_list_catalog_upload_errors. Samples are a subset, and a retailer ID is distinct from a Meta Graph product ID.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "error_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_list_catalog_error_samples",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads List Catalog Error Samples"
     },
     {
       "_meta": {
@@ -5955,6 +6129,58 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview a new PAUSED Meta catalog ad using the selected existing catalog creative and the source ad's ad set. Supply the catalog and product-set IDs verified with trace_catalog_ad. Uses the identical creative and validates the catalog binding before execution. Activation is a separate approval.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "catalog_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "product_set_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "source_ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "source_ad_id",
+          "catalog_id",
+          "product_set_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_create_catalog_ad",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Create Catalog Ad"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Preview edits to copy or images of the same Meta ad. For carousel cards and asset-feed variants, use one-based positions from get_ad_creative. Approval covers creating replacement creative and attaching it to this ad at its current status.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6413,6 +6639,57 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview a text correction on an existing product managed directly in Meta. The catalog must report zero feeds. The owner confirms the source and approves the exact before/after in Viks. For external feeds or Shopify fix the upstream source. Execute an approved plan via meta_ads_execute_approved_plan.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "name",
+              "description",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "product_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog_id",
+          "product_id",
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_edit_catalog_product",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Edit Catalog Product"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Validate dedicated Instagram Reels carousel image replacements and prepare a Viks approval link. Keep fallback card images and other placement rules. Applying the plan replaces the creative on the same ad.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6610,6 +6887,41 @@
         "type": "object"
       },
       "title": "Meta Ads Search Interests"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Trace an existing Meta catalog ad using Viks. Reads the ad creative and its campaign/ad set references, resolves the product set and tries the catalog's feeds. When detailed listing is rejected, tries a bounded sample of product-set items to identify their reported feeds. Keep access errors distinct from empty results. Follow a confirmed feed ID with meta_ads_list_catalog_feed_uploads.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "ad_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ad_id"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_trace_catalog_ad",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Trace Catalog Ad"
     },
     {
       "_meta": {

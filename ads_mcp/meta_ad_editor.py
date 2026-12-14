@@ -7,6 +7,8 @@ from decimal import Decimal
 
 from ads_mcp import (
     meta_ad_creatives as creatives,
+    meta_ad_specs as specs,
+    meta_catalog,
     meta_images,
     meta_reporting as reporting,
     meta_targeting as targeting,
@@ -304,10 +306,18 @@ def base_change(conn, account, level, operation, label, reference):
     }
 
 
-def preview_create(owner, account_id, level, spec):
+def preview_create(owner, account_id, level, spec, *, catalog_source=None):
     from ads_mcp.meta_workflow import save_plan
 
     settings, conn, account = context(owner, account_id)
+    if catalog_source:
+        source_ad_id, expected_catalog, expected_set = catalog_source
+        catalog_context = confirmed_catalog_ad(conn, source_ad_id, expected_catalog, expected_set)
+        spec = specs.Ad(
+            name=spec,
+            ad_set_id=catalog_context["ad_set_id"],
+            creative_id=catalog_context["creative_id"],
+        )
     video = (
         spec.website_creative.video
         if level == "ad" and spec.website_creative
@@ -336,6 +346,8 @@ def preview_create(owner, account_id, level, spec):
             ),
         }
     )
+    if catalog_source:
+        change["catalog_source"] = catalog_context
     if video_source is not None:
         change["video_source"] = {
             **video_source,
@@ -344,6 +356,27 @@ def preview_create(owner, account_id, level, spec):
     if "tracking_specs" in body:
         tracking.validate_only(conn, serialize(body))
     return save_plan(settings, owner, change)
+
+
+def confirmed_catalog_ad(conn, ad_id, catalog_id, product_set_id):
+    refs = meta_catalog.ad_catalog_context(conn, ad_id)
+    if refs["creative"].get("product_set_id") != product_set_id:
+        raise WriteBlocked("Befintlig annons visar inte den valda produktuppsättningen på kreativmaterialet.")
+    selected = meta_catalog.product_set(conn, product_set_id)
+    if selected.get("catalog", {}).get("id") != catalog_id:
+        raise WriteBlocked("Produktuppsättningen kunde inte knytas till den valda katalogen.")
+    for scope in ("ad_set", "campaign"):
+        reported = refs[scope].get("product_catalog_id")
+        if reported and reported != catalog_id:
+            raise WriteBlocked("Meta rapporterar olika kataloger för annonsen och kampanjen.")
+    return {**refs, "product_set": selected}
+
+
+def preview_catalog_ad(owner, account_id, ad_id, catalog_id, product_set_id, name):
+    return preview_create(
+        owner, account_id, "ad", name,
+        catalog_source=(ad_id, catalog_id, product_set_id),
+    )
 
 
 def preview_targeting(
@@ -520,6 +553,7 @@ def review(change):
         "after": after,
         "parent": parent,
         "images": change["images"],
+        **({"catalog_source": change["catalog_source"]} if change.get("catalog_source") else {}),
         **(
             {"video_source": change["video_source"]}
             if change.get("video_source")
@@ -544,6 +578,13 @@ def review(change):
 
 
 def recheck(conn, change, *, owner=None):
+    if catalog_source := change.get("catalog_source"):
+        selected = catalog_source["product_set"]
+        actual = confirmed_catalog_ad(
+            conn, catalog_source["ad_id"], selected["catalog"]["id"], selected["id"]
+        )
+        if actual != catalog_source:
+            raise WriteBlocked("Annonsens katalogkoppling har ändrats. Granska ett nytt förslag.")
     baseline = change["baseline"]
     if baseline:
         level = change.get("parent_level") or change["level"]

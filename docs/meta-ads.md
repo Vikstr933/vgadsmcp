@@ -50,6 +50,20 @@ För behörighetsfel, kontrollera katalogrollen samt `business_management` och
 `catalog_management` i ViksMCP:s Meta-app och inloggningskonfiguration. När en
 behörighet lagts till ansluter medlemmen på nytt i Min översikt.
 
+När du börjar från en annons kan `meta_ads_trace_catalog_ad` läsa produktuppsättningen på själva
+annonsmaterialet. Om katalogens flödeslista avvisas försöker Viks identifiera flöden från
+ett urval av produkter i uppsättningen. Ett urval täcker bara de produkter som lästes.
+Använd `meta_ads_list_catalog_error_samples` för SKU och radnummer i Metas felprover. `meta_ads_find_catalog_product`
+kopplar ett exakt SKU till Metas produkt-ID när artikeln finns i katalogen.
+
+`meta_ads_preview_edit_catalog_product` kan rätta titel, beskrivning eller varumärke när produkten hanteras direkt
+i Meta och ägaren bekräftar källan vid godkännandet. Produkter i kataloger med externa
+flöden rättas i källsystemet.
+
+`meta_ads_preview_create_catalog_ad` skapar en ny pausad annons som använder godkänt
+katalogmaterial i källannonsens annonsuppsättning. Viks kontrollerar att den valda
+produktuppsättningen hör till katalogen och att kopplingen är densamma vid genomförandet.
+
 ## Ändringar
 
 - `meta_ads_preview_budget` visar föreslaget belopp för en befintlig dags- eller

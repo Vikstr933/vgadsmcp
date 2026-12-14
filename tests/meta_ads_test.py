@@ -1483,3 +1483,45 @@ def test_meta_activity_reads_only_selected_account_with_cursor_and_allowed_field
         assert result["items"] == [{key: row[key] for key in ("event_type", "event_time", "object_id")}]
         assert "secret" not in str(result)
         graph.assert_called_once()
+
+
+def test_catalog_product_requires_source_confirmation_in_browser(meta, monkeypatch):
+    from ads_mcp import meta_catalog_writes
+
+    async def identity(request):
+        return OWNER, None
+
+    monkeypatch.setattr(meta_approval, "browser_identity", identity)
+    monkeypatch.setattr(
+        "ads_mcp.membership.config", lambda **_: {"base_url": BASE_URL}
+    )
+    route = Route("/meta/approvals/{plan_id}", meta_approval.approval_page, methods=["GET", "POST"])
+    before = {
+        "catalog": {"id": "20", "name": "Store"}, "product_id": "30",
+        "name": "Before", "retailer_id": "SKU", "value": "Before",
+    }
+    operation = {
+        "operation": meta_catalog_writes.OPERATION,
+        "customer_id": "catalog-20", "catalog_id": "20", "connection_id": meta.connection_id,
+        "level": "catalog_product", "object": {"id": "30", "name": "Before", "level": "catalog_product"},
+        "baseline": before, "field": "name", "before": "Before", "after": "After",
+    }
+    proposal = meta_workflow.save_plan(meta_workflow.policy(), OWNER, operation)
+    path = "/meta/approvals/" + proposal["plan_id"]
+    with TestClient(Starlette(routes=[route]), base_url=BASE_URL) as client:
+        review = client.get(path).text
+        assert 'name="native_source"' in review
+        csrf = re.search(r'name="csrf" value="([^"]+)"', review)[1]
+        form = {"csrf": csrf, "confirm": "Godkänn"}
+        assert client.post(path, headers={"origin": BASE_URL}, data=form).status_code == 409
+        with pytest.raises(WriteBlocked, match="Godkänn"):
+            meta_workflow.execute(OWNER, proposal["plan_id"])
+        assert client.post(
+            path, headers={"origin": BASE_URL}, data={**form, "native_source": "confirmed"}
+        ).status_code == 200
+    assert not [entry for entry in meta.calls if entry[0] == "POST"]
+    monkeypatch.setattr(meta_catalog_writes, "apply", lambda conn, change, send: {
+        "entity_id": change["object"]["id"], "matches_approved_value": conn.account_id == "",
+    })
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified"

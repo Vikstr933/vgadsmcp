@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.14.7"
+RELEASE = "2026.12.14.8"
 
 WORKFLOWS = {
     "meta_catalog_diagnostics": (
@@ -15,6 +15,16 @@ WORKFLOWS = {
         "meta_ads_list_catalog_resources",
         "meta_ads_list_catalog_feed_uploads",
         "meta_ads_list_catalog_upload_errors",
+        "meta_ads_check_catalog_access",
+        "meta_ads_trace_catalog_ad",
+        "meta_ads_find_catalog_product",
+        "meta_ads_inspect_catalog_product",
+        "meta_ads_list_catalog_error_samples",
+    ),
+    "meta_catalog_changes": (
+        "meta_ads_preview_edit_catalog_product",
+        "meta_ads_preview_create_catalog_ad",
+        "meta_ads_execute_approved_plan",
     ),
     "gtm_version_publish": (
         "gtm_preview_publish_version",

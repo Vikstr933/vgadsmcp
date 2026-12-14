@@ -17,7 +17,6 @@ def test_catalog_diagnostics_walk_only_the_selected_ids_and_drop_sensitive_field
         conn = meta_images.Connection("", "member-token", "personal:member")
         replies = [
             {"data": [{"id": "10", "name": "Agency"}]},
-            {"id": "10", "name": "Agency"},
             {
                 "data": [{"id": "20", "name": "Client Store", "product_count": 45}],
                 "paging": {
@@ -25,7 +24,6 @@ def test_catalog_diagnostics_walk_only_the_selected_ids_and_drop_sensitive_field
                     "cursors": {"after": "cursor"},
                 },
             },
-            {"id": "20", "name": "Client Store"},
             {"data": [{"id": "30", "name": "Primary", "schedule": {"password": "private"}}]},
             {"id": "30", "name": "Primary", "latest_upload": {"id": "40"}},
             {"data": [{"id": "40", "num_invalid_items": 3, "url": "private"}]},
@@ -50,7 +48,7 @@ def test_catalog_diagnostics_walk_only_the_selected_ids_and_drop_sensitive_field
             assert all(call.args[0] == "member" for call in connection.call_args_list)
             assert all(call.args[1] == "GET" for call in graph.call_args_list)
             assert [call.args[2] for call in graph.call_args_list] == [
-                "/businesses", "", "/client_product_catalogs", "",
+                "/businesses", "/client_product_catalogs",
                 "/product_feeds", "", "/uploads", "/errors",
             ]
             assert results[1]["next_cursor"] == "cursor"
@@ -119,3 +117,93 @@ def test_catalog_reads_have_no_fallback_to_shared_credentials():
             graph.assert_not_called()
 
     asyncio.run(verify())
+
+
+def test_catalog_edge_retries_code_100_without_requiring_the_catalog_node():
+    conn = meta_images.Connection("", "token", "personal:member")
+    with (
+        patch.object(meta_images, "personal_connection", return_value=conn),
+        patch.object(meta_images, "graph", side_effect=[
+            meta_images.MetaRejected("field rejected", code=100),
+            {"data": [{"id": "30", "name": "Primary"}]},
+        ]) as graph,
+    ):
+        result = meta_catalog.list_catalog_resources("member", "20", "feeds", 25, None)
+    assert result["field_projection"] == "basic"
+    assert result["items"] == [{"id": "30", "name": "Primary"}]
+    assert [entry.args[2] for entry in graph.call_args_list] == ["/product_feeds", "/product_feeds"]
+    assert graph.call_args.kwargs["params"]["fields"] == "id,name"
+
+
+def test_trace_reads_creative_product_set_and_reports_only_sampled_feed_ids():
+    conn = meta_images.Connection("11", "token", "personal:member")
+    with (
+        patch.object(meta_catalog.meta_reporting, "personal", return_value=conn),
+        patch.object(meta_catalog.meta_reporting, "entity", side_effect=[
+            {"adset_id": "12", "campaign_id": "13", "creative": {"id": "14"}},
+            {"campaign_id": "13", "promoted_object": {}},
+            {"promoted_object": {"product_catalog_id": "15"}},
+        ]),
+        patch.object(meta_images, "graph", side_effect=[
+            {"id": "14", "account_id": "11", "product_set_id": "16"},
+            {"id": "16", "name": "All", "product_catalog": {"id": "15", "name": "Store"}},
+            meta_images.MetaRejected("request rejected", code=100),
+            meta_images.MetaRejected("request rejected", code=100),
+            {"data": [{"id": "17", "product_feed": {"id": "18", "name": "Woolytech"}}]},
+        ]) as graph,
+    ):
+        result = meta_catalog.trace_ad("member", "11", "19")
+    assert result["creative"]["product_set_id"] == "16"
+    assert result["catalog_id"] == "15"
+    assert result["feed_lookup"]["status"] == "unavailable"
+    assert result["product_feed_sample"] == {
+        "status": "sample", "items": [{"id": "18", "name": "Woolytech"}],
+        "sampled_products": 1,
+    }
+    assert graph.call_args.kwargs["object_id"] == "16"
+    assert graph.call_args.args[2] == "/products"
+
+
+def test_catalog_samples_and_source_do_not_return_feed_urls_or_raw_rows():
+    conn = meta_images.Connection("", "token", "personal:member")
+    with (
+        patch.object(meta_images, "personal_connection", return_value=conn),
+        patch.object(meta_images, "graph", side_effect=[
+            {"id": "30", "name": "Feed", "schedule": {"url": "https://source.example/private?token=secret", "interval": "HOURLY"}},
+            {"data": []},
+            {"data": [{"row_number": 2, "retailer_id": "SKU", "raw": "secret"}]},
+        ]),
+    ):
+        source = meta_catalog.list_feed_uploads("member", "30", 25, None)
+        samples = meta_catalog.list_error_samples("member", "40", 25, None)
+    assert source["source"] == {"fetch_host": "source.example", "interval": "HOURLY"}
+    assert samples["items"] == [{"row_number": 2, "retailer_id": "SKU"}]
+    assert "secret" not in str((source, samples))
+
+
+def test_catalog_access_distinguishes_denial_from_accessible_empty_results():
+    conn = meta_images.Connection("", "token", "personal:member")
+    with (
+        patch.object(meta_images, "personal_connection", return_value=conn),
+        patch.object(meta_images, "graph", side_effect=[
+            {"data": [{"permission": "business_management", "status": "granted"}]},
+            meta_images.MetaRejected("denied", code=200),
+            {"data": []},
+            {"data": []},
+        ]),
+    ):
+        result = meta_catalog.check_access("member", "20")
+    assert result["scopes"] == {"business_management": "granted", "catalog_management": "not_reported"}
+    assert result["feeds"] == {"status": "unavailable", "meta_code": 200}
+    assert result["product_sets"]["status"] == "read"
+
+
+def test_retailer_id_lookup_refuses_a_response_that_ignored_the_filter():
+    conn = meta_images.Connection("", "token", "personal:member")
+    with (
+        patch.object(meta_images, "personal_connection", return_value=conn),
+        patch.object(meta_images, "graph", return_value={"data": [{"id": "40", "retailer_id": "OTHER"}]}) as request,
+    ):
+        with pytest.raises(WriteBlocked, match="SKU-filtret"):
+            meta_catalog.find_product("member", "20", "SKU", 10, None)
+    assert request.call_args.kwargs["params"]["filter"] == '{"retailer_id": {"eq": "SKU"}}'

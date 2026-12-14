@@ -8,7 +8,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from ads_mcp import meta_activation as activation
-from ads_mcp import meta_ad_editor as editor, meta_images, meta_reporting as reporting
+from ads_mcp import meta_ad_editor as editor, meta_catalog, meta_catalog_writes, meta_images, meta_reporting as reporting
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
@@ -194,6 +194,8 @@ def save_plan(settings, owner, change):
 
 
 def review(change):
+    if change.get("operation") == meta_catalog_writes.OPERATION:
+        return meta_catalog_writes.review(change)
     if "operation" in change:
         return editor.review(change)
     currency = change["account"]["currency"]
@@ -264,7 +266,11 @@ def execute(owner, plan_id):
         raise WriteBlocked("Godkänn Meta-förslaget i webbläsaren först.")
 
     change = plan["change"]
-    conn = reporting.personal(owner, change["customer_id"])
+    catalog_write = change.get("operation") == meta_catalog_writes.OPERATION
+    conn = (
+        meta_catalog.connection(owner) if catalog_write
+        else reporting.personal(owner, change["customer_id"])
+    )
     if conn.connection_id != change["connection_id"]:
         raise WriteBlocked(
             "Meta-anslutningen har ändrats. Skapa och godkänn ett nytt förslag."
@@ -296,13 +302,14 @@ def execute(owner, plan_id):
         return response
 
     try:
-        account = reporting.account(conn, require_write=True)
-        if account != change["account"]:
+        if not catalog_write and reporting.account(conn, require_write=True) != change["account"]:
             raise WriteBlocked(
                 "Kontot eller annonsenheten har ändrats. Skapa ett nytt förslag."
             )
         check_budget_policy(change)
-        if "operation" in change:
+        if catalog_write:
+            result = meta_catalog_writes.apply(conn, change, send)
+        elif "operation" in change:
             editor.recheck(conn, change, owner=owner)
             editor.apply(conn, change, send, record)
             result = editor.verify(conn, change, progress)
@@ -438,14 +445,18 @@ def reconcile(owner, plan_id=None, created_object_id=None, *, account_id=None):
         )
     if plan["status"] != "unknown":
         return summary(plan, settings)
-    conn = reporting.personal(owner, change["customer_id"])
-    if reporting.account(conn)["currency"] != change["account"]["currency"]:
-        raise WriteBlocked("Kontots valuta stämmer inte med det godkända förslaget.")
-    if "operation" in change:
-        result = editor.verify(conn, change, progress)
+    if change.get("operation") == meta_catalog_writes.OPERATION:
+        conn = meta_catalog.connection(owner)
+        result = meta_catalog_writes.verify(conn, change)
     else:
-        actual, delivery = current_value(conn, change)
-        result = check_current_value(change, actual, delivery)
+        conn = reporting.personal(owner, change["customer_id"])
+        if reporting.account(conn)["currency"] != change["account"]["currency"]:
+            raise WriteBlocked("Kontots valuta stämmer inte med det godkända förslaget.")
+        if "operation" in change:
+            result = editor.verify(conn, change, progress)
+        else:
+            actual, delivery = current_value(conn, change)
+            result = check_current_value(change, actual, delivery)
     if not result["matches_approved_value"]:
         return {**summary(plan, settings), **result}
     verified = store.transition(

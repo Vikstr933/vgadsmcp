@@ -243,8 +243,10 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
     din översikt. Viks kan också hämta kampanjer, annonsuppsättningar, annonser, resultat och
     tillgängligt annonsmaterial samt läsa webbplatsspårningen på en annons, inklusive
     pixelidentifierare. Viks kan också läsa företagsportföljer, produktkataloger,
-    produktstatus och sammanfattade importfel där din anslutning har åtkomst.
-    Uppgifter som du begär kan visas i din AI-klient.
+    produktstatus och importfel där din anslutning har åtkomst. Felprover kan innehålla
+    produktens SKU och radnummer. För produkter som du bekräftar hanteras direkt i
+    Meta kan Viks spara och genomföra en godkänd ändring av produktens titel,
+    beskrivning eller varumärke. Uppgifter som du begär kan visas i din AI-klient.
     När du förhandsgranskar en ändring kan Viks spara kontot, berörda objekt och deras
     inställningar före och efter ändringen för godkännande och uppföljning. Det kan till exempel
     vara målgrupp, placering, annonsernas texter, medieidentifierare eller pixelinställningar.
