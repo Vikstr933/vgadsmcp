@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.14.1"
+RELEASE = "2026.12.14.2"
 
 WORKFLOWS = {
     "snapchat_changes": ("snapchat_preview_change","snapchat_preview_create_campaign","snapchat_preview_create_ad","snapchat_execute_plan","snapchat_plan_status","snapchat_reconcile_plan"),

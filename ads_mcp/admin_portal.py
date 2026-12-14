@@ -1,5 +1,6 @@
 """Administrator pages for Viks support, tool rollout and access."""
 
+import asyncio
 import hmac
 import os
 from collections import Counter, defaultdict
@@ -163,6 +164,61 @@ def reason_label(item):
     return f"{label} (HTTP {code})" if code else label
 
 
+async def dashboard():
+    today = datetime.now(STOCKHOLM).date()
+    usage, runs, pending = await asyncio.gather(
+        run_in_threadpool(activity.activity_summary, today, dashboard=True),
+        run_in_threadpool(state.recent_runs),
+        run_in_threadpool(membership.application_list),
+        return_exceptions=True,
+    )
+    unavailable = "Kunde inte hämtas"
+    members = calls = stops = applications = "—"
+    products = problems = f"<p>{unavailable} just nu.</p>"
+    if isinstance(usage, list):
+        members = sum(item["calls"] > 0 for item in usage)
+        calls = sum(item["calls"] for item in usage)
+        totals = Counter()
+        for item in usage:
+            totals.update(item["products"])
+        products = (
+            activity.product_summary_html(+totals, calls)
+            if calls else "<p>Inga anrop under perioden.</p>"
+        )
+    if isinstance(runs, list):
+        stops = "150+" if len(runs) == 150 else len(runs)
+        reasons = Counter(reason_label(item) for _, item in runs)
+        problems = table(
+            ("Orsak", "Antal"),
+            [(text(reason), str(count)) for reason, count in reasons.most_common(5)],
+            label="Vanligaste stoppen",
+            empty="Inga registrerade stopp under veckan.",
+        )
+        if len(runs) == 150:
+            problems += "<p>Visar de 150 senaste stoppen.</p>"
+    if isinstance(pending, list):
+        applications = len(pending)
+    period = f"{activity.DAYS} dagar"
+    metrics = [
+        ("Aktiva användare", members, period, activity.PATH),
+        ("Verktygsanrop", calls, period, activity.PATH),
+        ("Stopp", stops, "7 dagar", SUPPORT),
+        ("Ansökningar", applications, "Väntar på beslut", MEMBERS),
+    ]
+    cards = "".join(
+        f'<a href="{path}"><span>{label}</span><strong>{value}</strong>'
+        f'<small>{caption if value != "—" else unavailable}</small></a>'
+        for label, value, caption, path in metrics
+    )
+    return (
+        f'<div class="admin-metrics">{cards}</div>'
+        + '<div class="admin-insights">'
+        + panel("Vanligaste stoppen · 7 dagar", problems + link(SUPPORT, "Öppna felsökning"))
+        + panel(f"Användning · {period}", products + link(activity.PATH, "Jämför användare"))
+        + "</div>"
+    )
+
+
 async def support_page(request):
     identifier = (request.query_params.get("id") or "").strip().lower()
     search = (
@@ -264,32 +320,26 @@ async def tools_page(request, user, mounted):
         )
         rows.append(
             (
-                text(name),
-                text(namespace),
-                text(state.TOOLS.get(mode)),
-                timestamp(first_seen.get(name)),
-                timestamp(rule.get("updated_at")),
+                f'<strong>{text(name)}</strong><small>{text(namespace)}</small>',
+                f'<small>Upptäckt {timestamp(first_seen.get(name))}</small>'
+                f'<small>Ändrad {timestamp(rule.get("updated_at"))}</small>',
                 controls,
             )
         )
     release = text(runtime.RELEASE)
     revision = text(os.getenv("K_REVISION"))
     return (
-        f"<p>Aktiv version <strong>{release}</strong> · Cloud Run-revision {revision} · {len(mounted)} monterade verktyg</p>"
-        "<p>Styr vilka som får använda ett MCP-verktyg. En ändring slår igenom på servern inom cirka fem sekunder. En klient kan behöva hämta verktygslistan på nytt.</p>"
-        '<form method="get" class="admin-filter"><label>Verktyg eller kategori '
-        f'<input name="q" value="{escape(query, quote=True)}" maxlength="120"></label> '
-        '<button type="submit">Filtrera</button></form>'
-        + '<section class="admin-surface">'
+        f"<p>Version <strong>{release}</strong> · {len(mounted)} verktyg</p>"
+        f"<details><summary>Om version och åtkomst</summary><p>Cloud Run-revision {revision}</p>"
+        "<p>Ändringar gäller inom cirka fem sekunder. Du kan behöva uppdatera verktygslistan i din klient.</p></details>"
+        '<section class="admin-surface"><form method="get" class="admin-filter">'
+        '<label>Verktyg eller kategori '
+        f'<input type="search" name="q" value="{escape(query, quote=True)}" maxlength="120"></label>'
+        '<button type="submit">Filtrera</button>'
+        + (link(TOOLS, "Rensa filter") if query else "")
+        + f'</form><small>Visar {len(rows)} av {len(mounted)} verktyg</small>'
         + table(
-            (
-                "Verktyg",
-                "Kategori",
-                "Åtkomst",
-                "Först sedd i Viks",
-                "Åtkomst ändrad",
-                "Ändra åtkomst",
-            ),
+            ("Verktyg", "Historik", "Åtkomst"),
             rows,
             label="MCP-verktyg",
             empty="Inga verktyg matchar filtret.",
@@ -303,6 +353,12 @@ def status_badge(status):
         status, "neutral"
     )
     return f'<span class="channel-state channel-state--{tone} admin-status">{text(STATUS_LABELS.get(status, "Okänd"))}</span>'
+
+
+def admin_badge(email):
+    if activity.admin_email(email):
+        return ' <span class="channel-state channel-state--good admin-status">Administratör</span>'
+    return ""
 
 
 def review_form(owner):
@@ -335,7 +391,7 @@ async def member_workspace(request, user):
     member_rows = [
         (
             link(MEMBERS, email, medlem=owner),
-            status_badge(status),
+            status_badge(status) + admin_badge(email),
             text(issues[0] if issues and issues[0] else "–"),
         )
         for owner, email, status, *issues in people
@@ -365,11 +421,14 @@ async def member_detail(request, user, owner):
         raise WriteBlocked("Medlemmen hittades inte.")
     member = await run_in_threadpool(state.member_connections, owner)
     role = member["role"]
-    role_controls = f'<p>{status_badge(member["status"])}</p>'
-    if member["status"] == "active":
+    role_controls = f'<p>{status_badge(member["status"])}{admin_badge(member["email"])}</p>'
+    if member["status"] == "active" and activity.admin_email(member["email"]):
+        role_controls += "<p>Tillgång till pilotverktyg ingår för administratörer.</p>"
+    elif member["status"] == "active":
         role_controls += setting_form(
-            request, user, owner, role, state.ROLES, action=ACCESS
+            request, user, owner, role, {"member": "Nej", "pilot": "Ja"}, action=ACCESS
         )
+        role_controls += "<p>Pilotrollen ger tillgång till testfunktioner. Administratörsbehörigheten styrs separat.</p>"
     elif member["status"] == "pending":
         role_controls += review_form(owner)
     rows = []
@@ -385,30 +444,20 @@ async def member_detail(request, user, owner):
         }.get(item["status"], "neutral")
         rows.append(
             (
-                name,
-                f'<span class="channel-state channel-state--{tone} admin-status">{text(item["status"])}</span>',
-                timestamp(item["expires"]),
-                text(item["read"]),
+                f'<div>{name}</div>'
+                f'<span class="channel-state channel-state--{tone} admin-status">{text(item["status"])}</span>'
+                + (f'<small>Utgår {timestamp(item["expires"])}</small>' if item["expires"] else ""),
+                text(item["read"])
+                + f'<small>Kontrollerad {timestamp(item["checked_at"])}</small>'
+                + f'<small>Senast lyckad {timestamp(item.get("last_ok"))}</small>',
                 text(item["write"]),
-                timestamp(item["checked_at"]),
-                timestamp(item.get("last_ok")),
-                str(item.get("failures", 0)) if item.get("failures") else "–",
+                text(item.get("failures")),
             )
         )
     connections = (
-        "<p>Sparade anslutningar och medlemmens senaste kontroll per produkt. "
-        "Kontrollen kan avse ett särskilt kundkonto.</p>"
+        "<p>Den senaste kontrollen kan avse ett särskilt kundkonto.</p>"
         + table(
-            (
-                "Produkt",
-                "Anslutning",
-                "Utgår",
-                "Senaste lästest",
-                "Skrivkontroll",
-                "Kontrollerad",
-                "Senast lyckad läsning",
-                "Problem i följd",
-            ),
+            ("Produkt", "Senaste lästest", "Skrivkontroll", "Problem i följd"),
             rows,
             label="Anslutningar",
         )

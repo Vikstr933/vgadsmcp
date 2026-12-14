@@ -60,7 +60,7 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .google-account-name { font-weight:650; }
 .google-account-id { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .channel-card__primary { margin-top:auto; }
-.channel-card__primary :is(.btn,button) { display:block; width:100%; min-height:2.8rem; text-align:center; }
+.channel-card__primary :is(.btn,button) { text-align:center; }
 .channel-card__secondary { min-height:1.4rem; font-size:.9rem; text-align:center; }
 .channels-grid { align-items:start; }
 .channel-card__primary .disconnect { color:var(--accent); background:white; border:1px solid #8ba99b; }
@@ -80,9 +80,11 @@ section { border:1px solid var(--line); border-radius:1rem; padding:1.4rem; marg
 .product-overview article { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
 .product-overview h3 { display:flex; align-items:center; gap:.7rem; min-height:2.65rem; margin:0 0 .6rem; font-size:1.12rem; }
 .product-overview article p { color:var(--muted); margin:0; }
-.btn, button { display:inline-block; background:var(--accent); color:#fff; border:0; border-radius:.55rem; padding:.65rem .95rem; font:inherit; font-weight:650; cursor:pointer; text-decoration:none; }
-.btn:hover, button:hover { filter:brightness(1.13); }
-.subtle { background:transparent; color:var(--accent); padding:.25rem .4rem; }
+.btn, button { display:inline-block; min-height:2rem; background:#a7f3d0; color:#0c3025; border:1px solid #82dbb5; border-radius:.6rem; padding:.38rem .8rem; font:inherit; font-size:.84rem; font-weight:600; line-height:1.3; cursor:pointer; text-decoration:none; }
+.btn[hidden], button[hidden] { display:none; }
+@media (pointer:coarse) { .btn, button { min-height:2.5rem; } }
+.btn:hover, button:hover { filter:brightness(.95); }
+.subtle { border:0; background:transparent; color:var(--accent); padding:.25rem .4rem; }
 [hidden] { display:none !important; }
 .badge { border-radius:2rem; background:#e6efe4; color:#234539; padding:.2rem .65rem; font-size:.875rem; }
 summary { cursor:pointer; margin-top:.4rem; color:var(--accent); }

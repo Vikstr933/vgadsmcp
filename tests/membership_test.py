@@ -287,7 +287,16 @@ def test_portal_navigation_and_channel_setup_are_role_aware():
         assert "pending@example.com" in listing.text
         assert 'aria-current="page"' in listing.text
         assert "/admin/aktivitet" in listing.text
-        admin_home = client.get(m.ADMIN_HOME).text
+        with (
+            patch("ads_mcp.activity.activity_summary", return_value=[
+                {"calls": 42, "products": {"google_ads": 42}}
+            ]),
+            patch("ads_mcp.admin_state.recent_runs", return_value=[("id", {"status": "access"})]),
+        ):
+            admin_home = client.get(m.ADMIN_HOME).text
+        assert "admin-shortcut" not in admin_home
+        assert "Aktiva användare" in admin_home and "<strong>42</strong>" in admin_home
+        assert "Anslutning eller behörighet" in admin_home and "Anrop per produkt" in admin_home
         assert all(f'href="{path}"' in admin_home for path in admin_layout.SECTIONS)
 
         client.cookies.set(hub.SESSION, "a" * 43)

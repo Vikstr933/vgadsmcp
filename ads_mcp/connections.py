@@ -1000,7 +1000,6 @@ def gtm_card(owner):
             "Anslutet" if connected else "Ej anslutet",
             "good" if connected else "neutral",
             connected,
-            "<p>Utkast aktiverade.</p>" if edit_linked else "",
         )
     if linked:
         status = verified_google(owner, "gtm", status)

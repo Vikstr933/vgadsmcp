@@ -293,10 +293,12 @@ async def admin_page(request):
                 )
             target = ADMIN + ("?" + urlencode({"efter": after}) if after else "")
             return RedirectResponse(target, 303, headers=HEAD)
+        from ads_mcp.admin_portal import dashboard
+
         return admin_layout.view(
             ADMIN_HOME,
             title,
-            admin_layout.landing(),
+            await dashboard(),
             user,
         )
     except Exception:

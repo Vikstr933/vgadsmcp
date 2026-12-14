@@ -88,29 +88,54 @@
 .admin-table tbody tr:last-child td { border-bottom: 0; }
 .admin-table tbody tr:hover { background: #f8fbf8; }
 
-.admin-shortcuts {
+.admin-metrics, .admin-insights {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: .9rem;
-  margin-block: 1.35rem;
-}
-.admin-shortcut {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
   gap: .85rem;
-  padding: 1.1rem;
-  border: 1px solid #d5e4d9;
-  border-radius: 1rem;
-  background: linear-gradient(145deg, #fff, #f2f8f2);
-  color: var(--ink);
-  text-decoration: none;
-  box-shadow: 0 .35rem .8rem rgb(20 49 40 / 5%);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin-bottom: 1rem;
 }
-.admin-shortcut:hover { border-color: #78a895; }
-.admin-shortcut strong, .admin-shortcut strong + span { display: block; }
-.admin-shortcut strong + span { margin-top: .15rem; color: var(--muted); font-size: .9rem; }
-.admin-arrow { color: var(--accent); font-weight: 750; }
+.admin-metrics a {
+  display: grid;
+  align-content: space-between;
+  padding: 1rem;
+  border: 1px solid #cce3d6;
+  border-radius: 1rem;
+  color: #174437;
+  background: linear-gradient(140deg, #fff, #edf9f2);
+  font-size: .9rem;
+  font-weight: 600;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.admin-metrics a:first-child {
+  background: linear-gradient(145deg, #245c4e, #112e2b 65%, #27394f);
+  color: #c6fce2;
+}
+.admin-metrics a:hover { border-color: #288565; }
+.admin-metrics strong { font-size: 2rem; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.admin-metrics small { font-weight: 500; }
+.admin-insights { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.admin-insights section { margin: 0; }
+.admin-insights table { font-size: .88rem; }
+.admin-insights meter { width: 4rem; accent-color: var(--accent); }
+.admin-insights section > a { display: inline-block; margin-top: 1rem; font-size: .9rem; }
+.admin-table thead th { overflow-wrap: normal; white-space: nowrap; }
+.admin-table small { display: block; color: var(--muted); margin-top: .2rem; }
+[aria-label="Anslutningar"] table { min-width: 43rem; }
+[aria-label="Anslutningar"] td { overflow-wrap: normal; }
+[aria-label="Anslutningar"] td:last-child { text-align: center; }
+[aria-label="Anslutningar"] small, [aria-label="MCP-verktyg"] small { white-space: nowrap; }
+[aria-label="MCP-verktyg"] table { min-width: 40rem; font-size: .9rem; }
+[aria-label="MCP-verktyg"] td:first-child { width: 40%; }
+[aria-label="MCP-verktyg"] .admin-setting { gap: .4rem; }
+.admin-workspace .admin-setting select, .admin-workspace .admin-filter input {
+  min-height: 2rem;
+  padding: .35rem .55rem;
+  font-size: .84rem;
+}
+@media (pointer: coarse) {
+  .admin-workspace .admin-setting select, .admin-workspace .admin-filter input { min-height: 2.5rem; }
+}
 
 .admin-heading, .admin-filter, .admin-setting, .admin-actions {
   display: flex;
@@ -132,7 +157,6 @@
   color: var(--ink);
   font: inherit;
 }
-.admin-setting button, .admin-actions button { padding: .45rem .7rem; }
 .admin-setting label { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .admin-secondary { border: 1px solid #94ab9e; background: #fff; color: var(--accent); }
 .admin-review-list { margin: .6rem 0 0; padding: 0; list-style: none; }

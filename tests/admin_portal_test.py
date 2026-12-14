@@ -359,3 +359,28 @@ def test_admin_pages_check_identity_and_require_valid_post_proof(monkeypatch):
             ("working_tool", "all", "pilot"),
             (MEMBER["owner"], "member", "pilot"),
         ]
+
+
+def test_admin_badge_is_not_authorization(monkeypatch):
+    import hashlib
+    from ads_mcp import activity
+
+    digest = hashlib.sha256(ADMIN["email"].encode()).hexdigest()
+    monkeypatch.setattr(activity, "ADMIN_EMAIL_DIGESTS", {digest})
+    assert "Administratör" in admin_portal.admin_badge(ADMIN["email"].upper())
+    assert not admin_portal.admin_badge(MEMBER["email"])
+    assert not activity.is_admin({**ADMIN, "email_verified": False})
+    assert activity.is_admin(ADMIN)
+
+
+@pytest.mark.anyio
+async def test_dashboard_partial_failure(monkeypatch):
+    def offline(*args, **kwargs):
+        raise RuntimeError("private details")
+
+    monkeypatch.setattr(admin_portal.activity, "activity_summary", offline)
+    monkeypatch.setattr(admin_state, "recent_runs", lambda: [])
+    monkeypatch.setattr(admin_portal.membership, "application_list", lambda: [])
+    html = await admin_portal.dashboard()
+    assert "Kunde inte hämtas" in html and "private details" not in html
+    assert "Inga registrerade stopp" in html

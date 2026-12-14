@@ -61,14 +61,17 @@ PRODUCT_BY_CATEGORY = {
 }
 
 
+def admin_email(email):
+    """For display only. Authorization also requires verified identity."""
+    digest = hashlib.sha256(email.strip().casefold().encode()).hexdigest()
+    return digest in ADMIN_EMAIL_DIGESTS
+
+
 def is_admin(user):
     return bool(
         user
         and user.get("email_verified") is True
-        and hashlib.sha256(
-            user.get("email", "").strip().casefold().encode()
-        ).hexdigest()
-        in ADMIN_EMAIL_DIGESTS
+        and admin_email(user.get("email", ""))
     )
 
 
@@ -149,7 +152,7 @@ class ActivityCounts(Middleware):
         return await call_next(context)
 
 
-def activity_summary(today, member_id=None):
+def activity_summary(today, member_id=None, *, dashboard=False):
     from google.cloud.firestore_v1.base_query import FieldFilter
 
     client, collection, cipher = storage()
@@ -170,7 +173,7 @@ def activity_summary(today, member_id=None):
                 filter=FieldFilter("day", ">=", cutoff.isoformat())
             )
             .where(filter=FieldFilter("day", "<=", today.isoformat()))
-            .select(["day", "user", "calls", "label"])
+            .select(["day", "user", "calls", "products" if dashboard else "label"])
             .stream()
         )
 

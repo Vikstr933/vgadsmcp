@@ -49,17 +49,6 @@ def link(path, label, **query):
     return f'<a href="{escape(dest, quote=True)}">{escape(label)}</a>'
 
 
-def landing():
-    cards = "".join(
-        f'<a class="admin-shortcut" href="{path}">{icon(path)}'
-        f"<span><strong>{label}</strong><span>{description}</span></span>"
-        '<span class="admin-arrow" aria-hidden="true">→</span></a>'
-        for path, (label, description, _) in SECTIONS.items()
-        if path != HOME
-    )
-    return f'<div class="admin-shortcuts">{cards}</div>'
-
-
 def view(current, title, content, user, status=200):
     from ads_mcp.connections import page
 

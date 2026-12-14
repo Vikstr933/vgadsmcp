@@ -190,6 +190,8 @@ def test_gtm_combined_consent(monkeypatch):
         ("me", grants.GTM_EDIT),
     ]
     store.client.batch.return_value.commit.assert_called_once()
+    refs.return_value.get.return_value.exists = True
+    assert "Utkast aktiverade" not in connections.gtm_card("me")
     refs.return_value.get.return_value.exists = False
     html = connections.gtm_card("me")
     assert "kanal=gtm_edit" not in html and "kanal=gtm" in html
