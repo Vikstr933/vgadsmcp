@@ -880,6 +880,69 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Compare two saved GTM container versions or compare the live version to a saved version. Reports added, removed and modified entities and changed field names, without returning their parameter values. For pagination supply next_offset and the returned from_version_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "container_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "from_version_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "to_version_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "container_id",
+          "to_version_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_compare_versions",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Compare Versions"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Inspect an existing published tag, its editable fields and available user-defined triggers. The numeric tag_id comes from live_version.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1048,6 +1111,53 @@
         "type": "object"
       },
       "title": "Gtm List Entities"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List saved GTM version IDs and entity counts. Read live_version to identify the currently published version. Follow nextPageToken.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "container_id": {
+            "pattern": "^[0-9]{1,24}$",
+            "type": "string"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "account_id",
+          "container_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_list_versions",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm List Versions"
     },
     {
       "_meta": {
@@ -1522,6 +1632,37 @@
         "type": "object"
       },
       "title": "Gtm Tracking Draft Status"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Run GTM quick preview for an approved and applied Viks workspace. Reports compiler and sync status. May need a separate Google consent link. Does not publish or test whether live website events fire.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "gtm_validate_tracking_draft",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Gtm Validate Tracking Draft"
     },
     {
       "_meta": {

@@ -12,6 +12,7 @@ ADS = "https://www.googleapis.com/auth/adwords"
 
 GTM_READ = "https://www.googleapis.com/auth/tagmanager.readonly"
 GTM_EDIT = "https://www.googleapis.com/auth/tagmanager.edit.containers"
+GTM_VERSION_PREVIEW = "https://www.googleapis.com/auth/tagmanager.edit.containerversions"
 DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
 GA4_READ = "https://www.googleapis.com/auth/analytics.readonly"
 GSC_READ = "https://www.googleapis.com/auth/webmasters.readonly"
@@ -29,6 +30,7 @@ SERVICES = {
     ADS: ("Google Ads", "viks_google_ads_grants"),
     GTM_READ: ("Google Tag Manager", "viks_gtm_grants"),
     GTM_EDIT: ("Google Tag Manager – utkast", "viks_gtm_edit_grants"),
+    GTM_VERSION_PREVIEW: ("Google Tag Manager – validering", "viks_gtm_preview_grants"),
 }
 
 

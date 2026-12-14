@@ -204,6 +204,7 @@ def test_existing_callbacks_and_browser_binding():
             ("ga4", hub.google_grant.GA4_READ),
             ("gsc", hub.google_grant.GSC_READ),
             ("merchant", hub.google_grant.MERCHANT),
+            ("gtm_preview", hub.google_grant.GTM_VERSION_PREVIEW),
         ):
             start = client.get(
                 hub.HOME + "/google?kanal=" + key, follow_redirects=False
@@ -382,7 +383,14 @@ def test_disconnect_targets_only_the_members_product():
         store.assert_not_called()
         state.return_value = "active"
         for channel, scopes in (
-            ("gtm", [hub.google_grant.GTM_READ, hub.google_grant.GTM_EDIT]),
+            (
+                "gtm",
+                [
+                    hub.google_grant.GTM_READ,
+                    hub.google_grant.GTM_EDIT,
+                    hub.google_grant.GTM_VERSION_PREVIEW,
+                ],
+            ),
             ("ga4", [hub.google_grant.GA4_READ]),
             ("gsc", [hub.google_grant.GSC_READ]),
             (

@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from requests.exceptions import RequestException
 
-from ads_mcp import google_grant, gtm_audit, gtm_drafts, gtm_tag_edits
+from ads_mcp import google_grant, gtm_audit, gtm_drafts, gtm_tag_edits, gtm_versions
 from ads_mcp.gtm_review_card import REVIEW_URI
 from ads_mcp.write_policy import WriteBlocked, principal
 
@@ -167,6 +167,46 @@ def audit_published_container(
 
 
 @gtm_mcp.tool(annotations=READ)
+def list_versions(
+    account_id: ID, container_id: ID, page_token: PAGE = None
+) -> dict:
+    """List saved GTM version IDs and entity counts. Read live_version to identify the currently published version. Follow nextPageToken."""
+    return read(
+        f"accounts/{account_id}/containers/{container_id}/version_headers",
+        fields="containerVersionHeader(containerVersionId,name,numTags,numTriggers,numVariables),nextPageToken",
+        page_token=page_token,
+    )
+
+
+@gtm_mcp.tool(annotations=READ)
+def compare_versions(
+    account_id: ID,
+    container_id: ID,
+    to_version_id: ID,
+    from_version_id: ID | None = None,
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=50)] = 25,
+) -> dict:
+    """Compare two saved GTM container versions or compare the live version to a saved version. Reports added, removed and modified entities and changed field names, without returning their parameter values. For pagination supply next_offset and the returned from_version_id."""
+    if offset and from_version_id is None:
+        raise ToolError("Ange from_version_id när du fortsätter till nästa sida.")
+    path = f"accounts/{account_id}/containers/{container_id}/versions"
+    try:
+        before = read(
+            f"{path}/{from_version_id}" if from_version_id else f"{path}:live",
+            fields=gtm_versions.COMPARE_FIELDS,
+        )
+        after = read(f"{path}/{to_version_id}", fields=gtm_versions.COMPARE_FIELDS)
+        if (
+            from_version_id and before["containerVersionId"] != from_version_id
+        ) or after["containerVersionId"] != to_version_id:
+            raise ValueError("Unexpected GTM version")
+        return gtm_versions.diff(before, after, limit=limit, offset=offset)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ToolError("GTM returnerade versioner i oväntat format.") from None
+
+
+@gtm_mcp.tool(annotations=READ)
 def workspace_status(
     account_id: ID, container_id: ID, workspace_id: ID
 ) -> dict:
@@ -226,6 +266,14 @@ def propose_data_layer_draft(
 def apply_tracking_draft(plan_id: str) -> dict:
     """Create the exact reviewed GTM draft in its own workspace after browser approval. Never creates or publishes a container version. Check draft status after an uncertain result."""
     return draft_call(lambda: gtm_drafts.apply(principal(), plan_id))
+
+
+@gtm_mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+)
+def validate_tracking_draft(plan_id: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]) -> dict:
+    """Run GTM quick preview for an approved and applied Viks workspace. Reports compiler and sync status. May need a separate Google consent link. Does not publish or test whether live website events fire."""
+    return draft_call(lambda: gtm_versions.validate_draft(principal(), plan_id))
 
 
 @gtm_mcp.tool(annotations=READ)
