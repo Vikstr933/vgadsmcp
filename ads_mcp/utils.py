@@ -167,6 +167,30 @@ def google_ads_error_codes(error):
     return ", ".join(codes) or "no error code"
 
 
+def google_ads_tool_failure(error, message):
+    from ads_mcp.support_diagnostics import ToolFailure
+
+    try:
+        codes = tuple(code for code in google_ads_error_codes(error).split(", ") if ":" in code)
+    except (AttributeError, TypeError, KeyError):
+        codes = ()
+    families = {code.split(":", 1)[0] for code in codes}
+    kind = None
+    if "authentication_error" in families:
+        kind = "renew_connection"
+    elif "authorization_error" in families:
+        kind = "provider_permission"
+    elif "query_error" in families or "field_error" in families:
+        kind = "query_validation"
+    elif "quota_error" in families:
+        kind = "rate_limit"
+    elif "internal_error" in families:
+        kind = "upstream_unavailable"
+    elif codes:
+        kind = "request_validation"
+    return ToolFailure(message, kind=kind, codes=codes, request_id=error.request_id)
+
+
 def format_output_value(value: Any) -> Any:
     if isinstance(value, proto.Enum):
         return value.name

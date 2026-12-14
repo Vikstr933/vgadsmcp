@@ -19,6 +19,7 @@ from ads_mcp import (
     meta_reporting as reporting,
     meta_workflow as workflow,
 )
+from ads_mcp.support_diagnostics import meta_failure
 from ads_mcp.write_policy import WriteBlocked, principal
 
 meta_ads_mcp = FastMCP("meta_ads")
@@ -39,6 +40,8 @@ ReelsImages = Annotated[
 def call(operation, *args, **kwargs):
     try:
         return operation(principal(), *args, **kwargs)
+    except meta_images.MetaRejected as exc:
+        raise meta_failure(exc) from None
     except WriteBlocked as exc:
         raise ToolError(str(exc)) from None
     except Exception:

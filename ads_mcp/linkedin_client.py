@@ -13,9 +13,10 @@ from ads_mcp.write_policy import WriteBlocked
 class LinkedInRejected(WriteBlocked):
     """The single-object request was explicitly rejected, not an uncertain write."""
 
-    def __init__(self, message, status_code=None):
+    def __init__(self, message, status_code=None, service_code=None):
         super().__init__(message)
         self.status_code = status_code
+        self.service_code = service_code
 
 
 def linkedin_id(value: str) -> str:
@@ -99,7 +100,12 @@ class LinkedInAPI:
             )
             message = f"LinkedIn returned HTTP {response.status_code}. Check permissions, account access and API version."
             if error is LinkedInRejected:
-                raise error(message, response.status_code)
+                try:
+                    details = response.json()
+                except ValueError:
+                    details = None
+                code = details.get("serviceErrorCode") if isinstance(details, dict) else None
+                raise error(message, response.status_code, code if type(code) is int else None)
             raise error(message)
         data = response.json() if response.content else {}
         return data, response.headers.get("x-restli-id")

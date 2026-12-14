@@ -384,3 +384,62 @@ async def test_dashboard_partial_failure(monkeypatch):
     html = await admin_portal.dashboard()
     assert "Kunde inte hämtas" in html and "private details" not in html
     assert "Inga registrerade stopp" in html
+
+
+@pytest.mark.anyio
+async def test_tool_failure_keeps_structured_codes_for_admin_without_persisting_messages(monkeypatch):
+    from ads_mcp.support_diagnostics import ToolFailure
+
+    server = FastMCP("test")
+
+    @server.tool()
+    def working_tool():
+        raise ToolFailure(
+            "Provider message with private usage data",
+            kind="query_validation",
+            codes=("query_error:UNRECOGNIZED_FIELD", "https://private.example/?token=secret"),
+            request_id="request-id",
+        )
+
+    records = []
+
+    class Reference:
+        def create(self, data, **kwargs):
+            records.append(data)
+
+    database = SimpleNamespace(
+        collection=lambda _: SimpleNamespace(document=lambda _: Reference())
+    )
+    monkeypatch.setattr(admin_state, "db", lambda: database)
+    monkeypatch.setattr(admin_state, "caller", lambda: MEMBER)
+    monkeypatch.setattr(admin_state, "live_policies", lambda: {})
+    server.add_middleware(admin_state.AdminControl(MOUNTED))
+
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match="Support-ID"):
+            await client.call_tool("working_tool", {})
+    [item] = records
+    assert item["status"] == "provider"
+    assert item["diagnostic_kind"] == "query_validation"
+    assert item["provider_codes"] == ["query_error:UNRECOGNIZED_FIELD"]
+    assert item["provider_request_id"] == "request-id"
+    assert "private" not in repr(item)
+
+
+@pytest.mark.anyio
+async def test_admin_can_filter_by_tool_and_see_provider_reference(monkeypatch):
+    rows = [
+        ("1" * 32, {
+            "tool": "search_search", "status": "provider",
+            "diagnostic_kind": "query_validation",
+            "provider_codes": ["query_error:UNRECOGNIZED_FIELD"],
+            "provider_request_id": "request-id",
+        }),
+        ("2" * 32, {"tool": "linkedin_list_accounts", "status": "tool_error"}),
+    ]
+    monkeypatch.setattr(admin_state, "recent_runs", lambda: rows)
+    html = await admin_portal.support_page(SimpleNamespace(query_params={"verktyg": "search_search"}))
+    assert "verktyg=search_search" in html
+    assert "query_error:UNRECOGNIZED_FIELD" in html and "request-id" in html
+    assert "linkedin_list_accounts" not in html
+    assert "Visa alla verktyg" in html

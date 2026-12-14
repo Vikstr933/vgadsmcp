@@ -20,6 +20,7 @@ from mcp.types import ToolAnnotations
 
 import ads_mcp.utils as utils
 
+from google.ads.googleads.errors import GoogleAdsException
 from google.ads.googleads.v25.services.types.customer_service import (
     ListAccessibleCustomersResponse,
 )
@@ -38,9 +39,12 @@ def list_accessible_customers() -> List[str]:
         List[str]: A list of customer IDs.
     """
     ga_service = utils.get_googleads_service("CustomerService")
-    accessible_customers: ListAccessibleCustomersResponse = (
-        ga_service.list_accessible_customers()
-    )
+    try:
+        accessible_customers: ListAccessibleCustomersResponse = ga_service.list_accessible_customers()
+    except GoogleAdsException as exc:
+        raise utils.google_ads_tool_failure(
+            exc, "Google Ads kunde inte lista tillgängliga annonskonton."
+        ) from None
     # remove customer/ from the start of each resource
     return [
         cust_rn.removeprefix("customers/")

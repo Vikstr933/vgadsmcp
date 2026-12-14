@@ -12,6 +12,7 @@ from ads_mcp import meta_images as uploads
 from ads_mcp.membership import verified_user
 from ads_mcp.meta_image_card import UPLOAD_URI
 from ads_mcp.tools.drive import Id as DriveId, Path as DrivePath
+from ads_mcp.support_diagnostics import meta_failure
 from ads_mcp.write_policy import WriteBlocked, principal
 
 meta_images_mcp = FastMCP("meta_images")
@@ -29,6 +30,8 @@ def list_accounts(cursor: Cursor | None = None) -> dict:
         return uploads.list_accounts(
             verified_user((token.claims or {}) if token else {}), cursor
         )
+    except uploads.MetaRejected as exc:
+        raise meta_failure(exc) from None
     except WriteBlocked as exc:
         raise ToolError(str(exc)) from None
 

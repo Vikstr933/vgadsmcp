@@ -21,6 +21,7 @@ from ads_mcp.activity import PRODUCT_BY_CATEGORY, is_admin
 from ads_mcp.linkedin_auth import connection_store
 from ads_mcp.membership import collection as members
 from ads_mcp.membership import verified_user
+from ads_mcp.support_diagnostics import ACCESS_KINDS, ToolFailure, http_kind, safe_details
 from ads_mcp.write_policy import WriteBlocked
 
 TOOLS = {
@@ -297,6 +298,11 @@ def failure_fields(data):
 
 
 def classify_error(exc):
+    if isinstance(exc, google_grant.GrantMissing):
+        return "access", None
+    if isinstance(exc, ToolFailure):
+        kind = exc.support.get("diagnostic_kind")
+        return ("access" if kind in ACCESS_KINDS else "provider"), exc.http_status
     if not isinstance(exc, ToolError):
         return "internal", None
     message = str(exc)
@@ -317,8 +323,27 @@ def classify_error(exc):
     return "tool_error", None
 
 
+def failure_support(exc):
+    if isinstance(exc, ToolFailure):
+        return exc.support
+    if isinstance(exc, google_grant.GrantMissing):
+        return {"diagnostic_kind": "connection_missing"}
+    if isinstance(exc, ToolError):
+        message = str(exc)
+        if message.casefold().startswith((
+            "anslut ditt meta-konto", "anslut ditt eget meta-konto", "connect linkedin first",
+        )):
+            return {"diagnostic_kind": "connection_missing"}
+        match = re.search(r"\bHTTP ([45][0-9]{2})\b", message)
+        if match and int(match[1]) not in {400, 422}:
+            kind = http_kind(int(match[1]))
+            if kind:
+                return {"diagnostic_kind": kind}
+    return {}
+
+
 def record_failure(
-    event, *, user, mounted, name, reason, elapsed, data=None, plan_id=None, code=None
+    event, *, user, mounted, name, reason, elapsed, data=None, plan_id=None, code=None, support=None
 ):
     data = data or {}
     now = datetime.now(timezone.utc)
@@ -341,6 +366,7 @@ def record_failure(
             ),
             **({"fields": fields} if fields else {}),
             **({"http_code": code} if code else {}),
+            **safe_details(support or {}),
         },
         retry=None,
         timeout=2,
@@ -481,9 +507,10 @@ class AdminControl(Middleware):
                 reason=reason,
                 elapsed=time.monotonic() - started,
                 code=code,
+                support=failure_support(exc),
                 plan_id=args.get("plan_id"),
             )
-            if isinstance(exc, ToolError):
+            if isinstance(exc, (ToolError, google_grant.GrantMissing)):
                 raise ToolError(f"{exc} Support-ID {event}.") from None
             raise ToolError(
                 f"Viks kunde inte slutföra anropet. Support-ID {event}."

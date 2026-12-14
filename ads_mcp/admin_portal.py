@@ -17,6 +17,7 @@ from ads_mcp.admin_layout import AUDIT, MEMBERS, SUPPORT, TOOLS, link
 from ads_mcp.linkedin_auth import config
 from ads_mcp.membership import STATUS_LABELS, posted
 from ads_mcp.product_icons import PRODUCTS, product_icon
+from ads_mcp.support_diagnostics import KINDS, safe_details
 from ads_mcp.write_policy import WriteBlocked
 
 ACCESS = "/admin/behorigheter"
@@ -137,13 +138,23 @@ async def change_form(request, user):
     return target, previous, value
 
 
+def diagnostic_cell(item):
+    diagnostic = safe_details(item)
+    parts = []
+    if field := diagnostic.get("provider_field"):
+        parts.append(f"<small>Fält {text(field)}</small>")
+    if reference := diagnostic.get("provider_request_id"):
+        parts.append(f"<small>Plattformens referens {text(reference)}</small>")
+    return text(reason_label(item)) + "".join(parts)
+
+
 def run_rows(rows):
     return [
         (
             timestamp(item.get("at")),
             text(PRODUCT_NAMES.get(item.get("product"))),
             text(item.get("tool")),
-            text(reason_label(item)),
+            diagnostic_cell(item),
             text(item.get("release")),
             text(item.get("duration_ms")),
             link(SUPPORT, identifier, id=identifier),
@@ -159,9 +170,14 @@ def run_rows(rows):
 
 
 def reason_label(item):
-    label = LABELS.get(item.get("status"), "Okänt utfall")
+    diagnostic = safe_details(item)
+    label = KINDS.get(diagnostic.get("diagnostic_kind")) or LABELS.get(item.get("status"), "Okänt utfall")
+    indicators = []
     code = item.get("http_code")
-    return f"{label} (HTTP {code})" if code else label
+    if type(code) is int and 400 <= code <= 599:
+        indicators.append(f"HTTP {code}")
+    indicators.extend(diagnostic.get("provider_codes", []))
+    return f"{label} ({' · '.join(indicators)})" if indicators else label
 
 
 async def dashboard():
@@ -221,6 +237,9 @@ async def dashboard():
 
 async def support_page(request):
     identifier = (request.query_params.get("id") or "").strip().lower()
+    tool_filter = request.query_params.get("verktyg", "")
+    if tool_filter and not state.TOOL_ID.fullmatch(tool_filter):
+        raise WriteBlocked("Ange ett giltigt verktygsnamn.")
     search = (
         '<form method="get" class="admin-filter"><label>Support-ID eller förslags-ID '
         f'<input name="id" maxlength="32" value="{escape(identifier, quote=True)}"></label> '
@@ -252,6 +271,8 @@ async def support_page(request):
         title = "Händelser för sökningen"
     else:
         runs = await run_in_threadpool(state.recent_runs)
+        if tool_filter:
+            runs = [(identifier, item) for identifier, item in runs if item.get("tool") == tool_filter]
         counts = Counter()
         affected = defaultdict(set)
         for _, item in runs:
@@ -259,20 +280,30 @@ async def support_page(request):
             counts[key] += 1
             if item.get("member"):
                 affected[key].add(item["member"])
+        def tool_link(name):
+            if isinstance(name, str) and state.TOOL_ID.fullmatch(name):
+                return link(SUPPORT, name, verktyg=name)
+            return text(name)
+
         overview = panel(
             "Vanligaste stoppen",
             table(
                 ("Verktyg", "Orsak", "Händelser", "Berörda medlemmar"),
                 [
-                    (text(key[0]), text(key[1]), str(total), str(len(affected[key])))
+                    (tool_link(key[0]), text(key[1]), str(total), str(len(affected[key])))
                     for key, total in counts.most_common(10)
                 ],
                 label="Vanligaste stoppen",
             ),
         )
         title = "Senaste stopphändelser"
+        if tool_filter:
+            title = f"Stopp för {tool_filter}"
     return (
-        "<p>Sök i Viks utan att öppna medlemskontot eller annonskontot. Översikten visar upp till 150 stopphändelser från de senaste sju dagarna.</p>"
+        "<p>Översikten visar upp till 150 stopphändelser från de senaste sju dagarna. "
+        "Välj ett verktyg för att se dess händelser och tillgängliga felkoder. "
+        "Äldre poster kan sakna leverantörskod.</p>"
+        + (f"<p>{link(SUPPORT, 'Visa alla verktyg')}</p>" if tool_filter else "")
         + search
         + overview
         + panel(

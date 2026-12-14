@@ -103,6 +103,12 @@ def config(*, storage_only=False):
 DASHBOARD_TTL = 8 * 60 * 60
 
 
+class LinkedInGrantError(WriteBlocked):
+    def __init__(self, message, kind):
+        super().__init__(message)
+        self.kind = kind
+
+
 class LinkedInStore:
     def __init__(self):
         from google.cloud import firestore
@@ -202,18 +208,20 @@ class LinkedInStore:
     def grant(self, owner):
         record = self.grants.document(owner).get().to_dict()
         if not record:
-            raise WriteBlocked("Connect LinkedIn first using linkedin_connect.")
+            raise LinkedInGrantError(
+                "Connect LinkedIn first using linkedin_connect.", "connection_missing"
+            )
         try:
             grant = json.loads(
                 self.fernet.decrypt(record["encrypted"].encode())
             )
         except Exception:
-            raise WriteBlocked(
-                "LinkedIn credentials could not be read. Reconnect LinkedIn."
+            raise LinkedInGrantError(
+                "LinkedIn credentials could not be read. Reconnect LinkedIn.", "renew_connection"
             ) from None
         if grant["expires_at"] <= time.time() + 60:
-            raise WriteBlocked(
-                "LinkedIn login has expired. Reconnect using linkedin_connect."
+            raise LinkedInGrantError(
+                "LinkedIn login has expired. Reconnect using linkedin_connect.", "renew_connection"
             )
         return grant
 

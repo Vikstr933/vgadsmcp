@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ads_mcp.linkedin_auth import (
     PAGE_POSTS_SCOPE,
+    LinkedInGrantError,
     config,
     connection_store,
     grant_scopes,
@@ -29,6 +30,7 @@ from ads_mcp.linkedin_workflow import (
     LinkedInWorkflow,
     account_policy,
 )
+from ads_mcp.support_diagnostics import ToolFailure
 from ads_mcp.write_policy import WriteBlocked, principal
 
 linkedin_mcp = FastMCP("linkedin")
@@ -46,6 +48,11 @@ PageToken = Annotated[str | None, Field(max_length=4096)]
 async def guarded(call):
     try:
         return await run_in_threadpool(call)
+    except LinkedInGrantError as error:
+        raise ToolFailure(str(error), kind=error.kind) from None
+    except LinkedInRejected as error:
+        codes = (f"LINKEDIN_{error.service_code}",) if error.service_code is not None else ()
+        raise ToolFailure(str(error), status=error.status_code, codes=codes) from None
     except WriteBlocked as error:
         raise ToolError(str(error)) from None
     except Exception:

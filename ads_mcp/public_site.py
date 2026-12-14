@@ -266,7 +266,8 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
 Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns, Snaps eller Metas API.</p>
 <p>Behöriga Viks-administratörer kan se sparad anslutningsstatus, resultatkategorier från
 anslutningstest, verktygsnamn, felkategori, svarstid, avvikande fältnamn och support- eller
-förslags-ID för felsökning. Supportposterna kan kopplas till medlemmen och är separata
+förslags-ID för felsökning. När plattformen lämnar dem kan posten också innehålla
+standardiserade felkoder och plattformens tekniska anropsreferens. Supportposterna kan kopplas till medlemmen och är separata
 från den sammanräknade användningsstatistiken. Chattinnehåll, fältvärden från
 avstämningen, övriga verktygsargument, annonsmaterial och åtkomsttoken sparas inte i supportposterna.
 Ändringar av verktygsåtkomst och pilotroller loggas med ansvarig administratör.</p>
