@@ -53,11 +53,29 @@ def normalized(data):
     return data
 
 
-def differences(actual, desired, previous=None):
+def created_defaults(now, expected):
+    """Drop Meta's own geo defaults that an approved create did not specify.
+
+    Meta adds ``location_types`` to ``geo_locations`` when it creates an ad set.
+    The countries and every other geographic area must still match exactly.
+    """
+    for field in ("geo_locations", "excluded_geo_locations"):
+        geo, wanted = now.get(field), expected.get(field)
+        if (
+            isinstance(geo, dict)
+            and isinstance(wanted, dict)
+            and "location_types" not in wanted
+        ):
+            geo.pop("location_types", None)
+
+
+def differences(actual, desired, previous=None, *, creating=False):
     if not isinstance(actual, dict):
         yield field_difference("targeting", desired, actual)
         return
     now, expected = normalized(actual), normalized(desired)
+    if creating:
+        created_defaults(now, expected)
     # Meta can omit an emptied field and add defaults on create.
     for key, value in expected.items():
         actual_value = now.get(key, [] if isinstance(value, list) else None)
@@ -70,8 +88,11 @@ def differences(actual, desired, previous=None):
             yield {"field": f"targeting.{key}", "expected": None, "actual": now[key]}
 
 
-def matches(actual, desired, previous=None):
-    return next(differences(actual, desired, previous), None) is None
+def matches(actual, desired, previous=None, *, creating=False):
+    return (
+        next(differences(actual, desired, previous, creating=creating), None)
+        is None
+    )
 
 
 def merge(before, audience=None, placements=None, *, creating=False):

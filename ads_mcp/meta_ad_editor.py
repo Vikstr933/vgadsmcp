@@ -779,7 +779,9 @@ def created_object_differences(conn, row, body):
         yield from creatives.differences(actual, expected, field)
 
     if "targeting" in body:
-        yield from targeting.differences(row.get("targeting"), body["targeting"])
+        yield from targeting.differences(
+            row.get("targeting"), body["targeting"], creating=True
+        )
     if "promoted_object" in body:
         yield from creatives.differences(
             row.get("promoted_object"), body["promoted_object"], "promoted_object"
