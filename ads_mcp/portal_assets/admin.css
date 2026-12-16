@@ -121,6 +121,25 @@
 .admin-insights section > a { display: inline-block; margin-top: 1rem; font-size: .9rem; }
 .admin-table thead th { overflow-wrap: normal; white-space: nowrap; }
 .admin-table small { display: block; color: var(--muted); margin-top: .2rem; }
+.admin-support-table { min-width: 33rem; font-size: .9rem; }
+.admin-support-table th, .admin-support-table td { padding-inline: .5rem; }
+.admin-support-table td { vertical-align: top; overflow-wrap: normal; }
+.admin-support-table .admin-support-code {
+  display: block;
+  font: .78rem/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.admin-support-id { font: .74rem/1.5 ui-monospace, monospace; }
+.admin-support-runs { min-width: 59rem; }
+.admin-support-runs td:nth-child(3) { min-width: 8rem; }
+.admin-support-runs td:nth-child(4) { min-width: 12.5rem; }
+.admin-support-runs td:is(:first-child, :nth-child(5), :nth-child(6)) {
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.admin-support-time, .admin-support-runs td:is(:nth-child(5), :nth-child(6)) {
+  white-space: nowrap;
+}
 [aria-label="Anslutningar"] table { min-width: 43rem; }
 [aria-label="Anslutningar"] td { overflow-wrap: normal; }
 [aria-label="Anslutningar"] td:last-child { text-align: center; }

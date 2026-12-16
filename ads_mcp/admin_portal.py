@@ -54,13 +54,14 @@ def timestamp(value):
     return value.astimezone(STOCKHOLM).strftime("%Y-%m-%d %H:%M")
 
 
-def table(headers, rows, *, label, empty="Inga poster att visa."):
+def table(headers, rows, *, label, empty="Inga poster att visa.", table_class=""):
     if not rows:
         return f"<p>{escape(empty)}</p>"
     size = " admin-table--wide" if len(headers) >= 5 else ""
+    variant = f" {table_class}" if table_class else ""
     return (
         f'<div class="table-wrap" tabindex="0" role="region" aria-label="{escape(label, quote=True)}">'
-        f'<table class="admin-table{size}"><thead><tr>'
+        f'<table class="admin-table{size}{variant}"><thead><tr>'
         + "".join(f'<th scope="col">{escape(title)}</th>' for title in headers)
         + "</tr></thead><tbody>"
         + "".join(
@@ -138,38 +139,67 @@ async def change_form(request, user):
     return target, previous, value
 
 
+def technical_text(value):
+    return text(value).replace("_", "_<wbr>").replace(":", ":<wbr>").replace(".", ".<wbr>")
+
+
+def support_timestamp(value):
+    return " ".join(
+        f'<span class="admin-support-time">{text(part)}</span>'
+        for part in timestamp(value).split()
+    )
+
+
+def support_id_link(identifier):
+    dest = f"{SUPPORT}?{urlencode({'id': identifier})}"
+    return (
+        f'<a class="admin-support-id" href="{escape(dest, quote=True)}">'
+        f'{text(identifier[:16])}<wbr>{text(identifier[16:])}</a>'
+    )
+
+
+def reason_markup(label, indicators):
+    return text(label) + "".join(
+        f'<small class="admin-support-code">{technical_text(code)}</small>'
+        for code in indicators
+    )
+
+
 def diagnostic_cell(item):
     diagnostic = safe_details(item)
     parts = []
     if field := diagnostic.get("provider_field"):
-        parts.append(f"<small>Fält {text(field)}</small>")
+        parts.append(f"<small>Fält {technical_text(field)}</small>")
     if reference := diagnostic.get("provider_request_id"):
-        parts.append(f"<small>Plattformens referens {text(reference)}</small>")
-    return text(reason_label(item)) + "".join(parts)
+        parts.append(
+            '<small>Plattformens referens'
+            f'<span class="admin-support-code">{technical_text(reference)}</span></small>'
+        )
+    return reason_markup(*reason_parts(item)) + "".join(parts)
 
 
 def run_rows(rows):
     return [
         (
-            timestamp(item.get("at")),
+            support_timestamp(item.get("at")),
             text(PRODUCT_NAMES.get(item.get("product"))),
-            text(item.get("tool")),
+            technical_text(item.get("tool")),
             diagnostic_cell(item),
             text(item.get("release")),
             text(item.get("duration_ms")),
-            link(SUPPORT, identifier, id=identifier),
+            support_id_link(identifier),
             (
-                link(SUPPORT, item["plan_id"], id=item["plan_id"])
+                support_id_link(item["plan_id"])
                 if item.get("plan_id")
                 else "—"
             ),
-            text(", ".join(item.get("fields", []))),
+            technical_text(", ".join(item.get("fields", []))),
         )
         for identifier, item in rows
     ]
 
 
-def reason_label(item):
+def reason_parts(item):
     diagnostic = safe_details(item)
     label = KINDS.get(diagnostic.get("diagnostic_kind")) or LABELS.get(item.get("status"), "Okänt utfall")
     indicators = []
@@ -177,6 +207,11 @@ def reason_label(item):
     if type(code) is int and 400 <= code <= 599:
         indicators.append(f"HTTP {code}")
     indicators.extend(diagnostic.get("provider_codes", []))
+    return label, tuple(indicators)
+
+
+def reason_label(item):
+    label, indicators = reason_parts(item)
     return f"{label} ({' · '.join(indicators)})" if indicators else label
 
 
@@ -276,13 +311,14 @@ async def support_page(request):
         counts = Counter()
         affected = defaultdict(set)
         for _, item in runs:
-            key = item.get("tool"), reason_label(item)
+            key = item.get("tool"), reason_parts(item)
             counts[key] += 1
             if item.get("member"):
                 affected[key].add(item["member"])
         def tool_link(name):
             if isinstance(name, str) and state.TOOL_ID.fullmatch(name):
-                return link(SUPPORT, name, verktyg=name)
+                dest = f"{SUPPORT}?{urlencode({'verktyg': name})}"
+                return f'<a href="{escape(dest, quote=True)}">{technical_text(name)}</a>'
             return text(name)
 
         overview = panel(
@@ -290,10 +326,11 @@ async def support_page(request):
             table(
                 ("Verktyg", "Orsak", "Händelser", "Berörda medlemmar"),
                 [
-                    (tool_link(key[0]), text(key[1]), str(total), str(len(affected[key])))
+                    (tool_link(key[0]), reason_markup(*key[1]), str(total), str(len(affected[key])))
                     for key, total in counts.most_common(10)
                 ],
                 label="Vanligaste stoppen",
+                table_class="admin-support-table",
             ),
         )
         title = "Senaste stopphändelser"
@@ -322,6 +359,7 @@ async def support_page(request):
                 ),
                 run_rows(runs),
                 label=title,
+                table_class="admin-support-table admin-support-runs",
             ),
         )
     )

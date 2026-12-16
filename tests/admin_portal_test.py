@@ -440,6 +440,6 @@ async def test_admin_can_filter_by_tool_and_see_provider_reference(monkeypatch):
     monkeypatch.setattr(admin_state, "recent_runs", lambda: rows)
     html = await admin_portal.support_page(SimpleNamespace(query_params={"verktyg": "search_search"}))
     assert "verktyg=search_search" in html
-    assert "query_error:UNRECOGNIZED_FIELD" in html and "request-id" in html
+    assert "query_<wbr>error:<wbr>UNRECOGNIZED_<wbr>FIELD" in html and "request-id" in html
     assert "linkedin_list_accounts" not in html
     assert "Visa alla verktyg" in html

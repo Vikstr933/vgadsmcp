@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from ads_mcp import meta_activation as activation
 from ads_mcp import meta_ad_editor as editor, meta_catalog, meta_catalog_writes, meta_images, meta_reporting as reporting
+from ads_mcp import meta_targeting
 from ads_mcp.write_policy import WriteBlocked, WritePolicy, digest
 from ads_mcp.write_store import FirestorePlanStore, check_plan
 
@@ -424,6 +425,47 @@ def check_current_value(change, actual, delivery):
     }
 
 
+def verified_ad_set_creation(plan, result):
+    """Use the original read-back for status after a later activation in Meta."""
+    change = plan["change"]
+    original = plan.get("result") or {}
+    created_id = (plan.get("progress") or {}).get("created_object_id")
+    if (
+        change.get("operation") != "create"
+        or change.get("level") != "adset"
+        or change["after"].get("status") != "PAUSED"
+        or not created_id
+        or created_id != original.get("entity_id")
+        or created_id != result.get("entity_id")
+        or original.get("configured_status") != "PAUSED"
+        or result.get("configured_status") != "ACTIVE"
+        or result.get("verification_differences") != [
+            {"field": "configured_status", "expected": "PAUSED", "actual": "ACTIVE"}
+        ]
+    ):
+        return result
+    expected_geo = change["after"]["targeting"].get("geo_locations")
+    differences = original.get("verification_differences") or []
+    if not isinstance(expected_geo, dict) or len(differences) != 1:
+        return result
+    difference = differences[0]
+    if (
+        difference.get("field") != "targeting.geo_locations"
+        or difference.get("expected") != expected_geo
+        or any(meta_targeting.differences(
+            {"geo_locations": difference.get("actual")},
+            {"geo_locations": expected_geo},
+            creating=True,
+        ))
+    ):
+        return result
+    reconciled = dict(
+        result, matches_approved_value=True, configured_status_at_creation="PAUSED"
+    )
+    reconciled.pop("verification_differences")
+    return reconciled
+
+
 def reconcile(owner, plan_id=None, created_object_id=None, *, account_id=None):
     settings = policy()
     store = MetaPlanStore(settings)
@@ -478,6 +520,8 @@ def reconcile(owner, plan_id=None, created_object_id=None, *, account_id=None):
         else:
             actual, delivery = current_value(conn, change)
             result = check_current_value(change, actual, delivery)
+    if not result["matches_approved_value"]:
+        result = verified_ad_set_creation(plan, result)
     if not result["matches_approved_value"]:
         return {**summary(plan, settings), **result}
     verified = store.transition(
