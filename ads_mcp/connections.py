@@ -737,7 +737,9 @@ def channel_card(key, info, primary, secondary=""):
     )
 
 
-CHANNELS = ("google", "linkedin", "gtm", "ga4", "merchant", "gsc", "meta", "snapchat")
+CHANNELS = (
+    "google", "linkedin", "gtm", "ga4", "drive", "merchant", "gsc", "meta", "snapchat",
+)
 
 
 async def render_channel(key, user, request):
@@ -832,7 +834,7 @@ async def channel_cards(user, request, *, product_folder=False):
         cards = '<div class="grid channels-grid">' + cards + "</div>"
     return (
         cards
-        + '<small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
+        + '<small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Drive, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
 

@@ -59,7 +59,7 @@ def test_probe_is_private_and_folder_does_not_wait(monkeypatch):
     monkeypatch.setattr(hub, "render_channel", Mock(side_effect=AssertionError))
     html = asyncio.run(hub.channel_cards({}, request, product_folder=True))
     assert html.count('data-check="pending"') == len(hub.CHANNELS)
-    assert 'id="drive-konton"' not in html
+    assert 'id="drive-konton"' in html
 
 
 def test_foreign_meta_lock_is_private(monkeypatch):

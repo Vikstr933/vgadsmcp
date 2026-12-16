@@ -223,7 +223,7 @@ def test_existing_callbacks_and_browser_binding():
         dashboard = client.get(hub.HOME)
         assert all(x in dashboard.text for x in ("123", "456", "v@example.com"))
         assert dashboard.text.count("<summary>Visa konton</summary>") == 2
-        assert dashboard.text.count('class="channel-card__primary"') == 8
+        assert dashboard.text.count('class="channel-card__primary"') == 9
         assert 'id="snapchat-konton"' in dashboard.text
         assert 'id="meta-konton"' in dashboard.text
         for channel in ("google", "linkedin", "gtm", "ga4", "merchant", "gsc"):
@@ -231,7 +231,7 @@ def test_existing_callbacks_and_browser_binding():
                 f'action="{hub.HOME}/{channel}/koppla-bort"' in dashboard.text
             )
         assert "Anslut igen" in dashboard.text
-        assert 'id="drive-konton"' not in dashboard.text
+        assert 'id="drive-konton"' in dashboard.text
         assert "kanal=merchant_sheets" not in dashboard.text
         assert all(
             f"/icons/{filename}" in dashboard.text
@@ -241,6 +241,7 @@ def test_existing_callbacks_and_browser_binding():
                 "google-tag-manager.svg",
                 "google-search-console.png",
                 "google-merchant-center.png",
+                "google-drive.png",
             )
         )
         assert (
