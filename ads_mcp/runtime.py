@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.16.3"
+RELEASE = "2026.12.16.4"
 
 WORKFLOWS = {
     "purchase_tracking_diagnostics": ("gtm_diagnose_purchase_tracking",),

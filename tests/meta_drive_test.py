@@ -351,3 +351,84 @@ def test_video_rejected_after_start_is_uncertain(flow):
     assert result["status"] == "unknown"
     assert result["current_file"]["provisional_video_id"] == VIDEO_ID
     assert not result["uploaded"]
+
+
+def video_row(name, mime, size, data=b""):
+    return {
+        "id": "v",
+        "name": name,
+        "mimeType": mime,
+        "parents": ["child"],
+        "trashed": False,
+        "size": str(size),
+        "version": "8",
+        "headRevisionId": "p83",
+        "sha256Checksum": sha256(data).hexdigest(),
+        "capabilities": {"canDownload": True},
+    }
+
+
+class OneFile:
+    def __init__(self, row, content=b""):
+        self.row, self.content = row, content
+
+    def get(self, url, *, params, **kwargs):
+        if params.get("alt") == "media":
+            return DriveResponse(self.content)
+        return DriveResponse(self.row)
+
+
+@pytest.mark.parametrize(
+    ("name", "mime"),
+    [("REEL Loehne.mp4", "video/mp4"), ("Küche 6 Leicht.mov", "video/quicktime")],
+)
+def test_videos_up_to_256_mib_are_accepted(name, mime):
+    size = 163 * meta_drive.MIB
+    item = meta_drive.file_manifest(
+        OneFile(video_row(name, mime, size)), "child", "v"
+    )
+    assert item["mime"] == mime and item["size_bytes"] == size
+
+
+def test_videos_over_256_mib_are_refused():
+    row = video_row("big.mp4", "video/mp4", meta_drive.MAX_VIDEO_BYTES + 1)
+    with pytest.raises(WriteBlocked, match="256 MiB"):
+        meta_drive.file_manifest(OneFile(row), "child", "v")
+
+
+def test_mov_extension_must_match_quicktime():
+    row = video_row("clip.mp4", "video/quicktime", 100)
+    with pytest.raises(WriteBlocked, match="MOV"):
+        meta_drive.file_manifest(OneFile(row), "child", "v")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 12,
+        b"\x00\x00\x00\x08wide" + b"\x00" * 12,
+        b"\x00\x00\x00\x10moov" + b"\x00" * 12,
+    ],
+)
+def test_quicktime_download_accepts_mov_headers(content):
+    item = meta_drive.file_manifest(
+        OneFile(video_row("a.mov", "video/quicktime", len(content), content)),
+        "child",
+        "v",
+    )
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        data, image = meta_drive.download(OneFile({}, content), item, stack)
+        assert image is None and data.read() == content
+
+
+def test_mp4_still_requires_ftyp():
+    content = b"\x00\x00\x00\x08wide" + b"\x00" * 12
+    item = meta_drive.file_manifest(
+        OneFile(video_row("a.mp4", "video/mp4", len(content), content)), "child", "v"
+    )
+    from contextlib import ExitStack
+
+    with ExitStack() as stack, pytest.raises(WriteBlocked, match="MP4"):
+        meta_drive.download(OneFile({}, content), item, stack)

@@ -34,7 +34,10 @@ godkännande kan användas en gång. Verktygen skapar inga annonser.
    Videoannonsen har ett eget godkännande.
 
 Stödet omfattar upp till tio JPG/PNG per förslag, högst 5 MiB per fil och
-20 MiB totalt, eller en MP4 på högst 64 MiB i ett eget förslag. Viks kontrollerar
+20 MiB totalt, eller en video (MP4 eller MOV) på högst 256 MiB i ett eget
+förslag. Videon mellanlagras i minnet hos Cloud Run före överföringen, så
+tjänsten behöver minst 1 GiB minne och en tidsgräns för anrop på minst
+15 minuter. Viks kontrollerar
 att Drive-version, innehåll och målkonto matchar godkännandet. Kontrollera
 resultatet i Meta vid ett osäkert utfall innan ett nytt förslag skapas.
 

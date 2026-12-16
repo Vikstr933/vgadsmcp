@@ -84,7 +84,7 @@ def preview_drive_upload(
     subfolder_ids: DrivePath,
     file_ids: DriveFiles,
 ) -> dict:
-    """Preview transferring selected private JPG, PNG or MP4 files from one linked Drive folder to the exact Meta account. Use file IDs and folder path from Viks Drive tools. Share the owner-only approval link. The user approves and starts the transfer there. Does not create ads."""
+    """Preview transferring selected private JPG or PNG files, or one MP4 or MOV video up to 256 MiB, from one linked Drive folder to the exact Meta account. Use file IDs and folder path from Viks Drive tools. Share the owner-only approval link. The user approves and starts the transfer there. Does not create ads."""
     from ads_mcp import meta_drive
 
     try:

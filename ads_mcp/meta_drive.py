@@ -15,17 +15,27 @@ from ads_mcp.write_store import FirestorePlanStore, check_plan
 
 PATH = "/meta/drive/approvals"
 MIB = 1024 * 1024
-MAX_VIDEO_BYTES = 64 * MIB
+# The verified file is buffered on Cloud Run's in-memory disk before transfer,
+# so the service needs well over this much memory (1 GiB or more).
+MAX_VIDEO_BYTES = 256 * MIB
 MAX_IMAGE_TOTAL = meta_images.MAX_TOTAL_BYTES
-MAX_TRANSFER_STEPS = 64
+MAX_TRANSFER_STEPS = 512
+# Drive download budget: a base plus one second per MiB (a 1 MiB/s floor).
+DOWNLOAD_BASE_SECONDS = 60
 MAX_SUBFOLDERS = 24
 STALE_EXECUTION = 15 * 60
 META_MEDIA_FIELDS = "id,name,mimeType,parents,trashed,size,version,headRevisionId,sha256Checksum,capabilities(canDownload)"
 FORMATS = {
     "image/jpeg": (".jpg", ".jpeg"),
     "image/png": (".png",),
-    "video/mp4": (".mp4",),
 }
+VIDEO_FORMATS = {
+    "video/mp4": (".mp4",),
+    "video/quicktime": (".mov",),
+}
+FORMATS.update(VIDEO_FORMATS)
+# Top-level atoms a QuickTime file may start with when it has no ftyp atom.
+QUICKTIME_ATOMS = {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"}
 
 
 class DriveStore(FirestorePlanStore):
@@ -95,7 +105,9 @@ def file_manifest(client, parent_id, file_id):
         or mime not in FORMATS
         or not filename.casefold().endswith(FORMATS[mime])
     ):
-        raise WriteBlocked("Välj en JPG-, PNG- eller MP4-fil med giltigt filnamn.")
+        raise WriteBlocked(
+            "Välj en JPG-, PNG-, MP4- eller MOV-fil med giltigt filnamn."
+        )
     if (
         not re.fullmatch(r"[1-9][0-9]{0,17}", version)
         or not isinstance(revision, str)
@@ -106,9 +118,11 @@ def file_manifest(client, parent_id, file_id):
         raise WriteBlocked(
             "Drive lämnade ingen verifierbar version och SHA-256 för filen."
         )
-    maximum = MAX_VIDEO_BYTES if mime == "video/mp4" else meta_images.MAX_BYTES
+    maximum = MAX_VIDEO_BYTES if mime in VIDEO_FORMATS else meta_images.MAX_BYTES
     if not re.fullmatch(r"[1-9][0-9]{0,8}", size) or int(size) > maximum:
-        raise WriteBlocked("Välj bilder på högst 5 MiB eller en MP4 på högst 64 MiB.")
+        raise WriteBlocked(
+            "Välj bilder på högst 5 MiB eller en video (MP4 eller MOV) på högst 256 MiB."
+        )
     return {
         "file_id": file_id,
         "filename": filename,
@@ -129,7 +143,7 @@ def read_selection(client, owner, root_id, subfolder_ids, file_ids):
     ):
         raise WriteBlocked("Drive kunde inte bekräfta den valda mappen.")
     files = [file_manifest(client, parent["id"], file_id) for file_id in file_ids]
-    video = [item for item in files if item["mime"] == "video/mp4"]
+    video = [item for item in files if item["mime"] in VIDEO_FORMATS]
     if video and len(files) != 1:
         raise WriteBlocked(
             "Skicka en video per förslag. Lägg bilderna i ett eget förslag."
@@ -199,9 +213,10 @@ def download(client, item, stack):
                 f"Drive kunde inte hämta filen (HTTP {response.status_code})."
             )
         started = time.monotonic()
+        budget = DOWNLOAD_BASE_SECONDS + expected / MIB
         for chunk in response.iter_content(chunk_size=128 * 1024):
             size += len(chunk)
-            if size > expected or time.monotonic() - started > 60:
+            if size > expected or time.monotonic() - started > budget:
                 raise WriteBlocked(
                     "Drive-filen kunde inte hämtas inom förslagets gränser."
                 )
@@ -210,14 +225,20 @@ def download(client, item, stack):
     if size != expected or checksum.hexdigest() != item["sha256"]:
         raise WriteBlocked("Drive-filens innehåll har ändrats. Skapa ett nytt förslag.")
     data.seek(0)
-    if item["mime"] == "video/mp4":
+    if item["mime"] in VIDEO_FORMATS:
         header = data.read(12)
+        atoms = {b"ftyp"} if item["mime"] == "video/mp4" else QUICKTIME_ATOMS
+        box = int.from_bytes(header[:4], "big") if len(header) == 12 else 0
         if (
             len(header) != 12
-            or header[4:8] != b"ftyp"
-            or not 12 <= int.from_bytes(header[:4], "big") <= size
+            or header[4:8] not in atoms
+            or not (8 <= box <= size or box in (0, 1))
+            or (header[4:8] == b"ftyp" and box < 12)
         ):
-            raise WriteBlocked("Drive-filen kunde inte identifieras som MP4.")
+            raise WriteBlocked(
+                "Drive-filen kunde inte identifieras som "
+                + ("MP4." if item["mime"] == "video/mp4" else "MOV.")
+            )
         image = None
     else:
         image = meta_images.prepare_image(item["filename"], data.read())
@@ -264,7 +285,7 @@ def upload_video(conn, item, data, record_video_id):
                 "start_offset": start,
                 "upload_session_id": session,
             },
-            files={"video_file_chunk": (item["filename"], chunk, "video/mp4")},
+            files={"video_file_chunk": (item["filename"], chunk, item["mime"])},
         )
         start, end = video_offsets(response, size, end)
         if start == end == size:
