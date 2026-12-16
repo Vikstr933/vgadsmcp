@@ -29,12 +29,57 @@ def google_session(owner, scope):
         ) from None
 
 
+DISABLED = {"SERVICE_DISABLED", "accessNotConfigured"}
+SCOPE = {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"}
+SAFE_REASON = re.compile(r"[A-Za-z0-9_]{1,100}")
+SAFE_SERVICE = re.compile(r"[a-z0-9.-]{1,100}\.googleapis\.com")
+
+
+def error_reason(response):
+    """Read Google's machine-readable reason and API name, never free text."""
+    try:
+        error = response.json().get("error") or {}
+    except (ValueError, AttributeError):
+        return "", ""
+    reason = service = ""
+    for detail in error.get("details") or []:
+        if not isinstance(detail, dict):
+            continue
+        if detail.get("@type") == "type.googleapis.com/google.rpc.ErrorInfo":
+            reason = str(detail.get("reason", ""))
+            service = str((detail.get("metadata") or {}).get("service", ""))
+            break
+    if not reason:
+        legacy = error.get("errors") or [{}]
+        if isinstance(legacy[0], dict):
+            reason = str(legacy[0].get("reason", ""))
+    return (
+        reason if SAFE_REASON.fullmatch(reason) else "",
+        service if SAFE_SERVICE.fullmatch(service) else "",
+    )
+
+
 def checked(response):
-    if response.status_code != 200:
-        raise WriteBlocked(
-            f"Google returnerade HTTP {response.status_code}. Kontrollera API och läsåtkomst."
+    if response.status_code == 200:
+        return response.json()
+    reason, service = error_reason(response)
+    message = f"Google returnerade HTTP {response.status_code}"
+    if reason:
+        message += f" ({reason})"
+    if reason in DISABLED:
+        guidance = (
+            f"{service or 'API:et'} är inte aktiverat i Viks Google Cloud-projekt."
         )
-    return response.json()
+    elif reason in SCOPE:
+        guidance = (
+            "Inloggningen saknar behörigheten. Välj Förnya läsåtkomst i Min översikt "
+            "och kryssa i alla rutor hos Google."
+        )
+    elif response.status_code == 404 or reason == "notFound":
+        guidance = "Det inloggade Google-kontot har inte åtkomst till objektet."
+    else:
+        guidance = "Kontrollera API och läsåtkomst."
+    raise WriteBlocked(f"{message}. {guidance}")
 
 
 def folders(owner):
