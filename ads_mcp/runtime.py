@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.17.1"
+RELEASE = "2026.12.17.2"
 
 WORKFLOWS = {
     "purchase_tracking_diagnostics": ("gtm_diagnose_purchase_tracking",),
@@ -43,6 +43,8 @@ WORKFLOWS = {
     "meta_duplication": ("meta_ads_preview_duplicate",),
     "meta_geography": ("meta_ads_search_cities",),
     "meta_activity": ("meta_ads_list_activity",),
+    "snapchat_media": ("snapchat_prepare_upload", "snapchat_upload_status", "snapchat_preview_create_web_creative"),
+    "snapchat_activation": ("snapchat_preview_activation", "snapchat_execute_plan"),
     "snapchat_changes": ("snapchat_preview_change","snapchat_preview_create_campaign","snapchat_preview_create_ad_squad","snapchat_preview_create_ad","snapchat_execute_plan","snapchat_plan_status","snapchat_reconcile_plan"),
     "snapchat_reporting": ("snapchat_list_accounts", "snapchat_list_campaigns", "snapchat_compare_delivery", "snapchat_insights"),
     "google_search_keywords": ("writes_preview_add_keywords",),

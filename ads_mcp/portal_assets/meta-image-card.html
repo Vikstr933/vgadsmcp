@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Ladda upp bilder till Meta</title>
+<title>Ladda upp annonsmaterial</title>
 <style>
 :root {
   color-scheme: light;
@@ -241,7 +241,7 @@ input[type="text"] {
 <main class="card">
   <header class="header">
     <span class="mark" aria-hidden="true">V</span>
-    <div><p class="brand">Viks Annonsverktyg</p><h1>Ladda upp bilder till Meta</h1></div>
+    <div><p class="brand">Viks Annonsverktyg</p><h1 id="upload-title">Ladda upp bilder till Meta</h1></div>
   </header>
   <div class="content">
     <p id="status" class="feedback" role="status">Kontrollerar annonskontot.</p>
@@ -253,7 +253,7 @@ input[type="text"] {
           <p class="account-id" id="account-id"></p>
         </div>
         <div class="dropzone" id="dropzone">
-          <p class="drop-hint"><strong>Dra bilder hit eller välj filer</strong><br>
+          <p class="drop-hint" id="drop-hint"><strong>Dra bilder hit eller välj filer</strong><br>
             JPG eller PNG · max 10 bilder, 5 MiB per fil och 20 MiB totalt</p>
           <button type="button" class="button secondary" id="add-files">Lägg till bilder</button>
           <input id="images" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>
@@ -269,7 +269,7 @@ input[type="text"] {
         </section>
         <div class="confirmation">
           <label for="confirmation">
-            <span>Skriv <strong>Godkänn</strong> för att skicka filerna till kontots bildbibliotek.</span>
+            <span>Skriv <strong>Godkänn</strong> för att skicka filerna till <span id="library-label">kontots bildbibliotek</span>.</span>
             <input id="confirmation" type="text" autocomplete="off" spellcheck="false" maxlength="24" disabled>
           </label>
           <button class="button" id="submit" disabled>Godkänn och ladda upp</button>
@@ -285,7 +285,9 @@ input[type="text"] {
 <script>
 const endpoint = __VIKS_UPLOAD_ENDPOINT__;
 const byteLimit = 5 * 1024 * 1024;
-const batchLimit = 20 * 1024 * 1024;
+const snapchat = __VIKS_SNAPCHAT_UPLOAD__;
+const videoLimit = 25 * 1024 * 1024;
+const batchLimit = (snapchat ? 28 : 20) * 1024 * 1024;
 const maxFiles = 10;
 const accountName = document.getElementById("account-name");
 const accountId = document.getElementById("account-id");
@@ -305,6 +307,20 @@ const selection = document.getElementById("selection");
 const status = document.getElementById("status");
 const submit = document.getElementById("submit");
 const sizeText = new Intl.NumberFormat("sv-SE", {maximumFractionDigits: 1});
+if (snapchat) {
+  document.title = "Ladda upp till Snapchat";
+  document.getElementById("upload-title").textContent = "Ladda upp bilder och video till Snapchat";
+  document.querySelector(".account-label").textContent = "Snapchat-annonskonto";
+  controls.setAttribute("aria-label", "Uppladdning till Snapchat");
+  document.getElementById("drop-hint").textContent = "Dra filer hit eller välj filer · __VIKS_SNAPCHAT_HELP__";
+  addFiles.textContent = "Lägg till filer";
+  images.accept = replacement.accept = "__VIKS_SNAPCHAT_ACCEPT__";
+  document.getElementById("file-heading").textContent = "Valda filer";
+  document.getElementById("library-label").textContent = "kontots mediebibliotek";
+  document.getElementById("result-heading").textContent = "Filer med Snapchat-ID";
+}
+const accountPattern = snapchat ? /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i : /^[1-9][0-9]{0,24}$/;
+const videoName = /\.(mp4|mov)$/i;
 let plan = null;
 let working = false;
 let selected = [];
@@ -355,7 +371,7 @@ function showPlan(result) {
   if (plan) return;
   const value = resultData(result);
   if (result?.isError || value?.status !== "pending_approval" ||
-      !/^[a-f0-9]{32}$/.test(value.plan_id) || !/^[1-9][0-9]{0,24}$/.test(value.account?.id)) {
+      !/^[a-f0-9]{32}$/.test(value.plan_id) || !accountPattern.test(value.account?.id)) {
     showStatus("Uppladdningen kunde inte förberedas. Läs verktygssvaret i chatten.", "error");
     return;
   }
@@ -381,6 +397,16 @@ function duplicateKey(file) {
 }
 
 function validateSelection(files) {
+  if (snapchat) {
+    if (files.length > maxFiles || totalBytes(files) > batchLimit) return "Välj högst 10 filer på sammanlagt 28 MiB.";
+    for (const file of files) {
+      if (!/\.(jpe?g|png|mp4|mov)$/i.test(file.name)) return "Välj JPG, PNG, MP4 eller MOV.";
+      if (!file.size || file.size > (videoName.test(file.name) ? videoLimit : byteLimit)) {
+        return "Välj bilder på högst 5 MiB eller video på högst 25 MiB.";
+      }
+    }
+    return "";
+  }
   if (files.length > maxFiles) return "Du kan välja högst 10 bilder åt gången.";
   if (totalBytes(files) > batchLimit) return "Bilderna får väga högst 20 MiB totalt.";
   for (const file of files) {
@@ -393,6 +419,10 @@ function validateSelection(files) {
 }
 
 function addThumbnail(container, file) {
+  if (snapchat && videoName.test(file.name)) {
+    container.textContent = file.name.split(".").at(-1).toUpperCase();
+    return;
+  }
   container.textContent = /\.png$/i.test(file.name) ? "PNG" : "JPG";
   thumbnailQueue = thumbnailQueue.then(async () => {
     if (!container.isConnected || typeof createImageBitmap !== "function") return;
@@ -515,7 +545,7 @@ replacement.addEventListener("change", () => {
   replacing = null;
   if (!file || working || !selected[index]) return;
   if (selected.some((item, position) => position !== index && duplicateKey(item) === duplicateKey(file))) {
-    fileError.textContent = "Bilden finns redan på en annan rad.";
+    fileError.textContent = "Filen finns redan på en annan rad.";
     return;
   }
   const next = [...selected];
@@ -557,18 +587,18 @@ form.addEventListener("submit", async event => {
   const confirm = confirmation.value;
   const error = validateSelection(files);
   if (error || !files.length || confirm.trim().toLocaleLowerCase("sv") !== "godkänn") {
-    fileError.textContent = error || "Välj bilder och skriv Godkänn.";
+    fileError.textContent = error || "Välj filer och skriv Godkänn.";
     return;
   }
   working = true;
   controls.disabled = true;
   updateSubmit();
   fileError.textContent = "";
-  showStatus("Skickar bilderna till Meta. Låt kortet vara öppet.");
+  showStatus(snapchat ? "Skickar filer till Snapchat. Låt kortet vara öppet." : "Skickar bilderna till Meta. Låt kortet vara öppet.");
   let submitted = false;
   try {
     const proof = await request("tools/call", {
-      name: "meta_images_app_ticket", arguments: {plan_id: plan.id}
+      name: snapchat ? "snapchat_upload_ticket" : "meta_images_app_ticket", arguments: {plan_id: plan.id}
     });
     const token = resultData(proof)?.upload_token;
     if (proof?.isError || !/^[a-f0-9]{64}$/.test(token || "")) throw new Error("Ingen uppladdningsbiljett.");
@@ -584,15 +614,15 @@ form.addEventListener("submit", async event => {
     const uploaded = Array.isArray(result.uploaded) ? result.uploaded : [];
     for (const item of uploaded) {
       const row = document.createElement("li");
-      row.textContent = item.filename;
+      row.textContent = item.filename + (snapchat ? (item.ready ? " · Klar" : " · Kontrollera status") : "");
       receipts.append(row);
     }
     results.hidden = !uploaded.length;
     const count = uploaded.length;
-    const received = count === 1 ? "1 bild bekräftad av Meta." : count + " bilder bekräftade av Meta.";
+    const received = snapchat ? count + " filer har ett Snapchat-ID. Claude kan kontrollera status." : count === 1 ? "1 bild bekräftad av Meta." : count + " bilder bekräftade av Meta.";
     const detail = typeof result.message === "string" ? result.message : "";
     showStatus(response.ok ? received + (detail ? " " + detail : "") :
-      (detail || "Meta kunde inte bekräfta uppladdningen."), response.ok && count ? "" : "error");
+      (detail || "Uppladdningen kunde inte bekräftas."), response.ok && count ? "" : "error");
   } catch {
     showStatus(submitted ? "Kontrollera uppladdningens status innan du försöker igen." :
       "Claude kunde inte öppna uppladdningen. Försök igen eller be om en ny uppladdning i chatten.", "error");
@@ -608,7 +638,9 @@ form.addEventListener("submit", async event => {
   selection.replaceChildren();
   try {
     await request("ui/message", {role: "user", content: [{type: "text",
-      text: "Läs Viks uppladdningsstatus för " + plan.id + " och visa vilka bilder Meta bekräftade."}]});
+      text: snapchat
+        ? "Kör snapchat_upload_status för " + plan.id + " och visa vilka filer Snapchat har gjort klara."
+        : "Läs Viks uppladdningsstatus för " + plan.id + " och visa vilka bilder Meta bekräftade."}]});
   } catch {
     status.textContent += " Be Claude läsa uppladdning " + plan.id + ".";
   }

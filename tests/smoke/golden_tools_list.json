@@ -8492,6 +8492,87 @@
       "_meta": {
         "fastmcp": {
           "tags": []
+        },
+        "ui": {
+          "resourceUri": "ui://viks/snapchat-upload.html"
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports JPG and PNG up to 5 MiB, MP4 and MOV up to 25 MiB, ten files and 28 MiB total. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_prepare_upload",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Prepare Upload"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Review activation for one paused Snapchat ad, ad squad or campaign. Show the budget, affected ads and any paused parent. Activation needs separate Viks approval. Configured ACTIVE does not confirm delivery.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "kind": {
+            "default": "ad",
+            "enum": [
+              "ad",
+              "adsquad",
+              "campaign"
+            ],
+            "type": "string"
+          },
+          "object_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "object_id"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_preview_activation",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Preview Activation"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
         }
       },
       "annotations": {
@@ -8741,6 +8822,72 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview a website creative from READY media in this same account. Use the user's approved Public Profile ID. Share approval_url and use the verified creative ID to prepare a paused ad.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "call_to_action": {
+            "default": "MORE",
+            "enum": [
+              "MORE",
+              "SHOP_NOW",
+              "SIGN_UP",
+              "BOOK_NOW",
+              "READ",
+              "WATCH"
+            ],
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "media_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "media_id",
+          "profile_id",
+          "name",
+          "headline",
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_preview_create_web_creative",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Preview Create Web Creative"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
       "description": "Recheck an uncertain Snapchat change against live data and release the Viks lock on a match. Never writes to Snapchat.",
       "inputSchema": {
         "additionalProperties": false,
@@ -8761,6 +8908,71 @@
         "type": "object"
       },
       "title": "Snapchat Reconcile Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Check media IDs and whether Snap made uploaded files ready. Use only ready=true IDs from the intended account. Never repeat an uncertain upload.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_upload_status",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Upload Status"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": {
+          "visibility": [
+            "app"
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Authorize the upload card for this member's pending Snapchat media plan.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_upload_ticket",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Upload Ticket"
     },
     {
       "_meta": {

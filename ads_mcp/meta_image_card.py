@@ -31,4 +31,7 @@ def register_meta_image_card(mcp):
     )
     def meta_image_upload_card() -> str:
         """Render the in-chat Meta image upload and approval card."""
-        return CARD.replace("__VIKS_UPLOAD_ENDPOINT__", endpoint)
+        return (CARD.replace("__VIKS_UPLOAD_ENDPOINT__", endpoint)
+                .replace("__VIKS_SNAPCHAT_UPLOAD__", "false")
+                .replace("__VIKS_SNAPCHAT_HELP__", "")
+                .replace("__VIKS_SNAPCHAT_ACCEPT__", ""))

@@ -16,15 +16,39 @@ from ads_mcp.write_store import check_plan
 def render_review(change):
     review = workflow.review(change)
     acct = review["before"]["account"]
-    kind = {"adsquad": "Annonsgrupp", "ad": "Annons", "campaign": "Kampanj"}[
-        review["kind"]
-    ]
+    kind = {
+        "creative": "Annonsmaterial",
+        "adsquad": "Annonsgrupp",
+        "ad": "Annons",
+        "campaign": "Kampanj",
+    }[review["kind"]]
     target = review["before"].get(review["kind"], review["fields"])
     if "budget" in review:
         b = review["budget"]
         text = f'Dagsbudget {b["from"]} → {b["to"]} {b["currency"]} per dag'
     elif review["action"] == "pause":
         text = "Aktiv → Pausad"
+    elif review["action"] == "activate":
+        limits = []
+        for item in review["budgets"]:
+            level = "Kampanj" if item["level"] == "campaign" else "Annonsgrupp"
+            period = "per dag" if item["field"] == "daily_budget_micro" else "totalt"
+            limits.append(
+                f'{level} {item["name"] or item["id"]} · {item["amount"]} {item["currency"]} {period}'
+            )
+        text = (
+            "Pausad → Aktiv. Bara det valda objektets status ändras. "
+            + review["delivery_warning"]
+            + " "
+            + " · ".join(limits)
+        )
+        if "affected_ads" in review:
+            ads = review["affected_ads"]
+            text += f" · Berörda aktiva annonser ({len(ads)}) " + ", ".join(
+                f'{ad["name"] or "Annons"} ({ad["id"]})' for ad in ads
+            )
+    elif review["kind"] == "creative":
+        text = "Skapa webbmaterial i Snapchat. Ingen annons skapas eller aktiveras."
     elif review["kind"] == "adsquad":
         fields = review["fields"]
         country = fields["targeting"]["geos"][0]["country_code"].upper()

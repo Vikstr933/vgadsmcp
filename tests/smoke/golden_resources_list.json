@@ -94,6 +94,25 @@
       "mimeType": "text/html;profile=mcp-app",
       "name": "snapchat_report_card",
       "uri": "ui://viks/snapchat-report.html"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": {
+          "csp": {
+            "connectDomains": [
+              "https://app.viksannonsverktyg.se"
+            ]
+          },
+          "domain": "e507a898c1bcfcf5b13e6fe0f35afe63.claudemcpcontent.com"
+        }
+      },
+      "description": "Show the approved file picker for one Snapchat ad account.",
+      "mimeType": "text/html;profile=mcp-app",
+      "name": "snapchat_upload_card",
+      "uri": "ui://viks/snapchat-upload.html"
     }
   ]
 }

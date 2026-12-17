@@ -83,6 +83,145 @@ def env(monkeypatch):
     return store, rows, client
 
 
+@pytest.fixture
+def activation(env):
+    store, rows, client = env
+    rows[D].update(status="PAUSED", name="Test", creative_id=R)
+    rows[S]["daily_budget_micro"] = 95000000
+    return env
+
+
+@pytest.mark.parametrize("parent_status", ["PAUSED", "ACTIVE"])
+def test_activation(activation, parent_status):
+    store, rows, client = activation
+    rows[S]["status"] = parent_status
+    p = w.preview_activation("me", A, D)
+    assert p["fields"] == {"status": "ACTIVE"}
+    assert p["paused_parents"] == (["adsquad"] if parent_status == "PAUSED" else [])
+    html = ui.render_review(store.get.return_value["change"])
+    assert "95 SEK per dag" in html and "100 SEK per dag" in html
+    assert "Pausad → Aktiv" in html
+    with pytest.raises(WriteBlocked):
+        w.process("me", p["plan_id"], "execute")
+    store.get.return_value["status"] = "approved"
+    with pytest.raises(WriteBlocked):
+        w.process("other", p["plan_id"], "execute")
+    client.request.assert_not_called()
+    for _ in range(2):
+        assert w.process("me", p["plan_id"], "execute")["status"] == "verified"
+    client.request.assert_called_once()
+    assert client.request.call_args.args == ("PATCH", f"/v1/adsquads/{S}/ads/{D}")
+    assert json.loads(client.request.call_args.kwargs["body"]) == [
+        {"op": "replace", "path": "/status", "value": "ACTIVE"}
+    ]
+    assert rows[D]["status"] == "ACTIVE" and rows[S]["status"] == parent_status
+
+
+@pytest.mark.parametrize(
+    "key,field,value",
+    [
+        (D, "status", "ACTIVE"),
+        (S, "daily_budget_micro", None),
+        (R, "ad_account_id", C),
+        (C, "ad_account_id", S),
+        (D, "creative_id", None),
+        (S, "status", "DELETED"),
+        (C, "end_time", "2020-01-01T00:00:00Z"),
+        (R, "review_status", "REJECTED"),
+    ],
+)
+def test_block_unsafe_activation(activation, key, field, value):
+    store, rows, client = activation
+    rows[key][field] = value
+    with pytest.raises(WriteBlocked):
+        w.preview_activation("me", A, D)
+    store.create.assert_not_called()
+    client.request.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "key,field,value",
+    [
+        (C, "status", "PAUSED"),
+        (S, "daily_budget_micro", 155000000),
+        (R, "headline", "Changed copy"),
+        (S, "targeting", {"geos": []}),
+        (D, "status", "ACTIVE"),
+    ],
+)
+def test_activation_drift(activation, key, field, value):
+    store, rows, client = activation
+    pid = w.preview_activation("me", A, D)["plan_id"]
+    store.get.return_value["status"] = "approved"
+    rows[key][field] = value
+    assert w.process("me", pid, "execute")["status"] == "failed"
+    client.request.assert_not_called()
+
+
+def test_activation_reconcile(activation):
+    store, rows, client = activation
+    pid = w.preview_activation("me", A, D)["plan_id"]
+    store.get.return_value["status"] = "approved"
+    client.request.side_effect = TimeoutError
+    assert w.process("me", pid, "execute")["status"] == "unknown"
+    rows[D]["status"] = "ACTIVE"
+    rows[R]["headline"] = "Changed copy"
+    with pytest.raises(WriteBlocked):
+        w.process("me", pid, "reconcile")
+    del rows[R]["headline"]
+    assert w.process("me", pid, "reconcile")["status"] == "verified"
+    client.request.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "kind,key,parent",
+    [
+        ("campaign", C, f"adaccounts/{A}/campaigns"),
+        ("adsquad", S, f"campaigns/{C}/adsquads"),
+    ],
+)
+@pytest.mark.parametrize("drift", [False, True])
+def test_parent_activation(monkeypatch, activation, kind, key, parent, drift):
+    store, rows, client = activation
+    rows[key]["status"] = "PAUSED"
+    rows[D]["status"] = "ACTIVE"
+
+    def pages(token, path, child):
+        assert path in (f"campaigns/{C}/adsquads", f"adsquads/{S}/ads")
+        yield dict(rows[S if child == "adsquad" else D])
+
+    monkeypatch.setattr(w.api, "pages", pages)
+    p = w.preview_activation("me", A, key, kind)
+    assert p["affected_ads"] == [dict(id=D, name="Test", ad_squad_id=S)]
+    assert p["paused_parents"] == []
+    assert "Berörda aktiva annonser (1)" in ui.render_review(
+        store.get.return_value["change"]
+    )
+    store.get.return_value["status"] = "approved"
+    if drift:
+        rows[D]["status"] = "PAUSED"
+        assert w.process("me", p["plan_id"], "execute")["status"] == "failed"
+        client.request.assert_not_called()
+        return
+    assert w.process("me", p["plan_id"], "execute")["status"] == "verified"
+    client.request.assert_called_once()
+    assert client.request.call_args.args == ("PATCH", f"/v1/{parent}/{key}")
+
+
+def test_campaign_with_paused_squad(monkeypatch, activation):
+    store, rows, client = activation
+    rows[C]["status"] = rows[S]["status"] = "PAUSED"
+    pages = Mock(return_value=[rows[S]])
+    monkeypatch.setattr(w.api, "pages", pages)
+    p = w.preview_activation("me", A, C, "campaign")
+    assert p["affected_ads"] == []
+    pages.assert_called_once_with("token", f"campaigns/{C}/adsquads", "adsquad")
+    rows[S]["status"] = "ACTIVE"
+    store.get.return_value["status"] = "approved"
+    assert w.process("me", p["plan_id"], "execute")["status"] == "failed"
+    client.request.assert_not_called()
+
+
 def test_browser_bound_budget(env, monkeypatch):
     store, rows, client = env
     proposal = w.preview(

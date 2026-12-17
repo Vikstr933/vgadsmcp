@@ -66,7 +66,7 @@ def identity(owner):
     return grant
 
 
-def entity(token, kind, key, *, check_targeting=False):
+def entity(token, kind, key, *, check_targeting=False, activation=False):
     rows = list(api.unwrap(api.get(token, f"{kind}s/{api.checked_id(key)}"), kind))
     if len(rows) != 1 or rows[0].get("id") != key:
         raise WriteBlocked(api.INVALID)
@@ -76,14 +76,46 @@ def entity(token, kind, key, *, check_targeting=False):
     result = {k: row[k] for k in (*FIELDS, parent) if k in row}
     if check_targeting:
         result["targeting"] = row.get("targeting")
+    if activation:
+        for field in (
+            "pacing_level",
+            "lifetime_spend_cap_micro",
+            "review_status",
+            "top_snap_media_id",
+        ):
+            if field in row:
+                result[field] = row[field]
+        if kind == "creative":
+            # Bind content to the approval without retaining URLs, trackers or copy.
+            result["content_digest"] = digest(
+                {
+                    key: value
+                    for key, value in row.items()
+                    if key
+                    not in (
+                        "delivery_status",
+                        "review_status",
+                        "preview_url",
+                        "thumbnail_url",
+                    )
+                }
+            )
+        if kind == "adsquad":
+            result["targeting_digest"] = digest({"targeting": row.get("targeting")})
     return result
 
 
-def path_to_account(token, account_id, kind, key, *, check_targeting=False):
+def path_to_account(
+    token, account_id, kind, key, *, check_targeting=False, activation=False
+):
     chain = {}
     while kind:
         row = entity(
-            token, kind, key, check_targeting=check_targeting and kind == "adsquad"
+            token,
+            kind,
+            key,
+            check_targeting=check_targeting and kind == "adsquad",
+            activation=activation,
         )
         chain[kind] = row
         key = row[PARENT[kind][1]]
@@ -144,7 +176,17 @@ def children(token, account_id, kind, parent):
         api.checked_id(row.get("id"))
         if row.get(field) != parent:
             raise WriteBlocked(api.INVALID)
-        items.append({k: row[k] for k in FIELDS if k in row})
+        item = {k: row[k] for k in FIELDS if k in row}
+        profile = row.get("profile_properties")
+        if (
+            kind == "creative"
+            and isinstance(profile, dict)
+            and profile.get("profile_id")
+        ):
+            item["profile_properties"] = {
+                "profile_id": api.checked_id(profile["profile_id"])
+            }
+        items.append(item)
     return {"items": items}
 
 
@@ -152,10 +194,144 @@ def snapshot(token, account_id, kind, target, creative=None):
     account = api.authorize(token, account_id)
     if not re.fullmatch("[A-Z]{3}", account.get("currency") or ""):
         raise WriteBlocked("Annonskontots valuta kunde inte verifieras.")
+    if kind == "media":
+        from ads_mcp.snapchat_creative import media_snapshot
+
+        return {"account": account, "media": media_snapshot(token, account_id, target)}
     chain = path_to_account(token, account_id, kind, target) if target else {}
     if creative:
         chain.update(path_to_account(token, account_id, "creative", creative))
     return {"account": account, **chain}
+
+
+def activation_budgets(before):
+    values = []
+    owner = (
+        "campaign"
+        if before["campaign"].get("pacing_level") == "CAMPAIGN"
+        else "adsquad"
+    )
+    levels = [("campaign", before["campaign"])]
+    if "adsquad" in before:
+        levels.append(("adsquad", before["adsquad"]))
+    else:
+        levels.extend(("adsquad", squad) for squad in before["active_squads"])
+    for level, row in levels:
+        for field in (
+            "daily_budget_micro",
+            "lifetime_budget_micro",
+            "lifetime_spend_cap_micro",
+        ):
+            amount = row.get(field)
+            if amount is None:
+                continue
+            if type(amount) is not int or amount <= 0:
+                raise WriteBlocked(
+                    "Snapchat angav en ogiltig budget eller kostnadsgräns."
+                )
+            values.append(
+                {
+                    "level": level,
+                    "id": row["id"],
+                    "name": row.get("name"),
+                    "field": field,
+                    "amount": str(Decimal(amount) / 1000000),
+                    "currency": before["account"]["currency"],
+                }
+            )
+    if any(
+        level == owner and not any(item["id"] == row["id"] for item in values)
+        for level, row in levels
+    ):
+        raise WriteBlocked("Det gick inte att verifiera budgeten för aktivering.")
+    return values
+
+
+def active_children(token, kind, parent_id, maximum):
+    resource, field = PARENT[kind]
+    children = {}
+    for row in api.pages(
+        token, f"{resource}/{api.checked_id(parent_id)}/{kind}s", kind
+    ):
+        key = api.checked_id(row.get("id"))
+        if row.get(field) != parent_id or row.get("status") not in (
+            "ACTIVE",
+            "PAUSED",
+            "DELETED",
+        ):
+            raise WriteBlocked(api.INVALID)
+        if row["status"] != "ACTIVE":
+            continue
+        if key in children:
+            raise WriteBlocked(api.INVALID)
+        if len(children) >= maximum:
+            raise WriteBlocked(
+                "Aktiveringen omfattar fler än 10 aktiva annonsgrupper eller 25 aktiva annonser."
+            )
+        item = {k: row[k] for k in (*FIELDS, field, "review_status") if k in row}
+        if kind == "adsquad":
+            item["targeting_digest"] = digest({"targeting": row.get("targeting")})
+        children[key] = item
+    return [children[key] for key in sorted(children)]
+
+
+def activation_snapshot(token, account_id, ad_id, kind="ad", *, after=False):
+    if kind not in ("campaign", "adsquad", "ad"):
+        raise WriteBlocked(api.INVALID)
+    account = api.authorize(token, account_id)
+    if account.get("id") != account_id or not re.fullmatch(
+        "[A-Z]{3}", account.get("currency") or ""
+    ):
+        raise WriteBlocked(api.INVALID)
+    chain = path_to_account(token, account_id, kind, ad_id, activation=True)
+    if chain[kind].get("status") != ("ACTIVE" if after else "PAUSED"):
+        raise WriteBlocked("Objektet har inte förväntad status för aktivering.")
+    if kind == "campaign":
+        chain["active_squads"] = active_children(token, "adsquad", ad_id, 10)
+        squads = chain["active_squads"]
+    else:
+        squads = [chain["adsquad"]]
+    for row in [chain["campaign"], *squads]:
+        if row.get("status") not in ("ACTIVE", "PAUSED"):
+            raise WriteBlocked(
+                "Kampanjens eller annonsgruppens status kan inte verifieras."
+            )
+        if row.get("end_time") and not after:
+            end = datetime.fromisoformat(row["end_time"].replace("Z", "+00:00"))
+            if end.tzinfo is None or end.timestamp() <= time.time():
+                raise WriteBlocked("Kampanjen eller annonsgruppen har avslutats.")
+    creatives = {}
+    if kind != "ad":
+        chain["active_ads"] = []
+        for squad in squads:
+            chain["active_ads"].extend(
+                active_children(token, "ad", squad["id"], 25 - len(chain["active_ads"]))
+            )
+        ads = chain["active_ads"]
+    else:
+        ads = [chain["ad"]]
+    for ad in ads:
+        cid = api.checked_id(ad.get("creative_id"))
+        if cid not in creatives:
+            creatives[cid] = path_to_account(
+                token, account_id, "creative", cid, activation=True
+            )["creative"]
+        if (
+            ad.get("review_status") == "REJECTED"
+            or creatives[cid].get("review_status") == "REJECTED"
+        ):
+            raise WriteBlocked("Annonsen eller materialet är underkänt av Snapchat.")
+        if kind == "ad":
+            chain["creative"] = creatives[cid]
+        else:
+            ad["creative"] = creatives[cid]
+    before = {"account": account, **chain}
+    activation_budgets(before)
+    return before
+
+
+def preview_activation(owner, account_id, ad_id, kind="ad"):
+    return preview(owner, account_id, kind, "activate", ad_id)
 
 
 def name_of(name):
@@ -269,8 +445,13 @@ def preview(
         parent_kind = {"ad": "adsquad", "adsquad": "campaign", "campaign": "campaign"}[
             kind
         ]
-    before = snapshot(token, account_id, parent_kind, target, creative)
-    if action == "create" and kind == "campaign":
+    if action == "activate":
+        before = activation_snapshot(token, account_id, target, kind)
+    else:
+        before = snapshot(token, account_id, parent_kind, target, creative)
+    if action == "activate":
+        fields = {"status": "ACTIVE"}
+    elif action == "create" and kind == "campaign":
         if objective not in ("TRAFFIC", "AWARENESS_AND_ENGAGEMENT"):
             raise WriteBlocked("Ogiltigt kampanjmål.")
         if (
@@ -359,6 +540,10 @@ def preview(
         "target": target,
         "parent_kind": parent_kind,
     }
+    return save_plan(settings, owner, change)
+
+
+def save_plan(settings, owner, change):
     plan = {
         "id": uuid.uuid4().hex,
         "owner": owner,
@@ -387,6 +572,34 @@ def load(store, owner, pid):
 
 def review(c):
     info = {k: c[k] for k in ("kind", "action", "before", "fields")}
+    if c["action"] == "activate":
+        before = c["before"]
+        info["budgets"] = activation_budgets(before)
+        info["paused_parents"] = [
+            level
+            for level in ("adsquad", "campaign")
+            if level in before
+            and level != c["kind"]
+            and before[level]["status"] == "PAUSED"
+        ]
+        info["delivery_warning"] = (
+            "Överordnade objekt förblir pausade. Leverans kan börja när de aktiveras."
+            if info["paused_parents"]
+            else "Leverans och kostnader kan börja enligt befintligt schema och budget. Aktiv status bekräftar inte leverans."
+        )
+        if c["kind"] != "ad":
+            info["affected_ads"] = [
+                {
+                    "id": ad["id"],
+                    "name": ad.get("name"),
+                    "ad_squad_id": ad["ad_squad_id"],
+                }
+                for ad in before["active_ads"]
+            ]
+            if not info["affected_ads"]:
+                info["delivery_warning"] = (
+                    "Inga aktiva annonser har en fri väg till leverans nu. Senare aktiveringar kan medföra kostnader."
+                )
     if c["action"] == "budget":
         info["budget"] = {
             k: str(Decimal(v["daily_budget_micro"]) / 1000000)
@@ -465,6 +678,29 @@ class Rejected(WriteBlocked):
 
 
 def matches(token, c, key):
+    if c["kind"] == "creative":
+        from ads_mcp import snapchat_creative
+
+        return snapchat_creative.matches(token, c, key)
+    if c["action"] == "activate":
+        if key != c["target"]:
+            return False
+        current = activation_snapshot(
+            token, c["customer_id"], key, c["kind"], after=True
+        )
+
+        # A status update changes the selected object's revision and may trigger re-review.
+        def stable(snapshot):
+            return {
+                **snapshot,
+                c["kind"]: {
+                    k: v
+                    for k, v in snapshot[c["kind"]].items()
+                    if k not in ("updated_at", "status", "review_status")
+                },
+            }
+
+        return digest(stable(current)) == digest(stable(c["before"]))
     actual = path_to_account(
         token,
         c["customer_id"],
@@ -531,12 +767,16 @@ def process(owner, pid, mode):
     sent = False
     result = {}
     try:
-        current = snapshot(
-            token,
-            c["customer_id"],
-            c["parent_kind"],
-            c["target"],
-            c["fields"].get("creative_id"),
+        current = (
+            activation_snapshot(token, c["customer_id"], c["target"], c["kind"])
+            if c["action"] == "activate"
+            else snapshot(
+                token,
+                c["customer_id"],
+                c["parent_kind"],
+                c["target"],
+                c["fields"].get("creative_id"),
+            )
         )
         if digest(current) != digest(c["before"]):
             raise Rejected("Underlaget har ändrats. Gör en ny förhandsgranskning.")

@@ -20,19 +20,23 @@ TITLE = "Ladda upp bilder till Meta"
 DRIVE_TITLE = "Överför privata Drive-filer till Meta"
 
 
-async def read_files(request, csrf=None):
+async def read_files(
+    request, csrf=None, *, max_files=uploads.MAX_FILES,
+    max_total=uploads.MAX_TOTAL_BYTES, max_file=uploads.MAX_BYTES,
+    selection_help="Välj minst en JPG- eller PNG-bild.",
+):
     async def bounded_body():
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
-            if size > uploads.MAX_TOTAL_BYTES + 32 * 1024:
+            if size > max_total + 32 * 1024:
                 raise MultiPartException("Body too large")
             yield chunk
 
     form = await MultiPartParser(
         request.headers,
         bounded_body(),
-        max_files=uploads.MAX_FILES,
+        max_files=max_files,
         max_fields=2,
         max_part_size=1024,
     ).parse()
@@ -53,13 +57,13 @@ async def read_files(request, csrf=None):
             or not isinstance(approval[0], str)
             or approval[0].strip().casefold() != "godkänn"
         ):
-            raise WriteBlocked("Skriv Godkänn för att skicka de valda bilderna.")
+            raise WriteBlocked("Skriv Godkänn för att skicka de valda filerna.")
         if not files or any(
             not isinstance(file, UploadFile) or not file.filename for file in files
         ):
-            raise WriteBlocked("Välj minst en JPG- eller PNG-bild.")
+            raise WriteBlocked(selection_help)
         return [
-            (file.filename, await file.read(uploads.MAX_BYTES + 1)) for file in files
+            (file.filename, await file.read(max_file + 1)) for file in files
         ]
     finally:
         await form.close()

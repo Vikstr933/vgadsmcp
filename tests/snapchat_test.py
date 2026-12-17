@@ -274,6 +274,8 @@ async def test_tools_separate_reads_from_approved_changes():
         "list_campaigns",
         "compare_delivery",
         "insights",
+        "upload_ticket",
+        "upload_status",
         "list_objects",
         "plan_status",
     }

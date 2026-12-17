@@ -1,6 +1,6 @@
 # Snapchat Ads i Viks
 
-Viks använder [Snap Marketing API](https://developers.snap.com/marketing-api/Ads-API/authentication) direkt. OAuth-behörigheten snapchat-marketing-api omfattar både läsning och skrivning. Viks läser konton, kampanjer, annonsgrupper, annonser, kreativ och aggregerad statistik. Förslag godkänns i webbläsaren av samma Viks-medlem inom 30 minuter. Endast snapchat_execute_plan skickar annonsändringar.
+Viks använder [Snap Marketing API](https://developers.snap.com/marketing-api/Ads-API/authentication) direkt. OAuth-behörigheten snapchat-marketing-api omfattar både läsning och skrivning. Viks läser konton, kampanjer, annonsgrupper, annonser, kreativ och aggregerad statistik. Förslag godkänns i webbläsaren av samma Viks-medlem inom 30 minuter. snapchat_execute_plan genomför godkända annonsändringar. Uppladdningskortet har ett eget godkännandesteg för valda filer.
 
 ## Konfiguration
 
@@ -27,3 +27,25 @@ Med `snapchat_insights` kan du välja en enskild kampanj, annonsgrupp eller anno
 - `snapchat_preview_create_ad_squad` föreslår en pausad annonsgrupp i en verifierad trafikkampanj utan kampanjbudget. Ange ett land, minimiålder (18–50), dagsbudget i kontots valuta och ett framtida tidsintervall med tidszon inom kampanjens period. Gruppen använder automatiska placeringar och bud, optimering för svep och debitering per visning.
 - `snapchat_preview_create_ad` använder en befintlig SNAP_ADS-grupp och ett kreativ från samma konto. Välj WEB_VIEW för webbtrafik (annonsformat REMOTE_WEBPAGE) eller SNAP_AD för kännedom. Varje nivå kräver separat godkännande och verifiering. Inget aktiveras.
 - Kontrollera förslaget i Viks. Kör `snapchat_execute_plan` efter godkännande. Läs status via `snapchat_plan_status`. Vid osäkerhet används `snapchat_reconcile_plan` för kontroll utan ny skrivning. Om Snap aldrig returnerade ett nytt objekt-ID krävs manuell kontroll av kontot och låset.
+
+
+## Från uppladdning till aktivering i Claude
+
+1. Bekräfta vilket annonskonto som ska ta emot filerna. Be Claude öppna
+   `snapchat_prepare_upload`. Välj eller dra in filer och skriv **Godkänn**
+   i kortet. Viks ger också en länk för klienter som saknar uppladdningskort.
+   Stödda format är JPG, PNG, MP4 och MOV. Välj högst tio filer och 28 MiB
+   sammanlagt. Gränsen per bild är 5 MiB och per video 25 MiB.
+2. Läs `snapchat_upload_status`. Snapchat kan behöva tid att bearbeta
+   materialet. Använd ett media-ID först när `ready` är sant. Kontrollera
+   status innan du startar en ny uppladdning om utfallet är oklart.
+3. För en webbannons, skapa ett godkänt WEB_VIEW-kreativ med
+   `snapchat_preview_create_web_creative`. Ange Snap-profilens ID, rubrik,
+   HTTPS-länk och knapp. Profil-ID kan visas på befintliga kreativa.
+   För ett konto utan befintligt kreativ väljer du en publik profil i Snap
+   och anger dess ID. Skapa annonsen pausad med det verifierade kreativ-ID:t.
+4. Använd `snapchat_preview_activation` när annonsen ska kunna leverera.
+   Välj kampanj, annonsgrupp eller annons. Granska budget, status och vilka annonser som påverkas innan du godkänner i Viks. Kontrollera konfigurerad status och faktisk leverans var för sig.
+
+[Snap Marketing API – media](https://developers.snap.com/marketing-api/Ads-API/media)
+· [Snap Marketing API – annonser](https://developers.snap.com/marketing-api/Ads-API/ads)

@@ -12,6 +12,7 @@ from pydantic import Field
 
 from ads_mcp import snapchat, snapchat_auth, snapchat_workflow as workflow
 from ads_mcp.meta_images import claude_domain
+from ads_mcp.snapchat_upload_ui import URI as UPLOAD_URI
 from ads_mcp.write_policy import WriteBlocked, principal
 
 server = FastMCP("snapchat")
@@ -193,6 +194,56 @@ def preview_create_ad(
         creative=creative_id,
         name=name,
     )
+
+
+@server.tool(annotations=PLAN, app={"resourceUri": UPLOAD_URI})
+def prepare_upload(account_id: SnapId) -> dict:
+    """Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports JPG and PNG up to 5 MiB, MP4 and MOV up to 25 MiB, ten files and 28 MiB total. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs."""
+    from ads_mcp import snapchat_upload
+
+    return change(snapchat_upload.prepare, account_id)
+
+
+@server.tool(annotations=READ, app={"visibility": ["app"]})
+def upload_ticket(plan_id: PlanId) -> dict:
+    """Authorize the upload card for this member's pending Snapchat media plan."""
+    from ads_mcp import snapchat_upload
+
+    return change(snapchat_upload.ticket, plan_id)
+
+
+@server.tool(annotations=READ)
+def upload_status(plan_id: PlanId) -> dict:
+    """Check media IDs and whether Snap made uploaded files ready. Use only ready=true IDs from the intended account. Never repeat an uncertain upload."""
+    from ads_mcp import snapchat_upload
+
+    return change(snapchat_upload.status, plan_id)
+
+
+@server.tool(annotations=PLAN)
+def preview_create_web_creative(
+    account_id: SnapId,
+    media_id: SnapId,
+    profile_id: SnapId,
+    name: str,
+    headline: str,
+    url: str,
+    call_to_action: Literal["MORE", "SHOP_NOW", "SIGN_UP", "BOOK_NOW", "READ", "WATCH"] = "MORE",
+) -> dict:
+    """Preview a website creative from READY media in this same account. Use the user's approved Public Profile ID. Share approval_url and use the verified creative ID to prepare a paused ad."""
+    from ads_mcp import snapchat_creative
+
+    return change(snapchat_creative.preview, account_id, media_id, profile_id,
+                  name, headline, url, call_to_action)
+
+
+@server.tool(annotations=PLAN)
+def preview_activation(
+    account_id: SnapId, object_id: SnapId,
+    kind: Literal["ad", "adsquad", "campaign"] = "ad",
+) -> dict:
+    """Review activation for one paused Snapchat ad, ad squad or campaign. Show the budget, affected ads and any paused parent. Activation needs separate Viks approval. Configured ACTIVE does not confirm delivery."""
+    return change(workflow.preview_activation, account_id, object_id, kind)
 
 
 @server.tool(annotations=WRITE)
