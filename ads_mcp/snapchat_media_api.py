@@ -189,25 +189,50 @@ def upload(token, media_id, filename, content, mime):
     if size <= CHUNK_SIZE:
         data = _form(token, root + "/upload", {}, part(size))
     else:
-        root += "/multipart-upload-v2"
         count = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
-        init = _form(
-            token,
-            root + "?action=INIT",
-            {"file_name": filename, "file_size": size, "number_of_parts": count},
-        )
-        upload_id = snap.checked_id(init.get("upload_id"))
-        add = _path(init, root, "ADD")
-        finalize = _path(init, root, "FINALIZE")
+        session = begin(token, media_id, filename, size, count)
         for index in range(count):
             length = min(CHUNK_SIZE, size - index * CHUNK_SIZE)
-            _form(
-                token,
-                add,
-                {"upload_id": upload_id, "part_number": index + 1},
-                part(length),
-            )
-        data = _form(token, finalize, {"upload_id": upload_id})
+            send_part(token, media_id, session, index + 1, *part(length))
+        finish(token, media_id, session)
+        return
+    verify_receipt(data, media_id)
+
+
+def part_root(media_id):
+    return f"/v1/media/{snap.checked_id(media_id)}/multipart-upload-v2"
+
+
+def begin(token, media_id, filename, size, count):
+    root = part_root(media_id)
+    data = _form(
+        token, root + "?action=INIT",
+        {"file_name": filename, "file_size": size, "number_of_parts": count},
+    )
+    return {
+        "upload_id": snap.checked_id(data.get("upload_id")),
+        "add_path": _path(data, root, "ADD"),
+        "finalize_path": _path(data, root, "FINALIZE"),
+    }
+
+
+def send_part(token, media_id, session, index, filename, mime, content):
+    _form(
+        token, _path(session, part_root(media_id), "ADD"),
+        {"upload_id": snap.checked_id(session["upload_id"]), "part_number": index},
+        (filename, mime, content),
+    )
+
+
+def finish(token, media_id, session):
+    data = _form(
+        token, _path(session, part_root(media_id), "FINALIZE"),
+        {"upload_id": snap.checked_id(session["upload_id"])},
+    )
+    verify_receipt(data, media_id)
+
+
+def verify_receipt(data, media_id):
     result = data.get("result")
     if not isinstance(result, dict) or result.get("id") != media_id:
         raise WriteBlocked(INVALID)

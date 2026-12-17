@@ -37,6 +37,15 @@ def setup(monkeypatch):
                 row["result"] = copy.deepcopy(result)
             return self.get(pid)
 
+        def claim_part(self, pid, owner, index):
+            assert docs[pid]["owner"] == owner
+            progress = docs[pid]["progress"]
+            large = progress["large"]
+            if large["next_part"] != index or large["in_flight"]:
+                raise WriteBlocked("Already claimed")
+            large["in_flight"] = True
+            return copy.deepcopy(progress)
+
         def record_progress(self, pid, owner, receipt):
             assert docs[pid]["owner"] == owner and docs[pid]["status"] == "executing"
             docs[pid]["progress"] = copy.deepcopy(receipt)
@@ -123,3 +132,90 @@ async def test_upload_mcp_app_uses_snapchat_resource_and_token():
         assert "const snapchat = true;" in html
         assert "/snapchat/media/app-upload" in html
         assert "__VIKS_" not in html
+
+
+def test_approved_large_video_sends_each_part_once(setup, monkeypatch):
+    monkeypatch.setattr(upload, "PART_SIZE", 32)
+    monkeypatch.setattr(upload, "MAX_VIDEO", 40)
+    monkeypatch.setattr(upload, "MAX_LARGE_VIDEO", 256)
+    begin = Mock(return_value={"upload_id": "snap-private"})
+    send = Mock()
+    finish = Mock()
+    monkeypatch.setattr(upload.snapchat_media_api, "begin", begin)
+    monkeypatch.setattr(upload.snapchat_media_api, "send_part", send)
+    monkeypatch.setattr(upload.snapchat_media_api, "finish", finish)
+    pid = upload.prepare(OWNER, ACCOUNT)["plan_id"]
+    token = upload.ticket(OWNER, pid)["upload_token"]
+    app = Starlette(routes=[Route(upload.APP_PATH + "/{plan_id}/video/{index:int}", ui.video_part, methods=["POST"])])
+    client = TestClient(app)
+    headers = {"Origin": "https://" + ui.claude_domain(setup.settings.base_url),
+               "Authorization": "Bearer " + token}
+
+    def post(index, data, name="Test.mp4", confirm="Godkänn", size="70"):
+        return client.post(upload.APP_PATH + f"/{pid}/video/{index}", headers=headers,
+                           data={"size": size, "confirm": confirm},
+                           files={"file": (name, data, "video/mp4")})
+
+    first = VIDEO.ljust(32, b"0")
+    assert post(1, first, confirm="ej godkänt").status_code == 409
+    assert post(1, first, size="257").status_code == 409
+    assert not setup.create.called
+    assert post(1, first).json()["parts_sent"] == 1
+    assert "snap-private" not in repr(upload.status(OWNER, pid))
+    assert post(1, first).status_code == 409
+    assert post(3, b"c" * 6).status_code == 409
+    assert post(2, b"b" * 32, name="different.mp4").status_code == 409
+    assert post(2, b"b" * 31).status_code == 409
+    assert post(2, b"b" * 32).json()["parts_sent"] == 2
+    assert post(2, b"b" * 32).status_code == 409
+    assert post(3, b"c" * 6).json()["status"] == "submitted"
+    assert post(3, b"c" * 6).status_code == 409
+    setup.create.assert_called_once()
+    begin.assert_called_once_with("token", MEDIA, "Test.mp4", 70, 3)
+    assert [call.args[3] for call in send.call_args_list] == [1, 2, 3]
+    assert b"".join(call.args[-1] for call in send.call_args_list) == first + b"b" * 32 + b"c" * 6
+    finish.assert_called_once()
+    assert not setup.send.called
+
+
+def test_large_video_stops_at_uncertain_part(setup, monkeypatch):
+    monkeypatch.setattr(upload, "PART_SIZE", 32)
+    monkeypatch.setattr(upload, "MAX_VIDEO", 40)
+    monkeypatch.setattr(upload.snapchat_media_api, "begin", Mock(return_value={"upload_id": "secret"}))
+    send = Mock(side_effect=[None, WriteBlocked("unknown")])
+    finish = Mock()
+    monkeypatch.setattr(upload.snapchat_media_api, "send_part", send)
+    monkeypatch.setattr(upload.snapchat_media_api, "finish", finish)
+    pid = upload.prepare(OWNER, ACCOUNT)["plan_id"]
+    upload.submit_part(setup.settings, OWNER, pid, 1, "x.mov", 64, VIDEO.ljust(32, b"0"))
+    result = upload.submit_part(setup.settings, OWNER, pid, 2, "x.mov", 64, b"a" * 32)
+    assert result["status"] == "unknown"
+    assert result["uploaded"][0]["media_id"] == MEDIA
+    assert "secret" not in repr(result)
+    with pytest.raises(WriteBlocked):
+        upload.submit_part(setup.settings, OWNER, pid, 2, "x.mov", 64, b"a" * 32)
+    assert send.call_count == 2 and not finish.called
+
+
+def test_large_video_browser_requires_session_and_csrf(setup, monkeypatch):
+    async def signed_in(_request):
+        return {"owner": OWNER}, None
+
+    monkeypatch.setattr(ui, "browser_user", signed_in)
+    submit = Mock(return_value={"status": "executing", "parts_sent": 1})
+    monkeypatch.setattr(ui.upload, "submit_part", submit)
+    pid = upload.prepare(OWNER, ACCOUNT)["plan_id"]
+    csrf = ui.csrf_token(setup.docs[pid], setup.settings.approval_secret)
+    app = Starlette(routes=[Route(upload.PATH + "/{plan_id}/video/{index:int}", ui.video_part, methods=["POST"])])
+    client = TestClient(app)
+    path = upload.PATH + f"/{pid}/video/1"
+
+    def post(proof):
+        return client.post(path, headers={"Origin": setup.settings.base_url},
+                           data={"confirm": "Godkänn", "size": "268435456", "csrf": proof},
+                           files={"file": ("sample.mov", VIDEO, "video/quicktime")})
+
+    assert post("bad").status_code == 409
+    assert not submit.called
+    assert post(csrf).status_code == 200
+    submit.assert_called_once_with(setup.settings, OWNER, pid, 1, "sample.mov", 268435456, VIDEO)

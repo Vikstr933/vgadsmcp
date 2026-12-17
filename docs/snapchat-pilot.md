@@ -34,8 +34,10 @@ Med `snapchat_insights` kan du välja en enskild kampanj, annonsgrupp eller anno
 1. Bekräfta vilket annonskonto som ska ta emot filerna. Be Claude öppna
    `snapchat_prepare_upload`. Välj eller dra in filer och skriv **Godkänn**
    i kortet. Viks ger också en länk för klienter som saknar uppladdningskort.
-   Stödda format är JPG, PNG, MP4 och MOV. Välj högst tio filer och 28 MiB
-   sammanlagt. Gränsen per bild är 5 MiB och per video 25 MiB.
+   Välj en MP4- eller MOV-video på upp till 256 MiB. Viks skickar större
+   videor i delar och visar hur långt uppladdningen har kommit. För flera
+   filer gäller högst tio filer och 28 MiB sammanlagt, med högst 5 MiB
+   per JPG- eller PNG-bild och 25 MiB per video.
 2. Läs `snapchat_upload_status`. Snapchat kan behöva tid att bearbeta
    materialet. Använd ett media-ID först när `ready` är sant. Kontrollera
    status innan du startar en ny uppladdning om utfallet är oklart.

@@ -34,4 +34,5 @@ def register_meta_image_card(mcp):
         return (CARD.replace("__VIKS_UPLOAD_ENDPOINT__", endpoint)
                 .replace("__VIKS_SNAPCHAT_UPLOAD__", "false")
                 .replace("__VIKS_SNAPCHAT_HELP__", "")
-                .replace("__VIKS_SNAPCHAT_ACCEPT__", ""))
+                .replace("__VIKS_SNAPCHAT_ACCEPT__", "")
+                .replace("__VIKS_SNAPCHAT_LARGE_SCRIPT__", ""))

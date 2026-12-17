@@ -8502,7 +8502,7 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports JPG and PNG up to 5 MiB, MP4 and MOV up to 25 MiB, ten files and 28 MiB total. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs.",
+      "description": "Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports one MP4 or MOV up to 256 MiB, or up to ten smaller files totaling 28 MiB, with up to 5 MiB per JPG/PNG and 25 MiB per small video. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

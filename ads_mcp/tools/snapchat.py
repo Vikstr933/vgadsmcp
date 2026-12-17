@@ -198,7 +198,7 @@ def preview_create_ad(
 
 @server.tool(annotations=PLAN, app={"resourceUri": UPLOAD_URI})
 def prepare_upload(account_id: SnapId) -> dict:
-    """Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports JPG and PNG up to 5 MiB, MP4 and MOV up to 25 MiB, ten files and 28 MiB total. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs."""
+    """Open the Snapchat upload card for the user's approval and file selection. Confirm the exact account first. Supports one MP4 or MOV up to 256 MiB, or up to ten smaller files totaling 28 MiB, with up to 5 MiB per JPG/PNG and 25 MiB per small video. Share approval_url if the client cannot render the card. Use upload_status for READY media IDs."""
     from ads_mcp import snapchat_upload
 
     return change(snapchat_upload.prepare, account_id)

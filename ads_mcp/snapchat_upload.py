@@ -16,6 +16,8 @@ PATH = "/snapchat/media/upload"
 APP_PATH = "/snapchat/media/app-upload"
 MAX_FILES = 10
 MAX_VIDEO = 25 * 1024 * 1024
+MAX_LARGE_VIDEO = 256 * 1024 * 1024
+PART_SIZE = 16 * 1024 * 1024
 MAX_TOTAL = 28 * 1024 * 1024
 TTL = 1800
 
@@ -28,6 +30,32 @@ class UploadStore(FirestorePlanStore):
 
     def lock_for(self, plan):
         return self.locks.document(plan["id"])
+
+    def claim_part(self, pid, owner, index):
+        """Atomically claim the next part before contacting Snap."""
+        from google.cloud import firestore
+
+        ref = self.plans.document(pid)
+
+        @firestore.transactional
+        def claim(transaction):
+            plan = ref.get(transaction=transaction).to_dict()
+            check_plan(plan, owner)
+            progress = plan.get("progress", {})
+            large = progress.get("large")
+            if (
+                plan["status"] != "executing" or not large
+                or large["next_part"] != index or large.get("in_flight")
+            ):
+                raise WriteBlocked("Videodelen har redan behandlats eller kommer i fel ordning.")
+            lock = self.lock_for(plan).get(transaction=transaction).to_dict()
+            if not lock or lock.get("plan_id") != pid:
+                raise WriteBlocked("Uppladdningen saknar ett aktivt lås.")
+            large["in_flight"] = True
+            transaction.update(ref, {"progress": progress, "updated_at": time.time()})
+            return progress
+
+        return claim(self.client.transaction())
 
 
 def load(store, pid, owner=None):
@@ -87,13 +115,18 @@ def ticket(owner, pid):
     return {"upload_token": proof(settings, plan)}
 
 
-def app_owner(settings, pid, supplied):
+def app_owner(settings, pid, supplied, *, continuation=False):
     if not re.fullmatch(r"[a-f0-9]{64}", supplied):
         raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
     plan = load(UploadStore(settings), pid)
     if not hmac.compare_digest(supplied, proof(settings, plan)):
         raise WriteBlocked("En giltig uppladdningsbiljett krävs.")
-    pending(plan)
+    check_plan(plan)
+    if continuation:
+        if plan["status"] != "executing" or "large" not in plan.get("progress", {}):
+            raise WriteBlocked("Det finns ingen pågående videouppladdning.")
+    else:
+        pending(plan)
     if not active_owner(plan["owner"]):
         raise WriteBlocked("Uppladdningen kräver ett aktivt Viks-konto.")
     return plan["owner"]
@@ -120,7 +153,14 @@ def summary(plan, token=None):
     state = plan["status"]
     if state == "pending_approval" and plan["expires_at"] <= time.time():
         state = "expired"
-    result = plan.get("result") or plan.get("progress") or {}
+    result = dict(plan.get("result") or plan.get("progress") or {})
+    large = result.pop("large", None)
+    if large:
+        result["parts_sent"] = large["next_part"] - 1
+        result["parts_total"] = large["count"]
+    if state == "executing" and plan["expires_at"] <= time.time():
+        state = "unknown"
+        result["message"] = "Uppladdningen avbröts. Kontrollera Snapchat före ett nytt försök."
     uploaded = []
     account = plan["change"]["account"]
     for entry in result.get("uploaded", []):
@@ -180,5 +220,65 @@ def submit(settings, owner, pid, files):
             "Hela uppladdningen kunde inte bekräftas. Kontrollera sparade ID:n "
             "och annonskontots mediebibliotek före ett nytt försök."
         )
+    saved = store.transition(pid, "executing", state, owner=owner, result=result)
+    return summary(saved, token)
+
+
+def submit_part(settings, owner, pid, index, filename, total, data):
+    store = UploadStore(settings)
+    plan = load(store, pid, owner)
+    check_plan(plan, owner)
+    count = (total + PART_SIZE - 1) // PART_SIZE
+    if (
+        not MAX_VIDEO < total <= MAX_LARGE_VIDEO
+        or not 1 <= index <= count
+        or len(data) != min(PART_SIZE, total - PART_SIZE * (index - 1))
+    ):
+        raise WriteBlocked("Videons storlek eller delnummer stämmer inte.")
+    if index == 1:
+        pending(plan, owner)
+        item = inspect_file(filename, data)
+        if item["type"] != "VIDEO":
+            raise WriteBlocked("Välj en MP4- eller MOV-video för stor uppladdning.")
+        token = connection(plan)
+        store.transition(pid, "pending_approval", "executing", owner=owner)
+        result = {
+            "selected": [filename], "uploaded": [],
+            "large": {"total": total, "count": count, "next_part": 1, "in_flight": True},
+        }
+    else:
+        previous = plan.get("progress", {})
+        large = previous.get("large", {})
+        if large.get("total") != total or previous.get("selected") != [filename]:
+            raise WriteBlocked("Filnamn eller storlek matchar inte den godkända videon.")
+        token = connection(plan)
+        result = store.claim_part(pid, owner, index)
+    large = result["large"]
+    try:
+        if index == 1:
+            store.record_progress(pid, owner, result)
+            key = snapchat_media_api.create(token, plan["change"]["customer_id"], filename, "VIDEO")
+            result["uploaded"].append({**item, "media_id": key, "ready": False})
+            store.record_progress(pid, owner, result)
+            large["provider"] = snapchat_media_api.begin(token, key, filename, total, count)
+        receipt = result["uploaded"][0]
+        key = receipt["media_id"]
+        snapchat_media_api.send_part(
+            token, key, large["provider"], index, filename, receipt["mime"], data,
+        )
+        large["next_part"] = index + 1
+        if index < count:
+            large["in_flight"] = False
+            store.record_progress(pid, owner, result)
+            return {"status": "executing", "parts_sent": index, "parts_total": count}
+        snapchat_media_api.finish(token, key, large["provider"])
+        receipt["submitted"] = True
+        state = "submitted"
+    except Exception:
+        state = "unknown"
+        result["message"] = (
+            "Hela videon kunde inte bekräftas. Kontrollera Snapchat innan du försöker igen."
+        )
+    result.pop("large", None)
     saved = store.transition(pid, "executing", state, owner=owner, result=result)
     return summary(saved, token)
