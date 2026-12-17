@@ -297,7 +297,28 @@ def execute(owner, plan_id):
         raise WriteBlocked(
             "Meta-anslutningen har ändrats. Skapa och godkänn ett nytt förslag."
         )
-    store.transition(plan_id, "approved", "executing", owner=owner)
+    meta_images.check_cooldown(conn)
+    try:
+        store.transition(plan_id, "approved", "executing", owner=owner)
+    except WriteBlocked:
+        # Never retry a write. Reconcile only an older plan owned by this member.
+        locked = store.get_locked_plan_id(change["customer_id"])
+        if not locked or locked == plan_id:
+            raise
+        prior = load_plan(store, owner, locked)
+        if (prior["change"]["customer_id"] != change["customer_id"]
+                or prior["change"]["connection_id"] != conn.connection_id
+                or prior["status"] not in {"executing", "unknown"}):
+            raise
+        if prior["status"] == "executing" and prior.get("updated_at", time.time()) >= time.time() - STALE_EXECUTION:
+            raise WriteBlocked("En tidigare Meta-körning pågår. Kontrollera status före nästa försök.") from None
+        checked = reconcile(owner, plan_id=locked)
+        if checked["status"] not in {"verified", "failed"}:
+            raise WriteBlocked(f"Stäm av tidigare förslag {locked} med meta_ads_reconcile_plan. Ingen ny ändring skickades.") from None
+        # The blocked proposal has not started yet. Recheck approval and acquire
+        # the lock transactionally before running its normal preflight.
+        check_plan(plan, owner)
+        store.transition(plan_id, "approved", "executing", owner=owner)
     progress = {}
     post_returned = False
 
@@ -373,6 +394,10 @@ def execute(owner, plan_id):
             else "unknown"
         )
         result = {"message": str(exc)}
+        if isinstance(exc, meta_images.MetaRateLimited):
+            result.update(rate_limited=True, retry_after_seconds=exc.retry_after_seconds)
+            if not post_returned and (exc.local or exc.code == 80004) and not progress.get("created_object_id"):
+                final = "failed"
     except Exception:
         final = "unknown" if progress.get("mutation_attempted") else "failed"
         result = {

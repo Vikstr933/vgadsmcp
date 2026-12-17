@@ -5,7 +5,7 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.16.5"
+RELEASE = "2026.12.17.1"
 
 WORKFLOWS = {
     "purchase_tracking_diagnostics": ("gtm_diagnose_purchase_tracking",),
@@ -40,9 +40,11 @@ WORKFLOWS = {
     "gtm_published_audit": ("gtm_audit_published_container",),
     "gtm_data_layer_drafts": ("gtm_propose_data_layer_draft", "gtm_apply_tracking_draft"),
     "ga4_tracking_diagnostics": ("ga4_list_tracking_config", "ga4_run_event_funnel"),
+    "meta_duplication": ("meta_ads_preview_duplicate",),
+    "meta_geography": ("meta_ads_search_cities",),
     "meta_activity": ("meta_ads_list_activity",),
-    "snapchat_changes": ("snapchat_preview_change","snapchat_preview_create_campaign","snapchat_preview_create_ad","snapchat_execute_plan","snapchat_plan_status","snapchat_reconcile_plan"),
-    "snapchat_reporting": ("snapchat_list_accounts", "snapchat_list_campaigns", "snapchat_compare_delivery"),
+    "snapchat_changes": ("snapchat_preview_change","snapchat_preview_create_campaign","snapchat_preview_create_ad_squad","snapchat_preview_create_ad","snapchat_execute_plan","snapchat_plan_status","snapchat_reconcile_plan"),
+    "snapchat_reporting": ("snapchat_list_accounts", "snapchat_list_campaigns", "snapchat_compare_delivery", "snapchat_insights"),
     "google_search_keywords": ("writes_preview_add_keywords",),
     "meta_reels_carousel": (
         "meta_ads_inspect_reels_carousel",

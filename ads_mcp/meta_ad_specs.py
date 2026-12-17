@@ -90,16 +90,63 @@ class Campaign(Spec):
     budget: Budget | None = None
 
 
+AudienceFlag = Annotated[int, Field(strict=True, ge=0, le=1)]
+
+
+class AudienceAutomation(Spec):
+    """0 for original audience, 1 for Advantage+ (Meta may expand suggestions)."""
+
+    advantage_audience: AudienceFlag
+
+
+class AudienceExpansion(Spec):
+    """Explicit expansion settings. 0 disables, 1 allows expansion."""
+
+    custom_audience: AudienceFlag | None = None
+    lookalike: AudienceFlag | None = None
+
+    @model_validator(mode="after")
+    def at_least_one(self):
+        if self.custom_audience is None and self.lookalike is None:
+            raise ValueError("Choose at least one audience expansion setting.")
+        return self
+
+
+class TargetCity(Spec):
+    """Use a verified Meta city key. An optional radius requires its unit."""
+
+    key: MetaId
+    radius: Annotated[int, Field(strict=True, ge=1)] | None = None
+    distance_unit: Literal["kilometer", "mile"] | None = None
+
+    @model_validator(mode="after")
+    def paired_radius(self):
+        if (self.radius is None) != (self.distance_unit is None):
+            raise ValueError("Provide radius and distance_unit together.")
+        return self
+
+
+CityList = Annotated[list[TargetCity], Field(max_length=50)]
+CountryList = Annotated[list[Country], Field(max_length=50)]
+
+
 class Targeting(Spec):
-    countries: (
-        Annotated[list[Country], Field(min_length=1, max_length=50)] | None
-    ) = None
+    """Included areas are additive. Use countries=[] with cities for city-only targeting."""
+
+    countries: CountryList | None = None
+    cities: CityList | None = None
+    excluded_countries: CountryList | None = None
+    excluded_cities: CityList | None = None
+    targeting_automation: AudienceAutomation | None = None
+    targeting_relaxation_types: AudienceExpansion | None = None
     age_min: Age | None = None
     age_max: Age | None = None
     genders: Annotated[list[Literal[1, 2]], Field(max_length=2)] | None = None
     custom_audience_ids: IdList | None = None
     excluded_custom_audience_ids: IdList | None = None
-    interest_ids: IdList | None = None
+    interest_ids: IdList | None = Field(
+        default=None, description="One OR group of Meta interests. [] removes it."
+    )
 
 
 class Placements(Spec):

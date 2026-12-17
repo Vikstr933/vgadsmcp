@@ -235,6 +235,11 @@ def render_operation(review, plan_id):
         + (f" · {escape(target['id'])}" if target["id"] else "")
         + f"</p><p><strong>Status</strong> {display(review['configured_status'])}</p>"
         + parent_text
+        + ("<p><strong>Kopia av</strong> " + display(review["duplicate_source"])
+           + " · Endast valt objekt. Underliggande objekt kopieras inte.</p>"
+           if review.get("duplicate_source") else "")
+        + ("<p>Kontrollera valda områden och åldrar. Advantage+ och målgruppsbreddning kan nå fler personer än urvalet.</p>"
+           if target.get("level") == "adset" else "")
         + active
         + replacement
         + video_text
@@ -304,14 +309,19 @@ def allow_review_images(response):
 def render_batch_review(plans, pending, csrf):
     groups = {}
     for plan in plans:
-        parent = plan["change"]["baseline"]
-        groups.setdefault((parent["id"], parent["name"]), []).append(plan)
+        groups.setdefault(batches.ad_set(plan["change"]), []).append(plan)
 
     account = plans[0]["change"]["account"]
-    campaign_id = plans[0]["change"]["baseline"]["campaign_id"]
+    campaign_id = batches.campaign_id(plans[0]["change"])
+    kind = batches.action(plans[0]["change"])
+    notice = {
+        "create": "Granska annonserna och välj vilka Claude får skapa pausade. Aktivering kräver ett eget godkännande.",
+        "activate": "<strong>Aktivera annonser · Pausad → Aktiv</strong><br>Aktivering kan starta leverans och annonskostnader. Annonser med samma budget delar på den.",
+        "pause": "<strong>Pausa annonser · Aktiv → Pausad</strong><br>Pausen stoppar leveransen för valda annonser.",
+    }[kind]
     status_labels = {
         "expired": "Utgånget", "approved": "Godkänd", "executing": "Pågår",
-        "verified": "Skapad och verifierad", "failed": "Misslyckad",
+        "verified": "Verifierad", "failed": "Misslyckad",
         "unknown": "Avstämning krävs",
     }
     sections = []
@@ -321,7 +331,17 @@ def render_batch_review(plans, pending, csrf):
             plan_id = plan["id"]
             change = plan["change"]
             name = escape(change["object"]["name"])
+            if kind != "create":
+                name += " · " + escape(change["object"]["id"])
             if plan_id in pending:
+                if kind == "activate":
+                    activation = workflow.review(change)["activation"]
+                    name += "<br>" + " · ".join(
+                        f"{FIELD_LABEL[item['period']]} {display(item)} ({LEVEL_LABEL[item['level']]})"
+                        for item in activation["budgets"]
+                    )
+                    if not activation["ads"][0]["would_enable_delivery"]:
+                        name += " · Överordnat objekt är pausat"
                 row = (
                     f'<label><input type="checkbox" name="plan_id" value="{plan_id}"> {name}</label>'
                     "<details><summary>Granska annons</summary>"
@@ -354,7 +374,7 @@ def render_batch_review(plans, pending, csrf):
         '.meta-batch .batch-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}</style>'
         f"<p><strong>Annonskonto</strong> {escape(account['name'])} · {escape(account['id'])}<br>"
         f"<strong>Kampanj-ID</strong> {escape(campaign_id)}</p>"
-        "<p>Granska annonserna och välj vilka Claude får skapa pausade. Aktivering kräver ett eget godkännande.</p>"
+        f"<p>{notice}</p>"
         + items,
         title="Granska Meta-annonser",
     )
@@ -410,8 +430,11 @@ async def batch_approval_page(request):
             if len(selected) < len(pending)
             else ""
         )
+        verb = {"create": "skapa dem pausade", "activate": "aktivera dem", "pause": "pausa dem"}[
+            batches.action(plans[0]["change"])
+        ]
         return page(
-            f"<p>Godkända annonser: {len(selected)}. Gå tillbaka till Claude för att skapa dem pausade.</p>"
+            f"<p>Godkända annonser: {len(selected)}. Gå tillbaka till Claude för att {verb}.</p>"
             + again,
             title="Meta-annonserna är godkända",
         )

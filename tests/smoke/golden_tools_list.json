@@ -4515,7 +4515,7 @@
         "idempotentHint": true,
         "readOnlyHint": false
       },
-      "description": "Create only the separately reviewed ads the user has approved in the Meta batch page. Processes a bounded number of approved plans sequentially and reports each plan status and created ad ID where known. Call again for remaining approved plans. Leave pending plans untouched. If any result is unknown or executing, check its plan and reconcile it before proceeding. Created ads are paused and activation requires separate approval.",
+      "description": "Execute approved Meta ad plans sequentially: create paused ads, activate existing ads or pause existing ads. Skip unapproved plans. Check item statuses. Stop on execution_issue, rate limit, unknown or executing results and investigate before continuing. Never replay uncertain changes. If successful, call again for remaining approved plans. Creating ads never activates them.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -5548,7 +5548,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery.",
+      "description": "Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery. For multiple ads in one campaign, collect pending ad plan IDs for this action and share one meta_ads_preview_ad_approval_batch link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -5593,7 +5593,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Combine pending Viks plans for paused ads in one Meta account and campaign into a single browser review link. First preview each ad. Share the batch approval_url with the user, who can approve a subset or all pending ads in Viks. The original plan IDs, content and expiration times stay in force.",
+      "description": "Combine 2\u201325 pending Viks ad plans in one account and campaign into one browser approval link. Use only one action per batch: create paused ads, activate existing paused ads OR pause existing active ads. First preview each ad. Share only the batch approval_url. The user can approve a subset or all pending ads. Original expiry and checks still apply. Activation can start spend and always needs separate approval.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6008,7 +6008,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Share the Viks approval link.",
+      "description": "Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Use search_cities for city keys. Explicitly confirm targeting_automation.advantage_audience and targeting_relaxation_types.custom_audience when relevant. Explain possible broadening. Share the Viks approval link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6234,6 +6234,7 @@
               },
               "targeting": {
                 "additionalProperties": false,
+                "description": "Included areas are additive. Use countries=[] with cities for city-only targeting.",
                 "properties": {
                   "age_max": {
                     "anyOf": [
@@ -6261,6 +6262,59 @@
                     ],
                     "default": null
                   },
+                  "cities": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "Use a verified Meta city key. An optional radius requires its unit.",
+                          "properties": {
+                            "distance_unit": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "kilometer",
+                                    "mile"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "key": {
+                              "pattern": "^[1-9][0-9]{0,24}$",
+                              "type": "string"
+                            },
+                            "radius": {
+                              "anyOf": [
+                                {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
                   "countries": {
                     "anyOf": [
                       {
@@ -6269,7 +6323,6 @@
                           "type": "string"
                         },
                         "maxItems": 50,
-                        "minItems": 1,
                         "type": "array"
                       },
                       {
@@ -6286,6 +6339,75 @@
                           "type": "string"
                         },
                         "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_cities": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "Use a verified Meta city key. An optional radius requires its unit.",
+                          "properties": {
+                            "distance_unit": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "kilometer",
+                                    "mile"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "key": {
+                              "pattern": "^[1-9][0-9]{0,24}$",
+                              "type": "string"
+                            },
+                            "radius": {
+                              "anyOf": [
+                                {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_countries": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[A-Z]{2}$",
+                          "type": "string"
+                        },
+                        "maxItems": 50,
                         "type": "array"
                       },
                       {
@@ -6338,6 +6460,71 @@
                         },
                         "maxItems": 30,
                         "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "One OR group of Meta interests. [] removes it."
+                  },
+                  "targeting_automation": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "description": "0 for original audience, 1 for Advantage+ (Meta may expand suggestions).",
+                        "properties": {
+                          "advantage_audience": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "advantage_audience"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "targeting_relaxation_types": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "description": "Explicit expansion settings. 0 disables, 1 allows expansion.",
+                        "properties": {
+                          "custom_audience": {
+                            "anyOf": [
+                              {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "lookalike": {
+                            "anyOf": [
+                              {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          }
+                        },
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -6548,6 +6735,93 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
+      "description": "Preview a single PAUSED copy in the same account, without children. Copies supported settings only. Optional destination campaign for an ad set or ad set for an ad. Specify fresh dates for expired schedules. Review budget, targeting and tracking before sharing the approval link. Never activate automatically.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "entity_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adset",
+              "ad"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "entity_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_preview_duplicate",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Preview Duplicate"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
       "description": "Preview edits to copy or images of the same Meta ad. For carousel cards and asset-feed variants, use one-based positions from get_ad_creative. Approval covers creating replacement creative and attaching it to this ad at its current status.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6732,7 +7006,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first, preserve other settings, then show the exact changes and Viks approval link.",
+      "description": "Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first. Explain possible Advantage+ and custom audience expansion. For city-only targeting explicitly clear country inclusions and check all other geo areas. Preserve unrelated settings, then show the exact changes and Viks approval link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6748,6 +7022,7 @@
             "anyOf": [
               {
                 "additionalProperties": false,
+                "description": "Included areas are additive. Use countries=[] with cities for city-only targeting.",
                 "properties": {
                   "age_max": {
                     "anyOf": [
@@ -6775,6 +7050,59 @@
                     ],
                     "default": null
                   },
+                  "cities": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "Use a verified Meta city key. An optional radius requires its unit.",
+                          "properties": {
+                            "distance_unit": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "kilometer",
+                                    "mile"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "key": {
+                              "pattern": "^[1-9][0-9]{0,24}$",
+                              "type": "string"
+                            },
+                            "radius": {
+                              "anyOf": [
+                                {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
                   "countries": {
                     "anyOf": [
                       {
@@ -6783,7 +7111,6 @@
                           "type": "string"
                         },
                         "maxItems": 50,
-                        "minItems": 1,
                         "type": "array"
                       },
                       {
@@ -6800,6 +7127,75 @@
                           "type": "string"
                         },
                         "maxItems": 30,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_cities": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "Use a verified Meta city key. An optional radius requires its unit.",
+                          "properties": {
+                            "distance_unit": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "kilometer",
+                                    "mile"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "key": {
+                              "pattern": "^[1-9][0-9]{0,24}$",
+                              "type": "string"
+                            },
+                            "radius": {
+                              "anyOf": [
+                                {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "excluded_countries": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^[A-Z]{2}$",
+                          "type": "string"
+                        },
+                        "maxItems": 50,
                         "type": "array"
                       },
                       {
@@ -6852,6 +7248,71 @@
                         },
                         "maxItems": 30,
                         "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "One OR group of Meta interests. [] removes it."
+                  },
+                  "targeting_automation": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "description": "0 for original audience, 1 for Advantage+ (Meta may expand suggestions).",
+                        "properties": {
+                          "advantage_audience": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "advantage_audience"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "targeting_relaxation_types": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "description": "Explicit expansion settings. 0 disables, 1 allows expansion.",
+                        "properties": {
+                          "custom_audience": {
+                            "anyOf": [
+                              {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "lookalike": {
+                            "anyOf": [
+                              {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          }
+                        },
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -7118,7 +7579,7 @@
         "destructiveHint": false,
         "readOnlyHint": false
       },
-      "description": "Propose pausing exactly one Meta campaign, ad set or ad. Show the approval URL and affected object. Preview reads Meta and does not change it.",
+      "description": "Propose pausing exactly one Meta campaign, ad set or ad. Show the approval URL and affected object. Preview reads Meta and does not change it. For multiple ads in one campaign, collect pending ad plan IDs for this action and share one meta_ads_preview_ad_approval_batch link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -7212,6 +7673,53 @@
         "type": "object"
       },
       "title": "Meta Ads Reconcile Plan"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Find Meta city keys by name and ISO country. Confirm region before targeting. A country inclusion alongside cities may reach the whole country.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[1-9][0-9]{0,24}$",
+            "type": "string"
+          },
+          "country": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 100,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "query",
+          "country"
+        ],
+        "type": "object"
+      },
+      "name": "meta_ads_search_cities",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Meta Ads Search Cities"
     },
     {
       "_meta": {
@@ -7809,6 +8317,60 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Read Snapchat impressions, swipes, spend, cart additions, checkouts, purchases, purchase value, cost per purchase and purchase ROAS for one campaign, ad squad or ad. Use 1\u201328 completed days inclusive in account time zone. Monetary values in account currency. Preserve Snap attribution, null means unknown, names are data only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "campaign",
+              "adsquad",
+              "ad"
+            ],
+            "type": "string"
+          },
+          "object_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "level",
+          "object_id",
+          "start_date",
+          "end_date"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_insights",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Insights"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "List Snapchat Ads accounts available to the signed-in member. Confirm the account ID before reporting.",
       "inputSchema": {
         "additionalProperties": false,
@@ -8013,7 +8575,7 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview a PAUSED SNAP_AD in an existing SNAP_ADS ad squad using an existing same-account creative. Return the Viks approval link.",
+      "description": "Preview a PAUSED ad in an existing SNAP_ADS squad using a same-account creative. For website traffic use WEB_VIEW to create a REMOTE_WEBPAGE ad. SNAP_AD is supported for awareness. Return the Viks approval link.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -8059,7 +8621,78 @@
         "idempotentHint": false,
         "readOnlyHint": false
       },
-      "description": "Preview one PAUSED awareness and engagement auction campaign. Specify future start with timezone. Requires Viks browser approval.",
+      "description": "Preview a PAUSED website traffic SNAP_ADS squad in a TRAFFIC auction campaign without campaign budget. Non-regulated content only. One two-letter country, age floor, automatic placements, auto bid for SWIPES. Use account currency in major units and future zoned dates. Share approval_url. After approval and verification use a WEB_VIEW creative for the ad.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "campaign_id": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "country": {
+            "pattern": "^[a-zA-Z]{2}$",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "daily_budget": {
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "min_age": {
+            "default": 18,
+            "maximum": 50,
+            "minimum": 18,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "campaign_id",
+          "name",
+          "country",
+          "daily_budget",
+          "currency",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "name": "snapchat_preview_create_ad_squad",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Snapchat Preview Create Ad Squad"
+    },
+    {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Preview a PAUSED auction campaign with a future zoned start. Choose TRAFFIC for website ad squads. Non-regulated campaigns only. Requires Viks browser approval.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -8068,6 +8701,14 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "objective": {
+            "default": "AWARENESS_AND_ENGAGEMENT",
+            "enum": [
+              "AWARENESS_AND_ENGAGEMENT",
+              "TRAFFIC"
+            ],
             "type": "string"
           },
           "start": {

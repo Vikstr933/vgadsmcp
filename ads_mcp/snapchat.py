@@ -22,7 +22,7 @@ def checked_id(value):
 
 def get(token, path, **params):
     if not re.fullmatch(
-        rf"me/organizations|adaccounts/{ID}/(?:campaigns|stats|creatives)|campaigns/{ID}/(?:stats|adsquads)|adsquads/{ID}/ads|(?:ads|campaigns|adsquads|creatives)/{ID}",
+        rf"me/organizations|adaccounts/{ID}/(?:campaigns|stats|creatives)|campaigns/{ID}/(?:stats|adsquads)|adsquads/{ID}/(?:ads|stats)|ads/{ID}/stats|(?:ads|campaigns|adsquads|creatives)/{ID}",
         path,
     ):
         raise WriteBlocked("Ogiltig Snapchat-resurs.")
@@ -137,6 +137,8 @@ def campaign_rows(token, account_id):
                     "status",
                     "daily_budget_micro",
                     "delivery_status",
+                    "objective_v2_properties",
+                    "buy_model",
                     "start_time",
                     "end_time",
                 )
@@ -150,12 +152,21 @@ def campaigns(token, account_id):
     return {"account": account, "campaigns": campaign_rows(token, account_id)}
 
 
-def totals(token, resource, key, start, end):
+DELIVERY = ("impressions", "swipes", "spend")
+PURCHASE_METRICS = (
+    "conversion_add_cart",
+    "conversion_start_checkout",
+    "conversion_purchases",
+    "conversion_purchases_value",
+)
+
+
+def total_row(token, resource, key, start, end, fields):
     data = get(
         token,
         f"{resource}/{key}/stats",
         granularity="TOTAL",
-        fields="impressions,swipes,spend",
+        fields=",".join(fields),
         start_time=start.isoformat(),
         end_time=end.isoformat(),
     )
@@ -168,19 +179,30 @@ def totals(token, resource, key, start, end):
         or not isinstance(rows[0].get("stats"), dict)
     ):
         raise WriteBlocked(INVALID)
-    stats = rows[0]["stats"]
+    return rows[0]
+
+
+def metric_values(row, fields):
+    stats = row["stats"]
     result = {}
-    for field in ("impressions", "swipes", "spend"):
+    for field in fields:
         value = stats.get(field)
         if value is not None and (type(value) is not int or value < 0):
             raise WriteBlocked(INVALID)
         result[field] = (
-            value / 1_000_000 if field == "spend" and value is not None else value
+            value / 1_000_000
+            if field in ("spend", "conversion_purchases_value") and value is not None
+            else value
         )
     return result
 
 
-def compare(token, account_id, start, end, campaign_id=None):
+def totals(token, resource, key, start, end):
+    row = total_row(token, resource, key, start, end, DELIVERY)
+    return metric_values(row, DELIVERY) if row else None
+
+
+def period(token, account_id, start, end):
     days = (end - start).days + 1
     if not 1 <= days <= 28 or start.year < 2014 or end.year > 9998:
         raise WriteBlocked("Välj 1–28 avslutade dagar från 2014 eller senare.")
@@ -192,6 +214,13 @@ def compare(token, account_id, start, end, campaign_id=None):
     now = datetime.now(timezone.utc)
     if end >= now.astimezone(zone).date():
         raise WriteBlocked("Välj avslutade dagar i annonskontots tidszon.")
+    first = datetime.combine(start, time.min, zone)
+    after = first + timedelta(days=days)
+    return account, first, after, now - after < timedelta(hours=48)
+
+
+def compare(token, account_id, start, end, campaign_id=None):
+    account, first, after, preliminary = period(token, account_id, start, end)
     campaign = None
     if campaign_id:
         campaign = next(
@@ -207,9 +236,7 @@ def compare(token, account_id, start, end, campaign_id=None):
     resource, key = (
         ("campaigns", campaign_id) if campaign else ("adaccounts", account_id)
     )
-    first = datetime.combine(start, time.min, zone)
-    after = first + timedelta(days=days)
-    previous = first - timedelta(days=days)
+    previous = first - (after - first)
     old = totals(token, resource, key, previous, first)
     current = totals(token, resource, key, first, after)
     change = {}
@@ -227,5 +254,5 @@ def compare(token, account_id, start, end, campaign_id=None):
         "current": current,
         "previous": old,
         "change_pct": change,
-        "preliminary": now - after < timedelta(hours=48),
+        "preliminary": preliminary,
     }

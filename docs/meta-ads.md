@@ -231,3 +231,21 @@ med [MIT-licens](https://github.com/gomarble-ai/facebook-ads-mcp-server/blob/mai
 och [ArmaVitas publika MCP](https://github.com/EfrainTorres/armavita-meta-ads-mcp)
 jämfördes som referenser för rapportering och kontohantering. Viks använder
 sin egen implementation utan externa MCP-beroenden.
+
+
+## Samlade statusändringar och kopior
+
+- Använd samma samlingslänk för 2–25 annonser i en kampanj. Samla skapande,
+  aktivering respektive paus i separata länkar. Godkänn hela urvalet eller
+  välj annonser på granskningssidan. Viks visar budget vid aktivering.
+- Använd `meta_ads_preview_duplicate` för en pausad kopia av en kampanj,
+  annonsuppsättning eller annons i samma konto. Granska alla kopierade värden
+  och kontrollera den nya placeringen i kampanjstrukturen. Underliggande
+  objekt behöver egna förslag.
+- Använd `meta_ads_search_cities` för ortsnycklar och välj önskad radie vid behov.
+  Granska Advantage+ och breddning av anpassade målgrupper vid skapande och
+  redigering. Kontrollera de sparade värdena efter ändringen.
+- När Meta begränsar anropen visar Viks en väntetid. Samlade ändringar stannar
+  vid fel. Kontrollera resultaten innan du fortsätter. Ett kontolås kan
+  släppas automatiskt om det tidigare förslaget tillhör samma medlem och
+  avstämningen kan bekräfta resultatet.

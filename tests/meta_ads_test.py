@@ -1628,3 +1628,86 @@ def test_catalog_product_requires_source_confirmation_in_browser(meta, monkeypat
     })
     result = meta_workflow.execute(OWNER, proposal["plan_id"])
     assert result["status"] == "verified"
+
+
+def test_duplicate_ad_checks_source_and_creates_paused(editor_meta):
+    from ads_mcp import meta_duplicate
+
+    editor_meta.objects[AD]["tracking_specs"] = [{"action.type": ["offsite_conversion"], "fb_pixel": ["128"]}]
+    proposal = meta_duplicate.preview(OWNER, ACCOUNT, "ad", AD, "Kontrollerad kopia")
+    assert proposal["duplicate_source"]["id"] == AD
+    assert proposal["after"]["status"] == "PAUSED"
+    assert proposal["after"]["tracking_specs"] == editor_meta.objects[AD]["tracking_specs"]
+    with pytest.raises(WriteBlocked, match="Godkänn"):
+        meta_workflow.execute(OWNER, proposal["plan_id"])
+    approve(editor_meta, proposal)
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "verified"
+    assert result["created_object_id"] != AD
+    assert editor_meta.objects[AD]["configured_status"] == "ACTIVE"
+
+
+def test_duplicate_blocks_when_source_changes(editor_meta):
+    from ads_mcp import meta_duplicate
+
+    editor_meta.objects[AD]["tracking_specs"] = []
+    proposal = meta_duplicate.preview(OWNER, ACCOUNT, "ad", AD, "Kopia")
+    approve(editor_meta, proposal)
+    editor_meta.objects[AD]["name"] = "Nytt namn"
+    result = meta_workflow.execute(OWNER, proposal["plan_id"])
+    assert result["status"] == "failed"
+    assert "Källan har ändrats" in result["message"]
+    assert not any(call[0] == "POST" for call in editor_meta.calls)
+
+
+def test_later_approved_plan_recovers_confirmed_prior_lock(meta):
+    earlier = budget("800")
+    approve(meta, earlier)
+    meta.fail_post = True
+    assert meta_workflow.execute(OWNER, earlier["plan_id"])["status"] == "unknown"
+    meta.objects[CAMPAIGN]["daily_budget"] = "80000"
+    later = budget("850")
+    approve(meta, later)
+    meta.fail_post = False
+    result = meta_workflow.execute(OWNER, later["plan_id"])
+    assert result["status"] == "verified"
+    assert meta_workflow.status(OWNER, earlier["plan_id"])["reconciled"] is True
+    assert [call[4] for call in meta.calls if call[0] == "POST"] == [
+        {"daily_budget": "80000"}, {"daily_budget": "85000"}
+    ]
+
+
+@pytest.mark.parametrize("http_status, body, code", [
+    (400, {"error": {"code": 80004, "is_transient": True}}, 80004),
+    (429, None, 429),
+])
+def test_rate_limit_checks_account_before_request(monkeypatch, http_status, body, code):
+    import httpx
+
+    conn = meta_images.Connection(ACCOUNT, "token", "limited")
+    other = meta_images.Connection("234", "token", "limited")
+    clock = SimpleNamespace(now=100.0)
+    calls = []
+
+    def request(method, url, **kwargs):
+        calls.append(url)
+        if len(calls) == 1:
+            if body is None:
+                return httpx.Response(http_status, text="limit", headers={"Retry-After": "30"})
+            return httpx.Response(http_status, json=body, headers={"Retry-After": "30"})
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(meta_images, "_cooldowns", {})
+    monkeypatch.setattr(meta_images.time, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(httpx, "request", request)
+    with pytest.raises(meta_images.MetaRateLimited) as first:
+        meta_images.graph(conn, "POST")
+    assert first.value.code == code
+    assert first.value.retry_after_seconds == 30
+    with pytest.raises(meta_images.MetaRateLimited) as second:
+        meta_images.graph(conn, "GET")
+    assert second.value.local and len(calls) == 1
+    assert meta_images.graph(other, "GET") == {"ok": True}
+    clock.now += 30
+    assert meta_images.graph(conn, "GET") == {"ok": True}
+    assert len(calls) == 3

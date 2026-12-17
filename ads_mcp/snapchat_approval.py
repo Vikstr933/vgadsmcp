@@ -2,6 +2,7 @@
 
 import hmac
 import json
+from decimal import Decimal
 from html import escape
 from starlette.concurrency import run_in_threadpool
 from ads_mcp import snapchat_workflow as workflow
@@ -24,6 +25,16 @@ def render_review(change):
         text = f'Dagsbudget {b["from"]} → {b["to"]} {b["currency"]} per dag'
     elif review["action"] == "pause":
         text = "Aktiv → Pausad"
+    elif review["kind"] == "adsquad":
+        fields = review["fields"]
+        country = fields["targeting"]["geos"][0]["country_code"].upper()
+        age = fields["targeting"]["demographics"][0]["min_age"]
+        daily = Decimal(fields["daily_budget_micro"]) / 1000000
+        text = (
+            f'Skapa pausad i {review["before"]["campaign"]["name"]} · {country}, {age}+ · '
+            f'{daily} {acct["currency"]} per dag · automatiska placeringar och bud · '
+            f'optimering för svep · {fields["start_time"]} – {fields["end_time"]}'
+        )
     else:
         text = "Skapa pausad"
     return (

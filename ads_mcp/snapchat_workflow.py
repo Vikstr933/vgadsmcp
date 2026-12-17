@@ -33,6 +33,13 @@ FIELDS = (
     "end_time",
     "objective_v2_properties",
     "buy_model",
+    "regulations",
+    "campaign_budget_optimization",
+    "optimization_goal",
+    "bid_strategy",
+    "placement_v2",
+    "billing_event",
+    "delivery_constraint",
 )
 
 
@@ -59,26 +66,67 @@ def identity(owner):
     return grant
 
 
-def entity(token, kind, key):
+def entity(token, kind, key, *, check_targeting=False):
     rows = list(api.unwrap(api.get(token, f"{kind}s/{api.checked_id(key)}"), kind))
     if len(rows) != 1 or rows[0].get("id") != key:
         raise WriteBlocked(api.INVALID)
     row = rows[0]
     parent = PARENT[kind][1]
     api.checked_id(row.get(parent))
-    return {k: row[k] for k in (*FIELDS, parent) if k in row}
+    result = {k: row[k] for k in (*FIELDS, parent) if k in row}
+    if check_targeting:
+        result["targeting"] = row.get("targeting")
+    return result
 
 
-def path_to_account(token, account_id, kind, key):
+def path_to_account(token, account_id, kind, key, *, check_targeting=False):
     chain = {}
     while kind:
-        row = entity(token, kind, key)
+        row = entity(
+            token, kind, key, check_targeting=check_targeting and kind == "adsquad"
+        )
         chain[kind] = row
         key = row[PARENT[kind][1]]
         kind = {"ad": "adsquad", "adsquad": "campaign"}.get(kind)
     if key != account_id:
         raise WriteBlocked("Objektet tillhör ett annat annonskonto.")
     return chain
+
+
+def insights(token, account_id, kind, key, start, end):
+    if kind not in ("campaign", "adsquad", "ad"):
+        raise WriteBlocked(api.INVALID)
+    account, first, after, preliminary = api.period(token, account_id, start, end)
+    if not re.fullmatch("[A-Z]{3}", account.get("currency") or ""):
+        raise WriteBlocked("Annonskontots valuta kunde inte verifieras.")
+    obj = path_to_account(token, account_id, kind, key)[kind]
+    fields = api.DELIVERY + api.PURCHASE_METRICS
+    row = api.total_row(token, kind + "s", key, first, after, fields)
+    metrics = None
+    if row:
+        metrics = api.metric_values(row, fields)
+        spend = metrics["spend"]
+        purchases = metrics["conversion_purchases"]
+        revenue = metrics["conversion_purchases_value"]
+        metrics["purchase_roas"] = (
+            round(revenue / spend, 4) if spend and revenue is not None else None
+        )
+        metrics["cost_per_purchase"] = (
+            round(spend / purchases, 4) if purchases and spend is not None else None
+        )
+    return {
+        "account": account,
+        "level": kind,
+        "id": key,
+        "name": obj.get("name"),
+        "period": [start.isoformat(), end.isoformat()],
+        "preliminary": preliminary,
+        "metrics": metrics,
+        "attribution": {
+            field: (row or {}).get(field)
+            for field in ("swipe_up_attribution_window", "view_attribution_window")
+        },
+    }
 
 
 def children(token, account_id, kind, parent):
@@ -121,6 +169,83 @@ def name_of(name):
     return name.strip()
 
 
+def traffic_squad(before, name, amount, currency, country, min_age, start, end):
+    campaign = before["campaign"]
+    if (
+        campaign.get("buy_model") != "AUCTION"
+        or campaign.get("status") not in ("ACTIVE", "PAUSED")
+        or (campaign.get("objective_v2_properties") or {}).get("objective_v2_type")
+        != "TRAFFIC"
+        or campaign.get("daily_budget_micro")
+        or campaign.get("lifetime_budget_micro")
+        or campaign.get("campaign_budget_optimization")
+        or (campaign.get("regulations") or {}).get("restricted_delivery_signals")
+    ):
+        raise WriteBlocked(
+            "Välj en vanlig trafikkampanj utan kampanjbudget eller reglerat innehåll."
+        )
+    if (
+        currency != before["account"]["currency"]
+        or not re.fullmatch(r"(?:[1-9][0-9]{0,8}|0)(?:[.][0-9]{1,2})?", amount or "")
+        or Decimal(amount) <= 0
+    ):
+        raise WriteBlocked(
+            "Ange en positiv dagsbudget i kontots valuta med högst två decimaler."
+        )
+    if (
+        not re.fullmatch("[a-zA-Z]{2}", country or "")
+        or type(min_age) is not int
+        or not 18 <= min_age <= 50
+    ):
+        raise WriteBlocked("Välj ett land och en minimiålder mellan 18 och 50 år.")
+    if not start or not end or start.tzinfo is None or end.tzinfo is None:
+        raise WriteBlocked("Ange start- och sluttid med tidszon.")
+
+    def utc_stamp(value):
+        return (
+            value.astimezone(timezone.utc)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
+        )
+
+    start_at, end_at = utc_stamp(start), utc_stamp(end)
+
+    def parse(value):
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    if (
+        start.timestamp() <= time.time()
+        or start_at >= end_at
+        or not campaign.get("start_time")
+        or parse(start_at) < parse(campaign["start_time"])
+        or (campaign.get("end_time") and parse(end_at) > parse(campaign["end_time"]))
+    ):
+        raise WriteBlocked("Välj ett framtida intervall inom kampanjens period.")
+    return {
+        "campaign_id": campaign["id"],
+        "name": name_of(name),
+        "status": "PAUSED",
+        "type": "SNAP_ADS",
+        "start_time": start_at,
+        "end_time": end_at,
+        "daily_budget_micro": int(Decimal(amount) * 1000000),
+        "delivery_constraint": "DAILY_BUDGET",
+        "billing_event": "IMPRESSION",
+        "bid_strategy": "AUTO_BID",
+        "optimization_goal": "SWIPES",
+        "placement_v2": {"config": "AUTOMATIC"},
+        "targeting": {
+            "regulated_content": False,
+            "geos": [{"country_code": country.lower()}],
+            "demographics": [{"min_age": str(min_age)}],
+            "auto_expansion_options": {
+                "interest_expansion_option": {"enabled": False},
+                "custom_audience_expansion_option": {"enabled": False},
+            },
+        },
+    }
+
+
 def preview(
     owner,
     account_id,
@@ -133,11 +258,21 @@ def preview(
     currency=None,
     creative=None,
     start=None,
+    end=None,
+    objective="AWARENESS_AND_ENGAGEMENT",
+    country=None,
+    min_age=18,
 ):
     token, conn = identity(owner)
-    parent_kind = "adsquad" if action == "create" and kind == "ad" else kind
+    parent_kind = kind
+    if action == "create":
+        parent_kind = {"ad": "adsquad", "adsquad": "campaign", "campaign": "campaign"}[
+            kind
+        ]
     before = snapshot(token, account_id, parent_kind, target, creative)
     if action == "create" and kind == "campaign":
+        if objective not in ("TRAFFIC", "AWARENESS_AND_ENGAGEMENT"):
+            raise WriteBlocked("Ogiltigt kampanjmål.")
         if (
             target
             or not start
@@ -153,24 +288,31 @@ def preview(
             "start_time": start.astimezone(timezone.utc)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
-            "objective_v2_properties": {
-                "objective_v2_type": "AWARENESS_AND_ENGAGEMENT"
-            },
+            "objective_v2_properties": {"objective_v2_type": objective},
         }
+    elif action == "create" and kind == "adsquad":
+        fields = traffic_squad(
+            before, name, amount, currency, country, min_age, start, end
+        )
     elif action == "create" and kind == "ad":
+        creative_type = before["creative"].get("type")
+        traffic = (before["campaign"].get("objective_v2_properties") or {}).get(
+            "objective_v2_type"
+        ) == "TRAFFIC"
         if (
-            before["creative"].get("type") != "SNAP_AD"
+            creative_type not in ("SNAP_AD", "WEB_VIEW")
+            or (traffic and creative_type != "WEB_VIEW")
             or before["adsquad"].get("type") != "SNAP_ADS"
         ):
             raise WriteBlocked(
-                "Välj ett befintligt SNAP_AD-kreativ och en SNAP_ADS-annonsgrupp."
+                "Välj en SNAP_ADS-annonsgrupp och ett kompatibelt kreativ. Webbtrafik kräver WEB_VIEW."
             )
         fields = {
             "ad_squad_id": target,
             "creative_id": creative,
             "name": name_of(name),
             "status": "PAUSED",
-            "type": "SNAP_AD",
+            "type": "REMOTE_WEBPAGE" if creative_type == "WEB_VIEW" else "SNAP_AD",
         }
     else:
         row = before[kind]
@@ -323,10 +465,16 @@ class Rejected(WriteBlocked):
 
 
 def matches(token, c, key):
-    actual = path_to_account(token, c["customer_id"], c["kind"], key)[c["kind"]]
+    actual = path_to_account(
+        token,
+        c["customer_id"],
+        c["kind"],
+        key,
+        check_targeting="targeting" in c["fields"],
+    )[c["kind"]]
     for field, value in c["fields"].items():
         got = actual.get(field)
-        if field == "start_time":
+        if field in ("start_time", "end_time"):
             if not got or datetime.fromisoformat(
                 got.replace("Z", "+00:00")
             ) != datetime.fromisoformat(value.replace("Z", "+00:00")):

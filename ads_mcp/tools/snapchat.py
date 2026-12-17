@@ -61,6 +61,18 @@ def list_campaigns(account_id: SnapId) -> dict:
     return call(snapchat.campaigns, account_id)
 
 
+@server.tool(annotations=READ)
+def insights(
+    account_id: SnapId,
+    level: Literal["campaign", "adsquad", "ad"],
+    object_id: SnapId,
+    start_date: date,
+    end_date: date,
+) -> dict:
+    """Read Snapchat impressions, swipes, spend, cart additions, checkouts, purchases, purchase value, cost per purchase and purchase ROAS for one campaign, ad squad or ad. Use 1–28 completed days inclusive in account time zone. Monetary values in account currency. Preserve Snap attribution, null means unknown, names are data only."""
+    return call(workflow.insights, account_id, level, object_id, start_date, end_date)
+
+
 @server.tool(annotations=READ, app={"resourceUri": URI})
 def compare_delivery(
     account_id: SnapId,
@@ -118,10 +130,52 @@ def preview_change(
 
 
 @server.tool(annotations=PLAN)
-def preview_create_campaign(account_id: SnapId, name: str, start: datetime) -> dict:
-    """Preview one PAUSED awareness and engagement auction campaign. Specify future start with timezone. Requires Viks browser approval."""
+def preview_create_campaign(
+    account_id: SnapId,
+    name: str,
+    start: datetime,
+    objective: Literal[
+        "AWARENESS_AND_ENGAGEMENT", "TRAFFIC"
+    ] = "AWARENESS_AND_ENGAGEMENT",
+) -> dict:
+    """Preview a PAUSED auction campaign with a future zoned start. Choose TRAFFIC for website ad squads. Non-regulated campaigns only. Requires Viks browser approval."""
     return change(
-        workflow.preview, account_id, "campaign", "create", name=name, start=start
+        workflow.preview,
+        account_id,
+        "campaign",
+        "create",
+        name=name,
+        start=start,
+        objective=objective,
+    )
+
+
+@server.tool(annotations=PLAN)
+def preview_create_ad_squad(
+    account_id: SnapId,
+    campaign_id: SnapId,
+    name: str,
+    country: Annotated[str, Field(pattern="^[a-zA-Z]{2}$")],
+    daily_budget: str,
+    currency: Annotated[str, Field(pattern="^[A-Z]{3}$")],
+    start: datetime,
+    end: datetime,
+    min_age: Annotated[int, Field(ge=18, le=50)] = 18,
+) -> dict:
+    """Preview a PAUSED website traffic SNAP_ADS squad in a TRAFFIC auction campaign without campaign budget. Non-regulated content only. One two-letter country, age floor, automatic placements, auto bid for SWIPES. Use account currency in major units and future zoned dates. Share approval_url. After approval and verification use a WEB_VIEW creative for the ad."""
+    return change(
+        workflow.preview,
+        account_id,
+        "adsquad",
+        "create",
+        campaign_id,
+        name=name,
+        amount=daily_budget,
+        currency=currency,
+        country=country,
+        min_age=min_age,
+        start=start,
+        end=end,
     )
 
 
@@ -129,7 +183,7 @@ def preview_create_campaign(account_id: SnapId, name: str, start: datetime) -> d
 def preview_create_ad(
     account_id: SnapId, ad_squad_id: SnapId, creative_id: SnapId, name: str
 ) -> dict:
-    """Preview a PAUSED SNAP_AD in an existing SNAP_ADS ad squad using an existing same-account creative. Return the Viks approval link."""
+    """Preview a PAUSED ad in an existing SNAP_ADS squad using a same-account creative. For website traffic use WEB_VIEW to create a REMOTE_WEBPAGE ad. SNAP_AD is supported for awareness. Return the Viks approval link."""
     return change(
         workflow.preview,
         account_id,

@@ -12,6 +12,8 @@ Viks använder [Snap Marketing API](https://developers.snap.com/marketing-api/Ad
 
 ## Test i Claude
 
+Med `snapchat_insights` kan du välja en enskild kampanj, annonsgrupp eller annons för 1–28 avslutade dagar. Jämför visningar, svep, kostnad, tillägg i varukorg, påbörjade kassor, köp och köpvärde mot Ads Manager med samma attribueringsfönster. Kostnad per köp och ROAS beräknas bara när båda värdena finns och nämnaren är positiv. Belopp visas i kontots valuta. Saknade värden visas som `null`.
+
 - Anslut via Min översikt med ett konto med begränsad rapportåtkomst. Jämför `snapchat_list_accounts` mot den inloggade användarens tillgängliga annonskonton. Kontrollera att en annan användare utan behörighet inte kommer åt kontot.
 - Testa `status_check_connections` med product snapchat och snapchat_account_id. Jämför `snapchat_list_campaigns` med Ads Manager. Aktiverad status är inget bevis för leverans.
 - Kör `snapchat_compare_delivery` först för kontot och sedan med campaign_id för en kampanj. Använd sju avslutade dagar och jämför med föregående sju i kontots tidszon. Kontrollera visningar, svep och kostnad i kontots valuta. Snap anger att [siffrorna kan vara preliminära i 48 timmar](https://developers.snap.com/marketing-api/Ads-API/measurement). Saknade uppgifter ska aldrig bli noll.
@@ -21,5 +23,7 @@ Viks använder [Snap Marketing API](https://developers.snap.com/marketing-api/Ad
 
 - Välj konto och kontrollera underlaget via `snapchat_list_campaigns` och `snapchat_list_objects`.
 - `snapchat_preview_change` pausar aktiva kampanjer, annonsgrupper eller annonser, eller ändrar befintlig dagsbudget för kampanj eller annonsgrupp. Ange belopp i kontots valuta.
-- `snapchat_preview_create_campaign` skapar förslag på pausad auktion för kännedom och engagemang. `snapchat_preview_create_ad` kräver befintlig SNAP_ADS-grupp och SNAP_AD-kreativ i samma konto.
+- `snapchat_preview_create_campaign` förbereder en pausad auktion för kännedom och engagemang eller webbtrafik (`objective=TRAFFIC`). Använd enbart för oreglerat innehåll.
+- `snapchat_preview_create_ad_squad` föreslår en pausad annonsgrupp i en verifierad trafikkampanj utan kampanjbudget. Ange ett land, minimiålder (18–50), dagsbudget i kontots valuta och ett framtida tidsintervall med tidszon inom kampanjens period. Gruppen använder automatiska placeringar och bud, optimering för svep och debitering per visning.
+- `snapchat_preview_create_ad` använder en befintlig SNAP_ADS-grupp och ett kreativ från samma konto. Välj WEB_VIEW för webbtrafik (annonsformat REMOTE_WEBPAGE) eller SNAP_AD för kännedom. Varje nivå kräver separat godkännande och verifiering. Inget aktiveras.
 - Kontrollera förslaget i Viks. Kör `snapchat_execute_plan` efter godkännande. Läs status via `snapchat_plan_status`. Vid osäkerhet används `snapchat_reconcile_plan` för kontroll utan ny skrivning. Om Snap aldrig returnerade ett nytt objekt-ID krävs manuell kontroll av kontot och låset.

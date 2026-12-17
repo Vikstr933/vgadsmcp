@@ -464,3 +464,28 @@ def estimate_reach(owner, account_id, ad_set_id):
     ):
         return result
     return {**result, "status": "estimated", "lower_bound": lower, "upper_bound": upper}
+
+
+def search_cities(owner, account_id, query, country, limit):
+    query = query.strip()
+    if not 2 <= len(query) <= 100 or any(ord(char) < 32 for char in query):
+        raise WriteBlocked("Ange en ort med 2–100 tecken.")
+    conn = reporting.personal(owner, account_id)
+    account = meta_images.target(conn)
+    response = meta_images.graph(conn, "GET", "/search", params={
+        "type": "adgeolocation", "q": query, "country_code": country,
+        "location_types": json.dumps(["city"]), "limit": limit,
+    })
+    rows = response.get("data")
+    if not isinstance(rows, list):
+        raise WriteBlocked("Meta visade inga verifierbara ortsuppgifter.")
+    cities = {}
+    for row in rows[:limit]:
+        if not isinstance(row, dict) or row.get("type") != "city" or row.get("country_code") != country:
+            continue
+        key = str(row.get("key", ""))
+        name = short_text(row.get("name"), 160)
+        if name and re.fullmatch(meta_images.ACCOUNT_ID, key):
+            cities[key] = {"key": key, "name": name, "country": country,
+                           "region": short_text(row.get("region"), 160)}
+    return {"account": account, "cities": list(cities.values())}

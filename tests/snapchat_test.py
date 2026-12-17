@@ -6,6 +6,7 @@ import pytest
 from starlette.requests import Request
 
 from ads_mcp import connections, snapchat as api, snapchat_auth as auth
+from ads_mcp import snapchat_workflow as workflow
 from ads_mcp.tools import snapchat as tools
 from ads_mcp.write_policy import WriteBlocked
 
@@ -71,6 +72,70 @@ def test_comparison(monkeypatch):
     assert call.call_args.kwargs["start_time"] == "2025-03-29T00:00:00+01:00"
     assert call.call_args.kwargs["end_time"] == "2025-03-31T00:00:00+02:00"
     assert "private" not in repr(result)
+
+
+@pytest.mark.parametrize("kind", ["campaign", "adsquad", "ad"])
+@pytest.mark.parametrize(
+    "stats,roas,cpa",
+    [
+        (
+            dict(
+                spend=12500000,
+                conversion_purchases=2,
+                conversion_purchases_value=50000000,
+            ),
+            4.0,
+            6.25,
+        ),
+        (dict(spend=0, conversion_purchases=0), None, None),
+        (dict(spend=1000000, conversion_purchases_value=0), 0, None),
+        ({}, None, None),
+    ],
+)
+def test_insights(monkeypatch, kind, stats, roas, cpa):
+    squad = CAMPAIGN.replace("2222", "3333")
+    ad = CAMPAIGN.replace("2222", "4444")
+    obj = {"campaign": CAMPAIGN, "adsquad": squad, "ad": ad}[kind]
+    responses = [org()]
+    if kind == "ad":
+        responses.append(wrap("ad", dict(id=ad, ad_squad_id=squad)))
+    if kind != "campaign":
+        responses.append(wrap("adsquad", dict(id=squad, campaign_id=CAMPAIGN)))
+    responses.append(wrap("campaign", dict(id=CAMPAIGN, ad_account_id=ACCOUNT)))
+    responses.append(
+        wrap(
+            "total_stat",
+            dict(id=obj, stats=stats, swipe_up_attribution_window="28_DAY"),
+        )
+    )
+    call = Mock(side_effect=responses)
+    monkeypatch.setattr(api, "get", call)
+    result = workflow.insights(
+        "token", ACCOUNT, kind, obj, date(2025, 3, 29), date(2025, 3, 30)
+    )
+    assert call.call_args.args == ("token", f"{kind}s/{obj}/stats")
+    assert "conversion_purchases_value" in call.call_args.kwargs["fields"]
+    assert result["attribution"] == {
+        "swipe_up_attribution_window": "28_DAY",
+        "view_attribution_window": None,
+    }
+    assert result["metrics"]["purchase_roas"] == roas
+    assert result["metrics"]["cost_per_purchase"] == cpa
+    assert result["metrics"]["conversion_add_cart"] is None
+    if roas:
+        assert result["metrics"]["conversion_purchases_value"] == 50
+
+
+def test_insights_rejects_other_account(monkeypatch):
+    call = Mock(
+        side_effect=[org(), wrap("campaign", dict(id=CAMPAIGN, ad_account_id=CAMPAIGN))]
+    )
+    monkeypatch.setattr(api, "get", call)
+    with pytest.raises(WriteBlocked):
+        workflow.insights(
+            "token", ACCOUNT, "campaign", CAMPAIGN, date(2025, 3, 29), date(2025, 3, 30)
+        )
+    assert call.call_count == 2
 
 
 def test_membership_checks(monkeypatch):
@@ -208,6 +273,7 @@ async def test_tools_separate_reads_from_approved_changes():
         "list_accounts",
         "list_campaigns",
         "compare_delivery",
+        "insights",
         "list_objects",
         "plan_status",
     }

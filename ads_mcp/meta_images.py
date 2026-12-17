@@ -1,6 +1,8 @@
 """Upload user-selected still images to a confirmed Meta ad account."""
 
 import hmac
+import math
+from threading import Lock
 import os
 import re
 import time
@@ -158,8 +160,56 @@ def graph_video_upload(conn, *, fields, files=None):
     )
 
 
+class MetaRateLimited(MetaRejected):
+    """Stop subsequent requests without replaying a mutation."""
+
+    def __init__(self, seconds, *, code=80004, diagnostics=None, local=False):
+        self.retry_after_seconds = seconds
+        self.local = local
+        super().__init__(
+            f"Meta begränsar anropen (kod {code}). Vänta minst {seconds} sekunder. "
+            "Kontrollera status före nästa försök. Upprepa aldrig en osäker skrivning.",
+            code=code, diagnostics=diagnostics,
+        )
+
+
+_cooldowns = {}
+_cooldown_lock = Lock()
+
+
+def check_cooldown(conn):
+    key = (conn.connection_id, conn.account_id)
+    with _cooldown_lock:
+        entry = _cooldowns.get(key)
+        if entry:
+            remaining = math.ceil(entry[0] - time.monotonic())
+            if remaining > 0:
+                raise MetaRateLimited(remaining, code=entry[1], local=True)
+            del _cooldowns[key]
+
+
+def rate_limit(conn, response, error, code):
+    delay = str(getattr(response, "headers", {}).get("Retry-After", ""))
+    seconds = max(1, int(delay)) if re.fullmatch(r"[0-9]{1,8}", delay) else 60
+    key = (conn.connection_id, conn.account_id)
+    now = time.monotonic()
+    with _cooldown_lock:
+        for old in [k for k, v in _cooldowns.items() if v[0] <= now]:
+            del _cooldowns[old]
+        deadline = max(now + seconds, _cooldowns.get(key, (0,))[0])
+        _cooldowns[key] = (deadline, code)
+    raise MetaRateLimited(
+        math.ceil(deadline - now), code=code,
+        diagnostics=rejection_diagnostics(response.status_code, error),
+    )
+
+
 def _graph(host, conn, method, edge, params, object_id, **kwargs):
+    check_cooldown(conn)
     path = f"act_{conn.account_id}" if conn.account_id else "me"
+    if edge == "/search" and method == "GET" and object_id is None:
+        path = ""
+        edge = "search"
     if object_id is not None:
         if not re.fullmatch(ACCOUNT_ID, object_id):
             raise WriteBlocked("Ogiltigt Meta-objekt-ID.")
@@ -177,8 +227,13 @@ def _graph(host, conn, method, edge, params, object_id, **kwargs):
             follow_redirects=False,
             **kwargs,
         )
+    except httpx.HTTPError:
+        raise WriteBlocked("Meta kunde inte bekräfta anropet.") from None
+    if response.status_code == 429:
+        rate_limit(conn, response, {}, 429)
+    try:
         body = response.json()
-    except (httpx.HTTPError, ValueError):
+    except ValueError:
         raise WriteBlocked("Meta kunde inte bekräfta anropet.") from None
     if not isinstance(body, dict):
         raise WriteBlocked("Meta returnerade ett oväntat svar.")
@@ -186,6 +241,8 @@ def _graph(host, conn, method, edge, params, object_id, **kwargs):
         return body
     error = body.get("error")
     code = error.get("code") if isinstance(error, dict) else None
+    if type(code) is int and code in {4, 17, 32, 613, 80004}:
+        rate_limit(conn, response, error, code)
     suffix = f", kod {code}" if type(code) is int else ""
     detail = f"Meta avvisade anropet (HTTP {response.status_code}{suffix})."
     if (

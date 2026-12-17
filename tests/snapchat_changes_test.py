@@ -138,6 +138,82 @@ def test_create_paused(env, kind):
     assert client.request.call_args.args[0] == "POST"
 
 
+def traffic_inputs(rows):
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    rows[C].pop("daily_budget_micro")
+    rows[C].update(
+        buy_model="AUCTION",
+        objective_v2_properties={"objective_v2_type": "TRAFFIC"},
+        start_time=(start - timedelta(days=1)).isoformat(),
+    )
+    return dict(
+        name="Webb",
+        country="SE",
+        amount="123.50",
+        currency="SEK",
+        start=start,
+        end=start + timedelta(days=3),
+    )
+
+
+def test_traffic_chain(env):
+    store, rows, client = env
+    inputs = traffic_inputs(rows)
+    campaign = w.preview(
+        "me",
+        A,
+        "campaign",
+        "create",
+        name="Test",
+        start=inputs["start"],
+        objective="TRAFFIC",
+    )
+    assert (
+        campaign["fields"]["objective_v2_properties"]["objective_v2_type"] == "TRAFFIC"
+    )
+    p = w.preview("me", A, "adsquad", "create", C, **inputs)
+    plan = store.get.return_value
+    assert "123.5 SEK" in ui.render_review(plan["change"])
+    with pytest.raises(WriteBlocked):
+        w.process("me", p["plan_id"], "execute")
+    client.request.assert_not_called()
+    plan.update(status="approved")
+    assert w.process("me", p["plan_id"], "execute")["status"] == "verified"
+    assert client.request.call_args.args == ("POST", f"/v1/campaigns/{C}/adsquads")
+    assert rows[D]["status"] == "PAUSED"
+    assert rows[D]["daily_budget_micro"] == 123500000
+    assert rows[D]["targeting"]["geos"] == [{"country_code": "se"}]
+    rows[D]["targeting"]["geos"][0]["country_code"] = "no"
+    assert not w.matches("token", plan["change"], D)
+    with pytest.raises(WriteBlocked):
+        w.preview("me", A, "ad", "create", S, name="Test", creative=R)
+    rows[R]["type"] = "WEB_VIEW"
+    ad = w.preview("me", A, "ad", "create", S, name="Test", creative=R)
+    assert ad["fields"]["type"] == "REMOTE_WEBPAGE"
+    assert ad["fields"]["status"] == "PAUSED"
+
+
+def test_traffic_guards(env):
+    store, rows, client = env
+    inputs = traffic_inputs(rows)
+    for bad in (
+        dict(currency="EUR"),
+        dict(amount="0"),
+        dict(country="SWE"),
+        dict(min_age=16),
+        dict(end=inputs["start"]),
+    ):
+        with pytest.raises(WriteBlocked):
+            w.preview("me", A, "adsquad", "create", C, **(inputs | bad))
+    pid = w.preview("me", A, "adsquad", "create", C, **inputs)["plan_id"]
+    store.get.return_value.update(status="approved")
+    rows[C]["daily_budget_micro"] = 100000000
+    assert w.process("me", pid, "execute")["status"] == "failed"
+    with pytest.raises(WriteBlocked):
+        w.preview("me", A, "adsquad", "create", C, **inputs)
+    client.request.assert_not_called()
+
+
 def test_no_replay_after_timeout(env):
     store, rows, client = env
     pid = w.preview("me", A, "ad", "pause", D)["plan_id"]

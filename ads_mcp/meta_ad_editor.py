@@ -307,8 +307,6 @@ def base_change(conn, account, level, operation, label, reference):
 
 
 def preview_create(owner, account_id, level, spec, *, catalog_source=None):
-    from ads_mcp.meta_workflow import save_plan
-
     settings, conn, account = context(owner, account_id)
     if catalog_source:
         source_ad_id, expected_catalog, expected_set = catalog_source
@@ -330,8 +328,21 @@ def preview_create(owner, account_id, level, spec, *, catalog_source=None):
         video_source = require_uploaded_video(
             owner, conn, video.upload_plan_id, video.video_id
         )
-    body, parent_level, parent, creative = BUILDERS[level](conn, account, spec)
-    change = base_change(conn, account, level, "create", spec.name, body)
+    return save_creation(settings, owner, conn, account, level, spec.name,
+                         BUILDERS[level](conn, account, spec),
+                         catalog_context=catalog_context if catalog_source else None,
+                         video_source={**video_source, "upload_plan_id": video.upload_plan_id}
+                         if video_source is not None else None)
+
+
+def save_creation(settings, owner, conn, account, level, name, built, *,
+                  duplicate_source=None, catalog_context=None, video_source=None):
+    from ads_mcp.meta_workflow import save_plan
+
+    body, parent_level, parent, creative = built
+    change = base_change(conn, account, level, "create", name, body)
+    if duplicate_source:
+        change["duplicate_source"] = duplicate_source
     desired_images = creatives.image_hashes(body)
     asset_hashes = desired_images | creatives.image_hashes(creative)
     change.update(
@@ -346,13 +357,10 @@ def preview_create(owner, account_id, level, spec, *, catalog_source=None):
             ),
         }
     )
-    if catalog_source:
+    if catalog_context:
         change["catalog_source"] = catalog_context
     if video_source is not None:
-        change["video_source"] = {
-            **video_source,
-            "upload_plan_id": video.upload_plan_id,
-        }
+        change["video_source"] = video_source
     if "tracking_specs" in body:
         tracking.validate_only(conn, serialize(body))
     return save_plan(settings, owner, change)
@@ -552,6 +560,8 @@ def review(change):
         "before": before,
         "after": after,
         "parent": parent,
+        **({"duplicate_source": {k: change["duplicate_source"][k] for k in ("name", "id")}}
+           if change.get("duplicate_source") else {}),
         "images": change["images"],
         **({"catalog_source": change["catalog_source"]} if change.get("catalog_source") else {}),
         **(
@@ -578,6 +588,10 @@ def review(change):
 
 
 def recheck(conn, change, *, owner=None):
+    if original := change.get("duplicate_source"):
+        from ads_mcp.meta_duplicate import source
+        if original != source(conn, change["level"], original["id"]):
+            raise WriteBlocked("Källan har ändrats. Granska en ny kopia.")
     if catalog_source := change.get("catalog_source"):
         selected = catalog_source["product_set"]
         actual = confirmed_catalog_ad(

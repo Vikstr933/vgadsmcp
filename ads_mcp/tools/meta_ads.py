@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from ads_mcp import (
     meta_ad_batches as batches,
@@ -275,7 +275,7 @@ def preview_budget(
 def preview_pause(
     account_id: MetaId, level: reporting.Level, entity_id: MetaId
 ) -> dict:
-    """Propose pausing exactly one Meta campaign, ad set or ad. Show the approval URL and affected object. Preview reads Meta and does not change it."""
+    """Propose pausing exactly one Meta campaign, ad set or ad. Show the approval URL and affected object. Preview reads Meta and does not change it. For multiple ads in one campaign, collect pending ad plan IDs for this action and share one meta_ads_preview_ad_approval_batch link."""
     return call(workflow.preview, account_id, level, entity_id, "status")
 
 
@@ -283,7 +283,7 @@ def preview_pause(
 def preview_activation(
     account_id: MetaId, level: reporting.Level, entity_id: MetaId
 ) -> dict:
-    """Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery."""
+    """Preview enabling one paused Meta campaign, ad set or ad. Show exactly which ads may start serving, budget and currency, then share the separate Viks approval link. An active configured status does not establish delivery. For multiple ads in one campaign, collect pending ad plan IDs for this action and share one meta_ads_preview_ad_approval_batch link."""
     return call(workflow.preview_activation, account_id, level, entity_id)
 
 
@@ -299,6 +299,14 @@ def diagnose_delivery(
     from ads_mcp.meta_diagnostics import diagnose_delivery as diagnose
 
     return call(diagnose, account_id, level, entity_id, since, until)
+
+
+@meta_ads_mcp.tool(annotations=READ)
+def search_cities(account_id: MetaId, query: Annotated[str, Field(min_length=2, max_length=100)],
+                  country: Annotated[str, Field(pattern="^[A-Z]{2}$")], limit: Limit = 20) -> dict:
+    """Find Meta city keys by name and ISO country. Confirm region before targeting. A country inclusion alongside cities may reach the whole country."""
+    from ads_mcp.meta_diagnostics import search_cities as search
+    return call(search, account_id, query, country, limit)
 
 
 @meta_ads_mcp.tool(annotations=READ)
@@ -355,6 +363,21 @@ def get_ad_set_targeting(account_id: MetaId, ad_set_id: MetaId) -> dict:
 
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
+def preview_duplicate(
+    account_id: MetaId,
+    level: reporting.Level,
+    entity_id: MetaId,
+    name: Annotated[str, Field(min_length=1, max_length=100)],
+    parent_id: MetaId | None = None,
+    start_time: AwareDatetime | None = None,
+    end_time: AwareDatetime | None = None,
+) -> dict:
+    """Preview a single PAUSED copy in the same account, without children. Copies supported settings only. Optional destination campaign for an ad set or ad set for an ad. Specify fresh dates for expired schedules. Review budget, targeting and tracking before sharing the approval link. Never activate automatically."""
+    from ads_mcp.meta_duplicate import preview
+    return call(preview, account_id, level, entity_id, name, parent_id, start_time, end_time)
+
+
+@meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_campaign(
     account_id: MetaId, campaign: specs.Campaign
 ) -> dict:
@@ -364,7 +387,7 @@ def preview_create_campaign(
 
 @meta_ads_mcp.tool(annotations=PREVIEW)
 def preview_create_ad_set(account_id: MetaId, ad_set: specs.AdSet) -> dict:
-    """Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Share the Viks approval link."""
+    """Preview a paused Meta ad set in an existing campaign, with explicit budget ownership, market, optimization and placements. For website conversions provide pixel and event. Use search_cities for city keys. Explicitly confirm targeting_automation.advantage_audience and targeting_relaxation_types.custom_audience when relevant. Explain possible broadening. Share the Viks approval link."""
     return call(editor.preview_create, account_id, "adset", ad_set)
 
 
@@ -378,7 +401,7 @@ def preview_create_ad(account_id: MetaId, ad: specs.Ad) -> dict:
 def preview_ad_approval_batch(
     plan_ids: Annotated[list[PlanId], Field(min_length=2, max_length=batches.MAX_ADS)],
 ) -> dict:
-    """Combine pending Viks plans for paused ads in one Meta account and campaign into a single browser review link. First preview each ad. Share the batch approval_url with the user, who can approve a subset or all pending ads in Viks. The original plan IDs, content and expiration times stay in force."""
+    """Combine 2–25 pending Viks ad plans in one account and campaign into one browser approval link. Use only one action per batch: create paused ads, activate existing paused ads OR pause existing active ads. First preview each ad. Share only the batch approval_url. The user can approve a subset or all pending ads. Original expiry and checks still apply. Activation can start spend and always needs separate approval."""
     return call(batches.create, plan_ids)
 
 
@@ -386,7 +409,7 @@ def preview_ad_approval_batch(
 def execute_ad_approval_batch(
     batch_id: PlanId, limit: Annotated[int, Field(ge=1, le=10)] = 5
 ) -> dict:
-    """Create only the separately reviewed ads the user has approved in the Meta batch page. Processes a bounded number of approved plans sequentially and reports each plan status and created ad ID where known. Call again for remaining approved plans. Leave pending plans untouched. If any result is unknown or executing, check its plan and reconcile it before proceeding. Created ads are paused and activation requires separate approval."""
+    """Execute approved Meta ad plans sequentially: create paused ads, activate existing ads or pause existing ads. Skip unapproved plans. Check item statuses. Stop on execution_issue, rate limit, unknown or executing results and investigate before continuing. Never replay uncertain changes. If successful, call again for remaining approved plans. Creating ads never activates them."""
     return call(batches.execute, batch_id, limit)
 
 
@@ -406,7 +429,7 @@ def preview_edit_ad_set_targeting(
     placements: specs.Placements | None = None,
     disclosure: specs.Disclosure | None = None,
 ) -> dict:
-    """Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first, preserve other settings, then show the exact changes and Viks approval link."""
+    """Preview changes to the chosen Meta ad set's audience and/or placements. Read current targeting first. Explain possible Advantage+ and custom audience expansion. For city-only targeting explicitly clear country inclusions and check all other geo areas. Preserve unrelated settings, then show the exact changes and Viks approval link."""
     return call(
         editor.preview_targeting,
         account_id,
