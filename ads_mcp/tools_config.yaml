@@ -5,6 +5,7 @@
 
 namespaces:
   snapchat: true
+  slack: true
   customers: true
   search: true
   metadata: true

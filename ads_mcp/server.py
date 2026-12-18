@@ -26,7 +26,7 @@ from ads_mcp.linkedin_auth import register_linkedin_routes
 from ads_mcp.linkedin_approval import register_linkedin_approval_routes
 from ads_mcp.gtm_approval import register_gtm_approval_routes
 from ads_mcp.merchant_approval import register_merchant_approval_routes
-from ads_mcp import snapchat_auth
+from ads_mcp import slack_portal, snapchat_auth
 from ads_mcp.tools.snapchat import register_card as register_snapchat_card
 from ads_mcp import snapchat_approval, snapchat_upload_ui
 from ads_mcp.meta_auth import register_meta_auth_routes
@@ -49,6 +49,7 @@ register_gtm_approval_routes(mcp)
 register_gtm_review_card(mcp)
 register_merchant_approval_routes(mcp)
 register_meta_auth_routes(mcp)
+slack_portal.register(mcp)
 snapchat_auth.register(mcp)
 snapchat_approval.register(mcp)
 snapchat_upload_ui.register(mcp)

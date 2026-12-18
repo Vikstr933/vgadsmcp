@@ -5,9 +5,12 @@ import os
 from fastmcp.server.dependencies import get_access_token
 from starlette.responses import JSONResponse
 
-RELEASE = "2026.12.18.1"
+RELEASE = "2026.12.18.2"
 
 WORKFLOWS = {
+    "slack_workspace_read": (
+        "slack_list_workspaces", "slack_search_messages", "slack_read_thread",
+    ),
     "purchase_tracking_diagnostics": ("gtm_diagnose_purchase_tracking",),
     "meta_catalog_diagnostics": (
         "meta_ads_list_catalog_businesses",

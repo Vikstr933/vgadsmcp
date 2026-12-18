@@ -233,6 +233,12 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
     filers namn, identifierare, versioner och innehållskontroller i förslaget. Efter ditt
     godkännande använder Viks filinnehållet tillfälligt och skickar det till det visade
     Meta-kontot. Om du ansluter Google Drive direkt i Claude hanteras den anslutningen separat.</li>
+  <li><strong>Slack.</strong> Om du ansluter en Slack-arbetsyta sparar Viks arbetsytans namn,
+    domän och ID samt ditt Slack-användar-ID och din krypterade åtkomst. Åtkomsten används i
+    högst 90 dagar per anslutning. När du ber din AI-klient läsa Slack hämtar Viks relevanta
+    meddelanden med din Slack-behörighet och skickar dem till AI-klienten. Dina val i Viks
+    styr åtkomsten till privata kanaler och DM-länkar. Viks lagrar inte meddelandetexten.
+    Du kan koppla bort varje arbetsyta i Viks och återkalla appens åtkomst i Slack.</li>
   <li><strong>Snapchat Ads.</strong> Snap ger en gemensam behörighet för att läsa och ändra
     annonsdata. Du godkänner varje ändring i Viks innan den skickas till Snap. Viks sparar förslag med konto, objekt-ID, namn, status, budget och ändringsunderlag för kontroll. Viks lagrar krypterade åtkomst- och förnyelsetoken för
     ditt medlemskonto och använder dem i högst 90 dagar. Kontonamn, ID, kampanjstatus,
@@ -265,7 +271,7 @@ Godkännandet hos Google, LinkedIn, Snap eller Meta styr vilken åtkomst Viks f�
 <h2>4. Vilka tar emot uppgifter?</h2>
 <p>Servern körs i Google Cloud. Firestore används för att spara bland annat anslutningar,
 ändringsunderlag och användningsstatistik. Separata produktbehörigheter lagras krypterat.
-Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns, Snaps eller Metas API.</p>
+Viks skickar de uppgifter som behövs för varje begäran till Googles, LinkedIns, Snaps, Metas eller Slacks API.</p>
 <p>Behöriga Viks-administratörer kan se sparad anslutningsstatus, resultatkategorier från
 anslutningstest, verktygsnamn, felkategori, svarstid, avvikande fältnamn och support- eller
 förslags-ID för felsökning. När plattformen lämnar dem kan posten också innehålla

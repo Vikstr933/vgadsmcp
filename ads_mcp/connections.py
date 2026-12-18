@@ -184,6 +184,7 @@ async def google_start(request, *, sheet_ticket=None):
                 ADMIN_HOME,
                 MEMBERS,
                 MERCHANT_CHECK,
+                "/slack",
             )
             and target not in ADMIN_NAVIGATION
             and not re.fullmatch(
@@ -832,8 +833,16 @@ async def channel_cards(user, request, *, product_folder=False):
         )
     else:
         cards = '<div class="grid channels-grid">' + cards + "</div>"
+    from ads_mcp import slack_auth
+
+    slack_card = (
+        '<section class="card"><h2>Slack</h2><p>Sök i dina anslutna kundarbetsytor via Claude.</p>'
+        '<a class="btn" href="/slack">Hantera Slack-arbetsytor</a></section>'
+        if slack_auth.configured() else ""
+    )
     return (
         cards
+        + slack_card
         + '<small class="channel-trademarks">Google Ads, Google Tag Manager, Google Analytics, Google Drive, Google Search Console och Merchant Center är varumärken som tillhör Google LLC. '
         "LinkedIn är ett varumärke som tillhör LinkedIn Corporation och dess närstående bolag.</small>"
     )
