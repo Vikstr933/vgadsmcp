@@ -295,7 +295,12 @@ async def tool_catalog() -> dict:
     """Read the deployment version and see which Viks tools the server currently exposes for Search keywords, Meta Reels, paused creation, Drive media, delivery and activation. Use check_connections separately to check access to an exact account. This makes no changes."""
     from ads_mcp.coordinator import mcp
 
-    return await runtime.tool_catalog(mcp)
+    from ads_mcp.model_probe import admin_model_probe
+
+    report = await runtime.tool_catalog(mcp)
+    if (model_probe := admin_model_probe()) is not None:
+        report["request_model_probe"] = model_probe
+    return report
 
 
 @status_mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
